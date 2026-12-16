@@ -33,7 +33,7 @@ Dokumentacja i zatwierdzone decyzje właściciela projektu mają pierwszeństwo 
 
 ## Dowody i ciągłość
 
-- W sprawach protokołów pierwszeństwo mają właściwe specyfikacje i TAPR. Ustal rewizję oraz status korekty. Rozbieżności z urządzeniami rejestruj oddzielnie. Stary kod jest materiałem porównawczym.
+- W sprawach protokołów pierwszeństwo mają właściwe specyfikacje i TAPR. Ustal rewizję oraz status korekty. Rozbieżności z urządzeniami rejestruj oddzielnie. Zachowanie poprzedników porównuj ze specyfikacją przed adaptacją.
 - Każdą istotną propozycję opisz według wzorca ADR. Zapisz alternatywy, koszty, skutki dla SBC i pracy jednego opiekuna. Tylko właściciel zatwierdza decyzję. Uzasadniaj każdą granicę modułu.
 - Zachowaj jeden silnik Rust niezależny od GUI, izolację produktów i obsługę wielu profili BLE. Testuj bez nadawania na antenie. Brak sprzętu oznacz w rejestrze.
 - Dokumentuj źródło, SHA, ścieżki, zakresy, warunki i wyniki prób. Rozróżnij analizę statyczną, symulację, wykonanie programu i sprzęt. Nie kopiuj materiałów bez ustalenia praw.
@@ -48,10 +48,19 @@ Dokumentacja i zatwierdzone decyzje właściciela projektu mają pierwszeństwo 
 
 ## Po akceptacji fundamentów
 
-Przed zmianami sprawdź [zakres decyzji SP5ME](docs/REGISTER.md), [warunki dotyczące kodu referencyjnego](docs/LICENSING.md) oraz [plan zadania 1](docs/FIRST-TASK.md). Wariant B oznacza przeprojektowanie maszyny stanów i selektywne zachowanie zweryfikowanych części. SP5ME zatwierdził zadanie 1 i GPL-3.0-only dla własnego kodu nowej generacji. Nie zakładaj zgody na zapożyczenia. Po zmianach silnika wykonaj kontrole z sekcji 4 zadania 1. Odroczenie wyboru biblioteki BLE, trwałości i GUI nie uchyla wymagań produktów.
+Przed zmianami sprawdź [zakres decyzji SP5ME](docs/REGISTER.md), [warunki dotyczące kodu referencyjnego](docs/LICENSING.md) oraz [plan zadania 1](docs/FIRST-TASK.md). Wariant B oznacza przeprojektowanie maszyny stanów i selektywne zachowanie zweryfikowanych części. SP5ME zatwierdził zadanie 1 i GPL-3.0-only dla własnego kodu nowej generacji. Przed importem potwierdź prawa do konkretnego materiału. Po zmianach silnika wykonaj kontrole z sekcji 4 zadania 1. Odroczenie wyboru biblioteki BLE, trwałości i GUI nie uchyla wymagań produktów.
 
 Dla własnego kodu wymagaj SPDX GPL-3.0-only, dziedziczenia licencji workspace i kontroli `python3 scripts/check-license.py`. Przed przyjęciem zależności sprawdź zgodność z GPL-3.0-only. Zachowuj cudze noty i licencje. Przed dystrybucją sprawdź [plan udostępnienia źródeł](docs/BUILD-RELEASE.md).
 
 ## Od etapu 2 — większe etapy funkcjonalne
 
 SP5ME upoważnia do samodzielnych, odwracalnych decyzji implementacyjnych w ramach zatwierdzonej architektury. Zmiany fundamentalnej architektury, licencji, zakresu produktów i obowiązkowych wymagań pozostają do jego zatwierdzenia. Dziel etap na logiczne zadania i commity, wykonuj niezależne prace równolegle, jeśli środowisko pozwala. Nie czekaj na akceptację każdego podzadania. Usuwaj wykryte błędy i powtarzaj kontrole lokalne. Pełne CI wykorzystuj do weryfikacji gotowego etapu. Korzystaj z dotychczasowych audytów bez ich powtarzania. Dokumentuj istotne informacje dla implementacji i utrzymania. Na końcu przedstaw jeden zbiorczy raport z wynikami i ograniczeniami.
+
+## Migracja Station i Terminala — decyzja SP5ME
+
+Priorytetem jest szybkie uruchomienie obu aplikacji na wspólnym UPR Engine z zachowaniem funkcji i ergonomii poprzedników. Domyślnie zachowuj i adaptuj sprawdzone rozwiązania, gdy pozwalają na to wymagania techniczne i licencyjne.
+
+- Zacznij od [audytu](docs/LEGACY-AUDIT.md) i [mapy modułów](docs/SOURCE-MAP.md). Dostosuj komponent do [kontraktów Engine](docs/API.md). Wspólną logikę utrzymuj w jednym miejscu. Każda aplikacja korzysta z własnej instancji silnika.
+- Przed użyciem kodu, testów lub zasobów sprawdź poprawność, pochodzenie, prawa i zgodność warunków z GPL-3.0-only. Zachowaj autorstwo, licencje i wymagane noty. Nie modyfikuj repozytoriów źródłowych.
+- Wykorzystuj istniejące testy po sprawdzeniu ich oczekiwań. Przy zmianach toru radiowego uruchamiaj niezależne wektory i regresje COMP-001–006. Nie przenoś błędnych zachowań AX.25.
+- Pisz od podstaw, gdy brakuje odpowiedniej implementacji lub adaptację wyklucza konkretna przeszkoda. Zapisz powód. Po migracji odnotuj źródło, SHA, zakres zmian, wynik kontroli praw, testy i pozostałe różnice względem poprzednika.
