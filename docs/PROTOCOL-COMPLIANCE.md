@@ -1,0 +1,38 @@
+# Macierz zgodności poprzedniej generacji
+
+Punkty dotyczą [A](REFERENCES.md). W obu produktach identyczne pliki w src, o ile nie podano inaczej. Wynik dotyczy jedynie wskazanego przypadku. [Próby COMP](AX25-AUDIT.md) mają pierwszeństwo przed ogólną oceną testów. Zakres wydania pozostaje otwarty.
+
+| Wymaganie i źródło | Dowód | Wynik i brakujący test |
+|---|---|---|
+| REQ-AX25-01 adresy, SSID, EA, H, C/R, §3.12 | ax25.rs 9–32, 100–153, 260–283, digipeat.rs 6–25, tests/link.rs 157–176 | Częściowy. Przesunięcie znaków, maska SSID, granica 10 adresów i odwrócenie trasy. Zweryfikować padding, bity zarezerwowane i długość trasy dla wersji. |
+| REQ-AX25-01 I/S/U, PID, P/F §§3–4 | ax25.rs 93–99, 154–192, 301–410 | Przeszły round-trip i błędna długość extended. Wymagać niezależnych wektorów, nie tylko własnego kodera. Sprawdzić PID rozszerzony i granicę 256 B. |
+| REQ-AX25-02 SABM/E, UA, DM, DISC §§4.3.3, 6.3 | link.rs 714–928, tests/link.rs 227–282, 471–489 | Częściowy. COMP-001 niezgodny, COMP-004 brak walidacji. Sprawdzić wszystkie kolizje i odpowiedzi F. |
+| REQ-AX25-02 TEST i UI §§4.3.3.6, 4.3.3.8 | COMP-005, automation.rs 391–443, S station.rs 875–935 | TEST bez echa także po powtórzeniu z poprawnym SABM. UI beacon działa w e2e. Sprawdzić UI z P w różnych stanach. |
+| REQ-AX25-02 FRMR, reset §§6.3.2, 6.5 | link.rs 812–866, 1041–1056, 1248–1271 | Obsługa odbioru i fallback częściowe. Nie ustalono zgodności wszystkich przypadków v2.0. |
+| REQ-AX25-03 XID §§4.3.3.7, 6.3.2 | link.rs 34–186, 621–713, tests/link.rs 283–470 | COMP-002 niezgodny. Testować brakujące i powtórzone PI, jednostki bit/oktet, k, N1, T1, N2, tryb, REJ i dupleks. |
+| REQ-AX25-04 I, NR, NS, RR, REJ §§6.4.1–8 | link.rs 525–581, 929–995, tests/link.rs 47–105, 144–226 | Działa badany profil k=1. Brak wielu niepotwierdzonych I. Sprawdzić pełne zawinięcia w obu trybach z utratą ACK. |
+| REQ-AX25-04 SREJ §4.3.2.4 | link.rs 564–568, 935–936, 1025–1036 | Selektywne powtórzenie przy k=1 przetestowane. Nie potwierdzono generowania SREJ ani buforowania luk. Decyzja o profilu. |
+| REQ-AX25-04 RNR §§6.4.9–10 | COMP-003 | Rozbieżność timera przy odpowiedzi busy. Sprawdzić lokalne przeciążenie i odblokowanie bez utraty danych. |
+| REQ-AX25-05 timery §§6.4.11, 6.7 | link.rs 1063–1118, tests/link.rs 70–96, 133–156 | Uproszczone. Potwierdzono ponowienia i limit w wybranych przypadkach. T2 zalecany. Testy T1/T3 przy opóźnieniu, N2=granica. |
+| REQ-AX25-06 segmentacja §§6.6, 6.7.1.13, C6 | COMP-006 | Brak składania 08 w badanym torze. Sprawdzić dwa równoległe strumienie po XID oraz TR210. |
+| REQ-CORE-02 wiele łączy §§2.4–2.6, C3/C4 | tests/link.rs 106–132, COMP-006 | Osiem wejść i odmowa dziewiątego przetestowane. Druga droga do tego samego partnera ograniczona. |
+| REQ-KISS-01 obramowanie i port | kiss.rs 1–88, transport.rs 158–214 | Testy escape i przepełnienia przeszły. Ocena względem K poniżej. Dodać port 12, wszystkie granice i nieznane polecenia. |
+
+
+Kryterium dla nowego silnika obejmuje ślad wejść, wyjść i zmian stanów zgodny ze zweryfikowaną rewizją oraz niezależną próbę interoperacyjności. Dziedziczenie wyniku z S/T jest niedopuszczalne.
+
+## Etap D — wynik ponownej weryfikacji
+
+Poniższe oceny uściślają wcześniejszy przegląd A. Zastosowano [V, J, R, K](STANDARDS.md). Niezależne wejścia i pełny opis [prób na obu poprzednikach](TEST-VECTORS.md). Brak oceny pełnej zgodności któregokolwiek produktu.
+
+ID | V z 1984 | J z 1998 | R z 2017, wynik i rozstrzygnięcie
+---|---|---|---
+COMP-001 | §2.4.3.5.2 DM i rozłączenie dla różnych komend | §6.3.6.2 również DM i rozłączenie w tekście | C4.2 s.89 ma pierwszeństwo nad §6.3.6.2. Dla DISC w Awaiting Connection F=P, DM i pozostanie w 1. S/T UA i usunięcie sesji. Niezgodność odpowiedzi we wszystkich trzech porównaniach. Sprawdzić osobno odwrotny kierunek w C4.3.
+COMP-002 | Brak XID v2.2 | §6.3.2 dowolny moment, przyjęty limit 64 B przekroczony | §6.3.2 i C5.3 rozbieżne czasowo. C5.1 uwzględnia N1. Przed SABM wynik 64 poprawny, po UA 128 mimo odpowiedzi na XID. Nie oceniać samego momentu jako bezspornego naruszenia. Przenikanie N1 między interfejsami narusza REQ-CORE-02.
+COMP-003 | §2.4.4.7 i .9 określają T1 i poll, bez identycznego kryterium T3 | §6.4.9 powrót do T3 | C4.5b s.95 po RNR F=1 i pełnym ACK uruchamia T3, RC=0. S/T zamykają sesję mimo odpowiedzi. Niezgodne w badanej ścieżce v2.2.
+COMP-004 | §§2.3.4.3.1–3 zakazują info i uwzględniają FRMR | §§4.3.3.1–3 zakazują info | C4.1 s.88 i C4.4a s.91 rozróżniają błąd M. Normalne przyjęcie obu komend w S/T jest błędem. Nie narzucać FRMR z V w v2.2.
+COMP-005 | Nie potwierdzono obowiązku TEST | §4.3.3.8 odpowiedź TEST | R §4.3.3.8 i rys. 4.5 bit 13. Brak echa w S/T dla krótkiego poprawnego TEST. Dotyczy silnika, bez próby pełnego toru radiowego.
+COMP-006 | Brak podstaw do wymagania C6 | §§2.4, 6.6 i C6 dla v2.2 | R C6.2 rozróżnia I i UI. Dwa I w modulo 128 potwierdzone bez złożenia. Brak funkcji docelowej, nie dowód złamania wynegocjowanej opcji. Druga droga to osobny wymóg UPR.
+REQ-AX25-01 | do 8 przekaźników | do 2 | R do 8. S/T ax25.rs L134 dopuszcza 10 adresów razem z końcami. Brak potwierdzenia ograniczenia TX w profilu J.
+REQ-AX25-04 | REJ | wariant mieszany | R §4.3.2.4 SREJ jako odpowiedź. L935–936 S/T badają P/F, brak potwierdzenia pełnej walidacji roli C/R i zmiany kolejności dla k większego od 1.
+REQ-KISS-01 | K §§2–3 | K §4 | K1 zaliczony na S/T. kiss.rs L52–64 nadaje wyłącznie typ danych. S station.rs L866 filtruje polecenia. Nie wykazano nadawania 1/2/3/5 przez tę ścieżkę. Dotychczasowy zakres częściowy, K2/K3 i fizyczne TNC niezweryfikowane.

@@ -1,0 +1,18 @@
+# Historia dokumentacji
+
+## Inicjalizacja A–C, 2026-12-16 według środowiska
+
+- Zapisano wymagania SP5ME, reguły współpracy i sposób wznowienia pracy.
+- Porównano Station v0.1.3 i Terminal v0.1.4. Utrwalono wyniki testów, inwentarz zależności oraz sześć grup obserwacji COMP.
+- Dodano propozycje architektury, warianty decyzji i rejestr nieweryfikowanych zagadnień. Brak zmian w aplikacjach, licencji i procesie wydawania.
+
+Kolejne wpisy powinny wskazywać ID wymagań, decyzję lub wynik, którego dotyczą, oraz ograniczenia dowodu.
+
+## Etap D, 2026-12-16 według środowiska
+
+- Porównano V/J/R/K. Skorygowano interpretację COMP-001 wg C4.2, rozdzielono moment XID i potwierdzono RISK-005 dla drugiego interfejsu. Powtórzono sześć grup COMP i K1 na S i T.
+- Dodano AX25-PROFILE, ENGINE-OPTIONS, TEST-VECTORS i LOCALIZATION. Doprecyzowano REQ-PERF-01, REQ-MOD-01 oraz LOC-01–12. Zestawiono wszystkie decyzje do przeglądu SP5ME.
+
+## Akceptacja fundamentów przez SP5ME, 2026-12-16
+
+Zapisano dziewięć zatwierdzonych kierunków, w tym DEC-003 B, oraz trzy odroczenia. Dodano FIRST-TASK i kontrolę źródeł kodeków, a Apache-2.0 przedstawiono do osobnej decyzji. Zamknięto fazę dokumentacyjną bez implementacji i bez scalenia PR #1.
