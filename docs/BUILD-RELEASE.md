@@ -20,3 +20,12 @@ Oba release.yml wymagają workflow_dispatch. Sprawdzić odrębność tagów po p
 ## Obowiązkowe kontrole docelowe
 
 LOC-10 wymaga w GitHub Actions automatycznej kontroli [katalogów](LOCALIZATION.md) na PR i przed pakowaniem dla obu produktów. Próby negatywne obejmują brak wpisu PL, usunięcie bazowego EN, duplikat i zmianę argumentu. REQ-MOD-01 wymaga sprawdzenia grafu bez cykli, modułów w izolacji oraz minimalnego i pełnego zestawu opcji. Do decyzji o technologii dołączyć [pomiary](RESOURCE-REQUIREMENTS.md). W etapie D zapisano wymagania, bez wdrażania workflow.
+
+## Obowiązkowy plan dystrybucji GPLv3 dla nowych produktów
+
+Przed pierwszą dystrybucją binarną wdrożyć poniższe kontrole dla każdej wersji, platformy i konfiguracji. Dotyczą także instalatorów i aktualizacji. Obecny workflow wyłącznie sprawdza kod.
+
+1. Z dokładnego commitu użytego do budowy przygotować archiwum odpowiedniego kodu źródłowego (Corresponding Source, §1) w preferowanej postaci do modyfikacji. Dołączyć źródła objętych obowiązkiem bibliotek, lokalne poprawki, interfejsy, manifesty, blokady wersji, skrypty i instrukcje budowania, instalacji, uruchamiania oraz modyfikacji. Udokumentować podstawę każdego wyłączenia, np. bibliotek systemowych. Sam Cargo.lock nie zapewnia źródeł.
+2. Dołączyć GPLv3, informacje o prawach, zmianach i ich datach, braku gwarancji oraz wymagane noty zewnętrzne (§§4–5). Sprawdzić brak sprzecznych warunków instalatora. Dla produktów użytkowych objętych §6 dostarczyć również wymaganą informację instalacyjną, w tym procedury i klucze potrzebne do instalacji zmodyfikowanej wersji, jeśli wymagane.
+3. Dla pobrań sieciowych zastosować §6(d). Obok każdego pliku binarnego umieścić bez dodatkowej opłaty równoważny dostęp do odpowiadającego archiwum źródeł oraz sumy SHA-256 obu plików. Powiązać je z produktem, wersją, platformą i SHA commitu. Utrzymać dostęp przez cały wymagany okres. Dla nośników fizycznych dołączać źródła na trwałym nośniku zgodnie z §6(a).
+4. Przed publikacją pobrać archiwum bez uprawnień opiekuna, sprawdzić sumy, zbudować i sprawdzić instalację na czystym środowisku. Zachować dowód weryfikacji. Brak źródeł, not, odpowiedniej informacji instalacyjnej lub dostępu blokuje dystrybucję. Wymagana oddzielna zgoda właściciela.

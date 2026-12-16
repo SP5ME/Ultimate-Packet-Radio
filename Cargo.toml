@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[workspace]
+members = ["crates/upr-engine"]
+resolver = "3"
+
+[workspace.package]
+license = "GPL-3.0-only"

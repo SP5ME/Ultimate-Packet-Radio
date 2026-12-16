@@ -1,6 +1,6 @@
 # Wymagania i ślad weryfikacji
 
-Źródło stanowią [sekcje 3–19 SP5ME](OWNER-BRIEF.md) z późniejszymi uzupełnieniami. Poniższe wymagania są obowiązkowe dla kierunku projektu. Zakres poszczególnych wydań pozostaje otwarty. Stan implementacji wszystkich pozycji nowej generacji jest „nierozpoczęta”. Przy wdrożeniu dopisać odnośnik do kodu, testu i wyniku dla danego ID. Nie zmieniać numeracji po odroczeniu funkcji.
+Źródło stanowią [sekcje 3–19 SP5ME](OWNER-BRIEF.md) z późniejszymi uzupełnieniami. Poniższe wymagania są obowiązkowe dla kierunku projektu. Zakres poszczególnych wydań pozostaje otwarty. W zadaniu 1 częściowo wykonano REQ-CORE-01/02 i REQ-MOD-01 ([biblioteka](../crates/upr-engine/src/lib.rs) i izolacja par), REQ-AX25-01, REQ-KISS-01 i REQ-SEC-01 ([kodeki i testy granic](PROTOCOL-COMPLIANCE.md)), REQ-PERF-01 ([pomiary](RESOURCE-REQUIREMENTS.md)) oraz REQ-CI-01 ([workflow](../.github/workflows/engine.yml)). [Wyniki](TESTING.md) dotyczą wyłącznie silnika. Przy wdrożeniu dopisać odnośnik do kodu, testu i wyniku dla danego ID. Nie zmieniać numeracji po odroczeniu funkcji.
 
 ID | Odpowiedzialność i wymaganie | Kryterium weryfikacji
 ---|---|---
@@ -23,6 +23,7 @@ REQ-MOD-01 | Moduły bez cykli, niezależne od GUI i konkretnego TNC, wyłączal
 REQ-PLAT-01 | Linux dla Station, Windows/Linux/macOS dla Terminala | Osobny wynik na każdą deklarowaną kombinację
 REQ-CI-01 | Niezależne testowanie, kompilowanie, wersjonowanie, instalacja i wydawanie przez Actions | Dwa osobne zestawy pakietów, kontrola zawartości i sum
 REQ-UI-01 | Branding UPR oraz wymagania lokalizacji | [LOC-01–12](LOCALIZATION.md), odrębna ocena preferencji LOC-12
+REQ-LIC-01 | Własny kod Engine, Station, Terminala i dalszych komponentów na GPL-3.0-only | [Kontrola licencji i zależności](LICENSING.md) oraz [źródła dla każdej dystrybucji binarnej](BUILD-RELEASE.md)
 REQ-DOC-01 | Kontekst i decyzje trwałe, obsługiwane przez jednego opiekuna i agentów | Nowa sesja odnajduje podstawę, ryzyko, wynik i następne zadanie z indeksu
 
 [Macierz 23 funkcji](PRODUCTS.md) zawiera uzupełniające REQ-F. [Macierz protokołów](PROTOCOL-COMPLIANCE.md) określa zakres ocen poprzedniej generacji.

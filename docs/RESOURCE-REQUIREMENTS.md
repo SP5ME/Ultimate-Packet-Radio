@@ -29,3 +29,16 @@ REQ-PERF-01 oraz REQ-MOD-01 obowiązują także Terminal, Engine i przyszłe pro
 | Rozszerzalność | Próba podłączenia wirtualnego TNC i nowego klienta przez istniejący kontrakt | Bez powielania AX.25 i dodawania zależności GUI do silnika |
 
 Zapisać system, wersje, zakres danych, liczbę prób i źródło pomiaru. Nie porównywać bezpośrednio różnych miar pamięci systemów. Dla sprzętu bez systemu operacyjnego mierzyć odpowiedniki RAM, flash, cykli i czasu gotowości. Dla Station dodatkowo obowiązuje HW-003. Nie zmierzono parametrów nowych produktów.
+
+## Pomiar zadania 1 — fe8a42f, 2026-12-16
+
+Debian 13 x86_64, AMD EPYC 9V74, rustc 1.88.0 (6b00bc388), domyślny profil release. Po `cargo build --locked --release --example virtual_link` rozmiar pliku wynosił 461 376 B. `cargo tree --locked` pokazało tylko upr-engine, zero zewnętrznych pakietów Cargo.
+
+Uruchomiono `target/release/examples/virtual_link N` kolejno 11 razy dla każdego N. Jedna runda obejmuje dwie transmisje UI w przeciwnych kierunkach z kontrolą danych i odbiorem bajtowym. Mierzono od momentu przed fork/exec do powrotu wait4 (CLOCK_MONOTONIC), CPU procesu potomnego jako sumę czasu użytkownika i systemowego, szczyt RSS z ru_maxrss. Wyjście skierowano do pliku. W każdej kolumnie podano medianę i maksimum.
+
+| N | Czas rzeczywisty [ms] | CPU [ms] | Szczyt RSS [KiB] |
+|---:|---:|---:|---:|
+| 1 | 1,190 / 1,750 | 0,961 / 1,477 | 948 / 996 |
+| 100 000 | 108,718 / 127,671 | 105,664 / 127,416 | 924 / 968 |
+
+Wyniki obejmują uruchomienie i zamknięcie procesu, oba kodeki, transport, kontrolę i wypisanie wyniku. Nie wyizolowano kosztu samego kodeka. Różnice RSS między seriami nie dowodzą spadku zużycia przy obciążeniu. Brak pomiarów SBC, pracy ciągłej, bezczynności usług i innych systemów.

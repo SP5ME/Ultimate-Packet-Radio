@@ -1,5 +1,19 @@
 # Weryfikacja
 
+## Poprawki PR #2 po e30009a
+
+Lokalnie 19 testów (5 jednostkowych, 7 AX.25 i 7 strumieniowych), bez pominięć. Zachowano bajty wzorców. K2 zgłasza dodatkowo InvalidEscape(01) przed danymi 41 42 i kolejnym pakietem 43. [Regresje](../crates/upr-engine/tests/stream.rs) obejmują każdy podział uszkodzonej sekwencji, powrót z funkcji odbiorcy, błąd między pakietami, ogon odczytu zakończony FESC i przepełnienie przy niezależnym odbiorze na drugim interfejsie. Test z limitem 32 bajtów i kolejnym 1 MiB bez FEND potwierdza jeden Overflow, stałą pojemność bufora i odbiór po FEND. To kontrola bufora dekodera, nie pomiar RSS.
+
+[Poprzednie CI e30009a](https://github.com/SP5ME/Ultimate-Packet-Radio/actions/runs/49819088419) miało anulowane zadanie macOS po oczekiwaniu na runner. Nie zaliczono go. Wynik aktualnego SHA sprawdzać w [PR #2](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/2).
+
+## upr-engine — zadanie 1, 2026-12-16
+
+Z korzenia repozytorium wykonać [pięć poleceń odbioru](FIRST-TASK.md) z sekcji 4. Lokalnie na Debianie 13 x86_64 z Rust 1.88.0 przeszły formatowanie, Clippy z odmową ostrzeżeń, budowa wszystkich celów i 15 testów (4 jednostkowe, 7 AX.25, 4 strumieniowe, 0 pominiętych). [Przykład](../crates/upr-engine/examples/virtual_link.rs) zwrócił `rounds=1 endpoints=REMOTE,LOCAL port=12 type=UI pid=F0 payload=41C0DB verified=true`.
+
+- [AX-01–03](../crates/upr-engine/tests/ax25.rs) porównują kodowanie i dekodowanie z ręcznie wyprowadzonymi bajtami. Dodatkowo sprawdzono 32 896 kombinacji N(S), N(R) i P/F w obu trybach. Zmiana pierwszego bajtu wzorca AX-01 z 98 na 9A (hex) i `cargo test --locked --test ax25 ax01_ui_and_u_controls` dały jeden błąd, kod 101. Po cofnięciu zmiany ponowiono cały zestaw z powodzeniem.
+- [INT-01, K-01 i VT-01](../crates/upr-engine/tests/stream.rs) obejmują podziały strumienia, sąsiednie pakiety, escape, kierunek, limity, izolację par i rozłączenie. [Pomiary](RESOURCE-REQUIREMENTS.md) wykonano poza testami.
+- [GitHub Actions dla fe8a42f](https://github.com/SP5ME/Ultimate-Packet-Radio/actions/runs/49810855785) potwierdziły sukces budowy, testów i przykładu na Ubuntu 24.04, Windows 2022 i macOS 15 oraz formatu i Clippy na Linux. Statusy pochodzą z API zadań. Pobieranie archiwum logów zwróciło HTTP 403, więc nie potwierdzono niezależnie architektur runnerów ani liczników testów z ich stdout.
+
 ## Wykonane na wersjach S/T
 
 Debian 13 x86-64, Rust i Cargo 1.88.0 z oficjalnych archiwów sprawdzonych SHA-256 względem manifestu rust-1.88.0, Node 24.22.3, Python 3.12.14. Praca w osobnych klonach. Zewnętrzny katalog CARGO_TARGET_DIR. Każde polecenie z korzenia odpowiedniej kopii.
@@ -37,3 +51,7 @@ W tej sesji sprawdzono renderowanie 32 plików przez Pandoc w trybie gfm, 95 wys
 Wykonano odrębny [zestaw diagnostyczny](TEST-VECTORS.md) na S i T z przypiętych rewizji. Program korzysta z niezmienionych modułów i sztucznego czasu. Powtórzenie porównuje stdout bajtowo oraz z zapisanym SHA-256. Źródłem kryteriów pozostaje macierz, więc zgodność dwóch śladów oznacza powtarzalność, nie poprawność. Wcześniejsze 231 wykonań Cargo należy do A–C i nie jest ponownie doliczane. K2/K3, testy niezależnych stosów, pełny SDL, sprzęt, pomiary nowych produktów oraz [kontrola katalogów](LOCALIZATION.md) są planowane.
 
 W kontroli etapu D wyrenderowano 36 dokumentów (Pandoc GFM) i sprawdzono 154 wystąpienia lokalnych odnośników, komplet indeksu oraz identyfikatory COMP, LOC i DEC. Program wyodrębniony z Markdown odtworzył oba ślady. Potwierdzono sumy czterech PDF i brak zmian w głównym README oraz drzewach S/T.
+
+## Kontrola licencji w PR #2
+
+Z korzenia uruchomić `python3 scripts/check-license.py` (Python 3.11+, Git i Cargo). [Skrypt](../scripts/check-license.py) na Linux sprawdza sumę pełnego tekstu GPLv3 po normalizacji CRLF, licencję workspace, efektywne metadane pakietów i nagłówki SPDX własnych plików. Nie ocenia praw do importu ani zgodności cudzych licencji.

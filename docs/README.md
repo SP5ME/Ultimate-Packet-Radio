@@ -1,6 +1,6 @@
 # Ultimate Packet Radio · dokumentacja nowej generacji
 
-**SP5ME zaakceptował fundamenty A–D.** Następne jest [zadanie programistyczne 1](FIRST-TASK.md). [Propozycja Apache-2.0](LICENSING.md) wymaga osobnej zgody.
+**SP5ME zaakceptował fundamenty A–D.** [Zadanie 1](FIRST-TASK.md) w przeglądzie. [Testy](TESTING.md) i [zakres GPL-3.0-only](LICENSING.md).
 
 Zacznij od [AGENTS.md](../AGENTS.md), [stanu prac](PROJECT-STATUS.md), [rejestru](REGISTER.md) oraz [decyzji ADR](decisions/README.md). [Raport A–D](REPORT.md) podsumowuje wyniki dla właściciela. Ten indeks jest wykazem dodanych dokumentów, włącznie z niniejszym docs/README.md.
 
