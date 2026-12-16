@@ -1,0 +1,525 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Synchronous AX.25. Supply monotonic milliseconds through tick, and drain each
+//! returned batch in order before submitting subsequent events. No worker threads.
+use crate::{
+    ax25::{self, Address, Body, Codec, Frame, Limits, Modulo, Revision, Role, Supervisory},
+    segment::{self, Reassembler, Unit},
+    xid::{self, C5, Params},
+};
+use std::collections::VecDeque;
+mod c4;
+use Body::*;
+use Role::*;
+use State::*;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Interface(pub u16);
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Port(pub u8);
+#[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord)]
+pub struct Generation(pub u64);
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Route {
+    pub interface: Interface,
+    pub port: Port,
+    pub generation: Generation,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SessionId(u64);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum State {
+    Idle,
+    Connecting,
+    Connected,
+    Recovery,
+    Closing,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Snapshot {
+    pub state: State,
+    pub vs: u8,
+    pub va: u8,
+    pub vr: u8,
+    pub peer_busy: bool,
+    pub tx: Params,
+    pub rx: Params,
+    pub retries: u8,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Config {
+    pub revision: Revision,
+    /// Local receive capabilities. V2.0 disables C5, SREJ and C6.
+    pub params: Params,
+    pub t3: u64,
+    pub tr210: u64,
+    /// Maximum queued application units, independent of the transmit window.
+    pub queue: usize,
+    pub max_message: usize,
+    /// Explicit agreement for connectionless segmentation, independent of XID.
+    pub ui_segment: bool,
+}
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            revision: Revision::September2017,
+            params: Params {
+                t1: 5000,
+                srej: true,
+                segment: false,
+                ..Params::default()
+            },
+            t3: 180000,
+            tr210: 30000,
+            queue: 16,
+            max_message: 65536,
+            ui_segment: false,
+        }
+    }
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    Configuration,
+    Stale,
+    Full,
+    State,
+    Clock,
+    Size,
+    Sequence,
+    Timeout,
+    Refused,
+    Protocol,
+    Decode(ax25::DecodeError),
+    Encode(ax25::Error),
+    Negotiation(xid::Error),
+    Segment(segment::Error),
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum Event {
+    Tx(Route, Vec<u8>),
+    Connected(SessionId),
+    Closed(SessionId),
+    Reset(SessionId),
+    Data(SessionId, u8, Vec<u8>),
+    Ui(Route, Address, u8, Vec<u8>),
+    Test(Route, Address, Vec<u8>),
+    Negotiated(SessionId, Params),
+    Fault(Route, Option<SessionId>, Error),
+}
+type ResultSet = Result<Vec<Event>, Error>;
+const MAX_ROUTES: usize = 32;
+const MAX_PEERS: usize = 32;
+const MAX_FRAME: usize = 8300;
+const UI_LIMIT: u16 = 256;
+
+struct Binding {
+    route: Route,
+    config: Option<Config>,
+}
+pub struct Engine {
+    local: Address,
+    now: u64,
+    next: u64,
+    routes: Vec<Binding>,
+    peers: Vec<Peer>,
+}
+impl Engine {
+    pub fn new(local: Address) -> Self {
+        Self {
+            local,
+            now: 0,
+            next: 0,
+            routes: vec![],
+            peers: vec![],
+        }
+    }
+    /// A new transport must have a strictly greater generation on this interface/port.
+    pub fn attach(&mut self, route: Route, mut config: Config) -> ResultSet {
+        let p = &mut config.params;
+        if route.port.0 > 15
+            || self.local.ssid > 15
+            || p.validate().is_err()
+            || config.t3 == 0
+            || config.tr210 == 0
+            || !(1..=128).contains(&config.queue)
+            || !(1..=65536).contains(&config.max_message)
+        {
+            return Err(Error::Configuration);
+        }
+        if config.revision == Revision::V20 {
+            if p.modulo != Modulo::Eight || p.n1 > 256 || config.ui_segment {
+                return Err(Error::Configuration);
+            }
+            p.srej = false;
+            p.segment = false;
+        }
+        let binding = Binding {
+            route,
+            config: Some(config),
+        };
+        if let Some(b) = self
+            .routes
+            .iter_mut()
+            .find(|b| b.route.interface == route.interface && b.route.port == route.port)
+        {
+            if b.config.is_some() || route.generation <= b.route.generation {
+                return Err(Error::Stale);
+            }
+            *b = binding;
+        } else {
+            if self.routes.len() >= MAX_ROUTES {
+                return Err(Error::Full);
+            }
+            self.routes.push(binding);
+        }
+        Ok(vec![])
+    }
+    pub fn detach(&mut self, route: Route) -> ResultSet {
+        let b = self
+            .routes
+            .iter_mut()
+            .find(|b| b.route == route)
+            .ok_or(Error::Stale)?;
+        b.config.take().ok_or(Error::Stale)?;
+        let mut events = vec![];
+        self.peers.retain(|p| {
+            if p.route != route {
+                return true;
+            }
+            if p.s.state != Idle {
+                events.push(Event::Closed(p.id))
+            }
+            false
+        });
+        Ok(events)
+    }
+    fn config(&self, r: Route) -> Result<Config, Error> {
+        self.routes
+            .iter()
+            .find(|b| b.route == r)
+            .and_then(|b| b.config)
+            .ok_or(Error::Stale)
+    }
+    fn index(&self, r: Route, remote: Address) -> Option<usize> {
+        self.peers
+            .iter()
+            .position(|p| p.route == r && p.remote == remote)
+    }
+    pub fn session(&self, r: Route, remote: Address) -> Option<SessionId> {
+        let p = &self.peers[self.index(r, remote)?];
+        (p.s.state != Idle).then_some(p.id)
+    }
+    pub fn snapshot(&self, id: SessionId) -> Option<Snapshot> {
+        self.peers
+            .iter()
+            .find(|p| p.id == id && p.s.state != Idle)
+            .map(|p| p.s)
+    }
+    fn create(&mut self, r: Route, remote: Address) -> Result<Peer, Error> {
+        let cfg = self.config(r)?;
+        if remote.ssid > 15 || remote == self.local {
+            return Err(Error::Configuration);
+        }
+        self.next = self.next.checked_add(1).ok_or(Error::Full)?;
+        Ok(Peer::new(
+            r,
+            self.local,
+            remote,
+            SessionId(self.next),
+            cfg,
+            self.now,
+        ))
+    }
+    fn get_or_new(&mut self, r: Route, remote: Address) -> Result<usize, Error> {
+        if let Some(i) = self.index(r, remote) {
+            return Ok(i);
+        }
+        if self.peers.len() >= MAX_PEERS {
+            return Err(Error::Full);
+        }
+        let p = self.create(r, remote)?;
+        self.peers.push(p);
+        Ok(self.peers.len() - 1)
+    }
+    fn finish(&mut self, i: usize) -> Vec<Event> {
+        let p = &mut self.peers[i];
+        let out = std::mem::take(&mut p.out);
+        if !p.keep() {
+            self.peers.swap_remove(i);
+        }
+        out
+    }
+    pub fn connect(&mut self, r: Route, remote: Address) -> ResultSet {
+        self.connect_mode(r, remote, self.config(r)?.params.modulo)
+    }
+    /// Select numbering per peer, without changing another session on the same port.
+    pub fn connect_mode(&mut self, r: Route, remote: Address, mode: Modulo) -> ResultSet {
+        if mode == Modulo::Extended && self.config(r)?.revision == Revision::V20 {
+            return Err(Error::Configuration);
+        }
+        let i = self.get_or_new(r, remote)?;
+        let p = &mut self.peers[i];
+        if p.s.state != Idle {
+            return Err(Error::State);
+        }
+        p.select_mode(mode);
+        p.establish(self.now);
+        Ok(self.finish(i))
+    }
+    pub fn receive(&mut self, r: Route, bytes: &[u8]) -> ResultSet {
+        let cfg = self.config(r)?;
+        // Do not infer the length of I/S control from payload bytes.
+        let modulo = Codec::addresses(bytes)
+            .ok()
+            .and_then(|(_, src)| self.index(r, src))
+            .map_or(cfg.params.modulo, |i| self.peers[i].s.rx.modulo);
+        let codec = Codec {
+            revision: cfg.revision,
+            modulo,
+            max_info: cfg.params.n1,
+        };
+        let limits = Limits {
+            frame: MAX_FRAME,
+            n1: cfg.params.n1,
+            ui: UI_LIMIT,
+            control: 1024,
+        };
+        let f = match codec.decode_with(bytes, limits) {
+            Ok(f) => f,
+            Err(e) => {
+                if e.destination == Some(self.local)
+                    && let Some(src) = e.source
+                    && let Some(i) = self.index(r, src)
+                {
+                    self.peers[i].malformed(e, self.now);
+                    return Ok(self.finish(i));
+                }
+                return Ok(vec![Event::Fault(r, None, Error::Decode(e))]);
+            }
+        };
+        if f.destination != self.local
+            || f.source == self.local
+            || f.path.iter().any(|h| !h.repeated)
+        {
+            return Ok(vec![]);
+        }
+        let i = self.get_or_new(r, f.source)?;
+        self.peers[i].incoming(f, self.now);
+        Ok(self.finish(i))
+    }
+    fn active(&mut self, id: SessionId) -> Result<&mut Peer, Error> {
+        self.peers
+            .iter_mut()
+            .find(|p| p.id == id && p.s.state != Idle)
+            .ok_or(Error::Stale)
+    }
+    pub fn disconnect(&mut self, id: SessionId) -> ResultSet {
+        let now = self.now;
+        let p = self.active(id)?;
+        if p.s.state == Closing {
+            return Err(Error::State);
+        }
+        p.clear_link();
+        p.s.state = Closing;
+        p.tx(Command, true, Disc);
+        p.arm(now);
+        Ok(std::mem::take(&mut p.out))
+    }
+    pub fn busy(&mut self, id: SessionId, busy: bool) -> ResultSet {
+        let p = self.active(id)?;
+        if !p.up() {
+            return Err(Error::State);
+        }
+        if p.busy != busy {
+            p.busy = busy;
+            p.status(Response, false);
+        }
+        Ok(std::mem::take(&mut p.out))
+    }
+    pub fn negotiate(&mut self, id: SessionId) -> ResultSet {
+        let now = self.now;
+        let p = self.active(id)?;
+        if !p.up() || p.cfg.revision == Revision::V20 {
+            return Err(Error::State);
+        }
+        let data = p.c5.start(now, p.s.rx).map_err(Error::Negotiation)?;
+        p.tx(Command, true, Xid(&data));
+        Ok(std::mem::take(&mut p.out))
+    }
+    pub fn send(&mut self, id: SessionId, pid: u8, info: &[u8]) -> ResultSet {
+        let now = self.now;
+        let p = self.active(id)?;
+        if !p.up() {
+            return Err(Error::State);
+        }
+        if p.queue.len() >= p.cfg.queue {
+            return Err(Error::Full);
+        }
+        if info.len() > p.cfg.max_message || matches!(pid, 8 | 255) {
+            return Err(Error::Size);
+        }
+        p.queue.push_back((pid, info.to_vec(), 0));
+        p.flush(now);
+        Ok(std::mem::take(&mut p.out))
+    }
+    pub fn ui(&mut self, r: Route, remote: Address, pid: u8, info: &[u8]) -> ResultSet {
+        let mut p = self.create(r, remote)?;
+        if info.len() > p.cfg.max_message
+            || (!p.cfg.ui_segment && info.len() > usize::from(UI_LIMIT))
+        {
+            return Err(Error::Size);
+        }
+        for (pid, data) in segment::split(pid, info, UI_LIMIT.into()).map_err(Error::Segment)? {
+            p.tx(Command, false, Ui { pid, info: &data });
+        }
+        Ok(p.out)
+    }
+    pub fn test(&mut self, r: Route, remote: Address, info: &[u8]) -> ResultSet {
+        let mut p = self.create(r, remote)?;
+        if p.cfg.revision == Revision::V20 || info.len() > 1024 {
+            return Err(Error::Configuration);
+        }
+        p.tx(Command, true, Test(info));
+        Ok(p.out)
+    }
+    /// Expire each due timer once. No catch-up bursts after a suspended host.
+    pub fn tick(&mut self, now: u64) -> ResultSet {
+        if now < self.now {
+            return Err(Error::Clock);
+        }
+        self.now = now;
+        let mut events = vec![];
+        for p in &mut self.peers {
+            p.tick(now);
+            events.append(&mut p.out)
+        }
+        self.peers.retain(Peer::keep);
+        Ok(events)
+    }
+}
+
+struct Peer {
+    route: Route,
+    local: Address,
+    remote: Address,
+    id: SessionId,
+    cfg: Config,
+    path: Vec<ax25::Hop>,
+    s: Snapshot,
+    busy: bool,
+    reject: bool,
+    // The oldest unacknowledged I is VA. New data never overwrites it.
+    flight: VecDeque<Unit>,
+    queue: VecDeque<(u8, Vec<u8>, usize)>,
+    parts: VecDeque<Unit>,
+    gaps: Vec<(u8, Unit)>,
+    deadline: u64,
+    c5: C5,
+    assembly: Reassembler,
+    ui: Reassembler,
+    cache_until: Option<u64>,
+    out: Vec<Event>,
+}
+impl Peer {
+    fn select_mode(&mut self, mode: Modulo) {
+        if self.s.rx.modulo != mode {
+            let mut rx = self.cfg.params;
+            rx.modulo = mode;
+            if mode == Modulo::Eight {
+                rx.k = rx.k.min(7)
+            }
+            self.s.rx = rx;
+            self.s.tx = Self::initial_tx(rx);
+            self.cache_until = None;
+        }
+    }
+    fn initial_tx(rx: Params) -> Params {
+        Params {
+            n1: 256.min(rx.n1),
+            k: rx.k.min(4),
+            srej: false,
+            segment: false,
+            ..rx
+        }
+    }
+    fn new(
+        route: Route,
+        local: Address,
+        remote: Address,
+        id: SessionId,
+        cfg: Config,
+        now: u64,
+    ) -> Self {
+        let rx = cfg.params;
+        let tx = Self::initial_tx(rx);
+        let make = || Reassembler::new(cfg.max_message, cfg.tr210);
+        Self {
+            route,
+            local,
+            remote,
+            id,
+            cfg,
+            path: vec![],
+            s: Snapshot {
+                state: Idle,
+                va: 0,
+                vs: 0,
+                vr: 0,
+                peer_busy: false,
+                retries: 0,
+                tx,
+                rx,
+            },
+            busy: false,
+            reject: false,
+            flight: VecDeque::new(),
+            queue: VecDeque::new(),
+            parts: VecDeque::new(),
+            gaps: vec![],
+            deadline: now,
+            c5: C5::default(),
+            assembly: make(),
+            ui: make(),
+            cache_until: None,
+            out: vec![],
+        }
+    }
+    fn keep(&self) -> bool {
+        self.s.state != Idle || self.cache_until.is_some() || self.ui.deadline().is_some()
+    }
+    fn up(&self) -> bool {
+        matches!(self.s.state, Connected | Recovery)
+    }
+    fn fault(&mut self, e: Error) {
+        self.out.push(Event::Fault(
+            self.route,
+            (self.s.state != Idle).then_some(self.id),
+            e,
+        ))
+    }
+    fn tx(&mut self, role: Role, poll_final: bool, body: Body<'_>) {
+        let codec = Codec {
+            revision: self.cfg.revision,
+            modulo: self.s.rx.modulo,
+            max_info: self.s.tx.n1,
+        };
+        let limits = Limits {
+            frame: MAX_FRAME,
+            n1: self.s.tx.n1,
+            ui: UI_LIMIT,
+            control: 1024,
+        };
+        let f = Frame {
+            destination: self.remote,
+            source: self.local,
+            path: self.path.clone(),
+            role,
+            poll_final,
+            body,
+        };
+        match codec.encode_with(&f, limits) {
+            Ok(wire) => self.out.push(Event::Tx(self.route, wire)),
+            Err(e) => self.fault(Error::Encode(e)),
+        }
+    }
+}
