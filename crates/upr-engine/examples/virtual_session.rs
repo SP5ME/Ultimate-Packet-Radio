@@ -83,7 +83,7 @@ pub fn exchange(a: &mut Node, b: &mut Node, events: Vec<Event>) -> (Vec<Event>, 
     panic!("virtual link did not settle");
 }
 
-pub fn main() {
+pub fn run() -> u8 {
     let alice = Address::new("ALICE", 0).unwrap();
     let bob = Address::new("BOB", 1).unwrap();
     let (left, right) = transport::pair(8192, 3).unwrap();
@@ -127,8 +127,21 @@ pub fn main() {
     assert!(at_b.contains(&Event::Closed(bid)));
     assert!(a.engine.snapshot(aid).is_none());
     assert!(b.engine.snapshot(bid).is_none());
+    after.vs
+}
+
+#[cfg(not(test))]
+fn main() {
+    let count = std::env::args()
+        .nth(1)
+        .map(|s| s.parse::<usize>().expect("session count"))
+        .unwrap_or(1);
+    assert!(count > 0);
+    let mut segments = 0;
+    for _ in 0..count {
+        segments = run();
+    }
     println!(
-        "modulo=128 tx_n1=64 bytes=256 segments={} reply=OK closed=true",
-        after.vs
+        "sessions={count} modulo=128 tx_n1=64 bytes=256 segments={segments} reply=OK closed=true"
     );
 }

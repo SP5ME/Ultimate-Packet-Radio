@@ -359,3 +359,78 @@ fn pre_connection_xid_extended_and_v20_fallback() {
         }
     }
 }
+
+#[test]
+fn selective_recovery_across_wrap_without_duplicate_delivery() {
+    let mut a = engine(Config::default());
+    let mut b = Engine::new(addr("B"));
+    b.attach(R, Config::default()).unwrap();
+    let forward = |to: &mut Engine, batch: Vec<Event>| {
+        batch
+            .into_iter()
+            .filter_map(|ev| {
+                if let Event::Tx(_, bytes) = ev {
+                    Some(bytes)
+                } else {
+                    None
+                }
+            })
+            .flat_map(|bytes| to.receive(R, &bytes).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let open = forward(&mut b, a.connect_negotiated(R, addr("B")).unwrap());
+    let syn = forward(&mut a, open);
+    let ua = forward(&mut b, syn);
+    forward(&mut a, ua);
+    let id = a.session(R, addr("B")).unwrap();
+    for n in 0..7 {
+        let ack = forward(&mut b, a.send(id, 240, &[n]).unwrap());
+        forward(&mut a, ack);
+    }
+    let lost = a.send(id, 240, &[7]).unwrap();
+    let later = a.send(id, 240, &[8]).unwrap();
+    let request = forward(&mut b, later);
+    assert_eq!(tails(&request), [vec![0xed]]);
+    let repeat = forward(&mut a, request);
+    assert_eq!(repeat, lost);
+    let recovered = forward(&mut b, lost);
+    assert_eq!(data(&recovered), [7, 8]);
+    forward(&mut a, recovered);
+    assert_eq!(a.snapshot(id).unwrap().va, 1);
+    assert!(data(&forward(&mut b, repeat)).is_empty());
+}
+#[test]
+fn midflight_shrink_is_not_confirmed_or_applied_to_outstanding_frames() {
+    let (mut e, id) = open(Config::default());
+    let first = e.send(id, 240, b"payload").unwrap();
+    let request = [0xbf, 0x82, 0x80, 0, 4, 6, 2, 0, 8];
+    assert_eq!(
+        rx(&mut e, true, &request),
+        [Event::Fault(R, Some(id), Error::Refused)]
+    );
+    assert_eq!(e.snapshot(id).unwrap().tx.n1, 256);
+    assert_eq!(rx(&mut e, false, &[9]), first);
+    rx(&mut e, false, &[33]);
+    assert_eq!(tails(&rx(&mut e, true, &request))[0][0], 0xbf);
+    assert_eq!(e.snapshot(id).unwrap().tx.n1, 1);
+}
+#[test]
+fn v20_rejects_illegal_disc_information_and_july_profile_keeps_poll_role() {
+    let (mut e, id) = open(Config {
+        revision: Revision::V20,
+        ..Default::default()
+    });
+    assert_eq!(tails(&rx(&mut e, true, &[83, 1])), [vec![0x97, 83, 0, 5]]);
+    assert_eq!(
+        e.snapshot(id).unwrap().state,
+        State::FrameReject([83, 0, 5])
+    );
+    let (mut e, id) = open(Config {
+        revision: Revision::July1998,
+        ..Default::default()
+    });
+    let ui = rx(&mut e, true, &[19, 240, 1]);
+    assert!(ui.contains(&Event::Ui(R, addr("B"), 240, vec![1])));
+    assert_eq!(tails(&ui), [vec![17]]);
+    assert_eq!(e.snapshot(id).unwrap().vr, 0);
+}

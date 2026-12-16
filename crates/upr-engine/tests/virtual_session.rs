@@ -11,7 +11,7 @@ use upr_engine::{
 
 #[test]
 fn full_extended_session_over_fragmented_kiss() {
-    demo::main();
+    assert_eq!(demo::run(), 5);
 }
 
 #[test]
