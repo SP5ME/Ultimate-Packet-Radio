@@ -1,5 +1,7 @@
 # Raport inicjalizacji UPR dla SP5ME
 
+> **Po raporcie D SP5ME zaakceptował fundamenty.** Historyczne rekomendacje poniżej uzupełniają [decyzje właściciela](REGISTER.md). Faza dokumentacyjna zamknięta. Następne jest [zadanie 1](FIRST-TASK.md).
+
 > Wyniki A–C są historyczne. [Etap D](STANDARDS.md) uzupełnia źródła, a powtórzone [wektory](TEST-VECTORS.md) korygują ocenę kolizji. Aktualne wnioski poniżej w sekcji D.
 
 ## A. Stan i inwentaryzacja

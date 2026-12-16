@@ -1,25 +1,25 @@
 # Centralny rejestr
 
-Wszystkie wpisy są **otwarte**. P1 wymaga rozstrzygnięcia przed wykorzystaniem danego komponentu lub deklaracją zgodności, P2 przed zatwierdzeniem danej funkcji lub poziomu wsparcia. Priorytet opisuje kolejność analizy. Decyzje zatwierdza SP5ME. Zamykając wpis dodać datę, uzasadnienie, dowód i odsyłacz do wyniku. Nie używać ponownie ID.
+SP5ME zaakceptował fundamenty A–D i zatwierdził kierunek dziewięciu decyzji. Trzy odroczył. Źródłem jest dyspozycja właściciela po raporcie D dla PR #1, zapisana 2026-12-16. Szczegóły implementacji, interpretacje normatywne i testy pozostają otwarte. Pozostałe wpisy poniżej są otwarte. P1 wymaga rozstrzygnięcia przed wykorzystaniem danego komponentu lub deklaracją zgodności, P2 przed zatwierdzeniem danej funkcji lub poziomu wsparcia. Priorytet opisuje kolejność analizy. Decyzje zatwierdza SP5ME. Zamykając wpis dodać datę, uzasadnienie, dowód i odsyłacz do wyniku. Nie używać ponownie ID.
 
 ## Decyzje
 
-[Warianty, koszty, zalety i konsekwencje](decisions/README.md). Warunek zamknięcia każdej pozycji obejmuje zapis wyboru właściciela.
+[Warianty, koszty, zalety i konsekwencje](decisions/README.md). Status obejmuje wyłącznie kierunek w trzeciej kolumnie.
 
-ID | Priorytet | Pytanie | Materiał do decyzji
+ID | Status SP5ME | Zakres | Pozostało do ustalenia
 ---|---|---|---
-DEC-001 | P1 | Workspace i niezależne produkty | Grafy i osobne budowy
-DEC-002 | P1 | Granice modułów, zegar i wykonanie | Koszt zależności i pomiary czasu
-DEC-003 | P1 | Wybór A/B/C, kolejność i sporne interpretacje AX.25 | Macierz i próby COMP
-DEC-004 | P1 | Transporty i model profili | Dwa profile i strumień wirtualny
-DEC-005 | P2 | Biblioteka BLE | HW-001/002 i ocena licencji
-DEC-006 | P1 | API i lokalne IPC | Model dostępu i próby izolacji
-DEC-007 | P2 | Trwałość i import | Test przerwania i retencji
-DEC-008 | P2 | GUI i sposób realizacji obowiązkowych LOC | Próby porównawcze pulpitów
-DEC-009 | P2 | Systemy, minima i SBC | Pomiary oraz rzeczywiste instalacje
-DEC-010 | P2 | GitHub Actions i wersjonowanie | Osobne zestawy kontrolne
-DEC-011 | P1 | Macierz funkcji, migracja i pierwsze wydanie | Porównanie S/T oraz lista odroczeń
-DEC-012 | P1 | Konta, sekrety i migracja | Ocena pracy offline i kosztu na SBC
+DEC-001 | Kierunek zatwierdzony | Cargo Workspace i niezależne produkty | Grafy zależności, szczegóły budowy i wydawania
+DEC-002 | Kierunek zatwierdzony | Moduły wspólnego Engine, jawna własność stanu i ograniczone kolejki | Runtime, pomiary czasu i granice pakietów
+DEC-003 | Kierunek zatwierdzony | Wariant B. Przeprojektować maszynę stanów, zachować tylko sprawdzone części | Interpretacje SDL, okna, XID, C6, izolacja dróg, COMP i prawa do kodu
+DEC-004 | Kierunek zatwierdzony | Kodek na strumień i wiele profili BLE | Kontrakty adapterów i próby dwóch profili
+DEC-005 | Odroczona | Biblioteka BLE | Wrócić przy porównaniu backendów BLE, HW-001/002 i licencji
+DEC-006 | Kierunek zatwierdzony | Typowane polecenia, WWW Station i lokalne IPC Terminala | Wybór mechanizmu i próby izolacji
+DEC-007 | Odroczona | Trwałość i import | Wrócić przed implementacją trwałych danych i migracji
+DEC-008 | Odroczona | GUI i technologia lokalizacji | Wrócić przy wyborze pulpitu. LOC pozostaje wymagane
+DEC-009 | Kierunek zatwierdzony | Stopniowe potwierdzanie platform według dowodów | Minima, pomiary SBC i instalacje
+DEC-010 | Kierunek zatwierdzony | GitHub Actions, wspólne kontrole PR i niezależne wydania | Macierze, narzędzia, wersje i artefakty
+DEC-011 | Kierunek zatwierdzony | Etapowanie funkcji i jawny raport migracji | Dokładna zawartość wydań i zakres importu
+DEC-012 | Kierunek zatwierdzony | Lokalne ustanowienie dostępu Station i utrzymywane haszowanie | Biblioteka, parametry, odzyskiwanie i koszt SBC
 
 ## Zgodność i ryzyko
 
@@ -36,7 +36,7 @@ RISK-002 | P1 | Blokowanie pętli i pamięć na SBC | HW-003, limity i test peł
 RISK-003 | P1 | Dane operatora i nieuprawnione działania | Testy z SECURITY oraz DEC-012
 RISK-004 | P2 | Pomylenie pakietów i tożsamości aktualizacji | Próby aktualizacji i odrzucenia obcego artefaktu
 RISK-005 | P1 | COMP-002c potwierdza przenikanie XID. Obniżenie N1 po zakolejkowaniu niezweryfikowane | Dwie drogi i zmiana N1 przy oczekujących danych
-LIC-001 | P1 | Nieustalona licencja G i pochodzenie składników | SP5ME potwierdza prawa, licencję i wymagane noty przed importem
+LIC-001 | P1 | [Apache-2.0 do odrębnej zgody](LICENSING.md) i pochodzenie składników | SP5ME potwierdza prawa, licencję i wymagane noty przed importem
 VERIFY-001 | P1 | Odczytano V J R K. Sporne XID, C6, SREJ i status rewizji | Zweryfikować erraty i formalny status, ustalić warianty interoperacyjności z właścicielem
 VERIFY-002 | P2 | Brak niezależnych wyników YAPP i interoperacyjności | Źródło YAPP oraz zapis prób z drugim stosem
 VERIFY-003 | P2 | Brak potwierdzenia GUI i artefaktów CI | Wyniki z właściwych runnerów, instalacji i rzeczywistych paczek

@@ -12,3 +12,7 @@ Kolejne wpisy powinny wskazywać ID wymagań, decyzję lub wynik, którego dotyc
 
 - Porównano V/J/R/K. Skorygowano interpretację COMP-001 wg C4.2, rozdzielono moment XID i potwierdzono RISK-005 dla drugiego interfejsu. Powtórzono sześć grup COMP i K1 na S i T.
 - Dodano AX25-PROFILE, ENGINE-OPTIONS, TEST-VECTORS i LOCALIZATION. Doprecyzowano REQ-PERF-01, REQ-MOD-01 oraz LOC-01–12. Zestawiono wszystkie decyzje do przeglądu SP5ME.
+
+## Akceptacja fundamentów przez SP5ME, 2026-12-16
+
+Zapisano dziewięć zatwierdzonych kierunków, w tym DEC-003 B, oraz trzy odroczenia. Dodano FIRST-TASK i kontrolę źródeł kodeków, a Apache-2.0 przedstawiono do osobnej decyzji. Zamknięto fazę dokumentacyjną bez implementacji i bez scalenia PR #1.

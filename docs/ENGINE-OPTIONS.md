@@ -1,6 +1,6 @@
 # DEC-003 — trzy sposoby budowy silnika
 
-Status otwarty. Porównanie dotyczy przede wszystkim maszyny stanów. Podstawą są [audyt](AX25-AUDIT.md), [wyniki D](TEST-VECTORS.md) i [wymagany profil](AX25-PROFILE.md). Koszty są oceną względną dla jednego opiekuna, bez pomiarów nowej implementacji.
+**SP5ME zatwierdził kierunek B po etapie D.** Porównanie dotyczy przede wszystkim maszyny stanów. Podstawą są [audyt](AX25-AUDIT.md), [wyniki D](TEST-VECTORS.md) i [wymagany profil](AX25-PROFILE.md). Koszty są oceną względną dla jednego opiekuna, bez pomiarów nowej implementacji.
 
 | Kryterium | A. Naprawa i refaktoryzacja | B. Nowa maszyna, sprawdzone komponenty | C. Nowy silnik według specyfikacji |
 |---|---|---|---|
@@ -14,6 +14,6 @@ Status otwarty. Porównanie dotyczy przede wszystkim maszyny stanów. Podstawą 
 | Zgodność | Ryzyko zachowania historycznych odstępstw. Weryfikować każdy tryb osobno | Można śledzić przejście do diagramu i jednocześnie porównywać ze starym zachowaniem | Największa swoboda odwzorowania SDL, bez gwarancji poprawnej interpretacji rozbieżności |
 | RAM, CPU, rozmiar i start | Małe obecne okno redukuje pamięć i przepustowość. Rozbudowa może mnożyć kopie | Pule lub limity per sesja, koszt buforów SREJ i C6 zależny od k i N1. Ryzyko kopiowania na granicach | Swoboda doboru struktur i alokacji, ale ryzyko nadmiarowych warstw oraz zależności |
 
-**Rekomendacja do porównania — B.** Powód stanowi jednoczesna potrzeba zmiany stanów i izolacji XID przy już działających testach kodeków. Jeżeli komponent wymaga odtworzenia większości logiki albo ma niejasne prawa, ocenić C. A pozostaje kandydatem przy wykazaniu, że rozszerzenie okna i identyfikacji nie zwiększa liczby wyjątków.
+**Przyjęty kierunek — B.** Powód stanowi jednoczesna potrzeba zmiany stanów i izolacji XID przy już działających testach kodeków. Jeżeli komponent wymaga odtworzenia większości logiki albo ma niejasne prawa, ocenić C. A pozostaje kandydatem przy wykazaniu, że rozszerzenie okna i identyfikacji nie zwiększa liczby wyjątków.
 
-Warunek decyzji SP5ME obejmuje ten sam zestaw COMP, dwa profile wersji, niezależne wektory ramek, porównanie limitów pamięci i pomiarów na SBC oraz zestawienie utrzymywanych zależności. Nie wykonano prototypów ani benchmarków. Żaden wariant nie został wybrany.
+Weryfikacja szczegółów wariantu B obejmuje ten sam zestaw COMP, dwa profile wersji, niezależne wektory ramek, porównanie limitów pamięci i pomiarów na SBC oraz zestawienie utrzymywanych zależności. Nie wykonano prototypów ani benchmarków. A i C pozostają wariantami porównawczymi. Zmiana kierunku wymaga decyzji SP5ME.

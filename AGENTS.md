@@ -45,3 +45,7 @@ Dokumentacja i zatwierdzone decyzje właściciela projektu mają pierwszeństwo 
 - Przed pracami AX.25 przeczytaj [profil](docs/AX25-PROFILE.md), [źródła](docs/STANDARDS.md) i [wektory](docs/TEST-VECTORS.md). Podaj wersję i rewizję. Dla v2.2 w razie konfliktu uwzględnij pierwszeństwo SDL. Zapisuj pozostające sprzeczności. Nie obcinaj docelowego zakresu do mechanizmów pierwszego wydania.
 - W każdym produkcie wymagaj lekkich, niezależnie testowalnych modułów bez cykli. Uzasadniaj koszt CPU, RAM, rozmiaru, startu, bezczynności, zależności i utrzymania. Opisz wyłączenie opcji, wpływ na SBC i możliwość ponownego użycia.
 - Stosuj [LOC-01–12](docs/LOCALIZATION.md). EN jest domyślny i zastępczy, EN/PL obowiązkowe. Współdziel katalogi, stosuj stabilne angielskie klucze i ręczny wybór. Wymagaj kontroli w Actions. Nigdy nie uzależniaj danych radiowych od języka UI.
+
+## Po akceptacji fundamentów
+
+Przed pierwszym zadaniem sprawdź [zakres decyzji SP5ME](docs/REGISTER.md), [warunki dotyczące kodu referencyjnego](docs/LICENSING.md) oraz [plan zadania 1](docs/FIRST-TASK.md). Wariant B oznacza przeprojektowanie maszyny stanów i selektywne zachowanie zweryfikowanych części. Nie zakładaj zgody na konkretne zapożyczenia ani licencję nowej generacji. Odroczenie wyboru biblioteki BLE, trwałości i GUI nie uchyla wymagań produktów.
