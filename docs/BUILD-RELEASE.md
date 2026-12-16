@@ -16,3 +16,7 @@ Oba release.yml wymagają workflow_dispatch. Sprawdzić odrębność tagów po p
 3. Testy interoperacyjności programowej oddzielić od ręcznie potwierdzanych testów sprzętowych. Każdy cel oznaczać jako zbudowany, uruchomiony lub zweryfikowany sprzętowo.
 4. Niezależne wersje i tagi produktów. Zweryfikować nazwę, architekturę, manifest, zasoby, licencje, instalację i aktualizację z poprzednika. Utworzyć sumy SHA-256, zweryfikować pochodzenie przed promocją artefaktów.
 5. Zapis tylko dla zatwierdzonego zadania wydawniczego, ponownie użyć zweryfikowanych artefaktów. Publikacja wyłącznie po zgodzie SP5ME. Nie skonfigurowano nowych workflow.
+
+## Obowiązkowe kontrole docelowe
+
+LOC-10 wymaga w GitHub Actions automatycznej kontroli [katalogów](LOCALIZATION.md) na PR i przed pakowaniem dla obu produktów. Próby negatywne obejmują brak wpisu PL, usunięcie bazowego EN, duplikat i zmianę argumentu. REQ-MOD-01 wymaga sprawdzenia grafu bez cykli, modułów w izolacji oraz minimalnego i pełnego zestawu opcji. Do decyzji o technologii dołączyć [pomiary](RESOURCE-REQUIREMENTS.md). W etapie D zapisano wymagania, bez wdrażania workflow.

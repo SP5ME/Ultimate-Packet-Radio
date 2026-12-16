@@ -9,3 +9,5 @@ S/T transport.rs L14–72, 87–147 łączy TCP lub port szeregowy. L158–214 o
 Proponowany cykl obejmuje stan wyłączony, otwieranie, gotowość, utratę i ponowienie z ograniczonym odstępem. Utrata zamyka dotknięte sesje z wynikiem dla operatora, zeruje dekoder i unieważnia stare dane TX. Nie odtwarzać automatycznie niepewnej transmisji. Oddzielić diagnostykę przyczyny, wieku kolejki, przepełnień i liczby reconnect od treści wiadomości.
 
 Parametry portu, szybkość, profile BLE i dostępność komend konfiguracyjnych sprawdzać per urządzenie. Test wirtualny ma dzielić strumień na dowolnych granicach, opóźniać, powielać i gubić dane oraz odłączać pojedynczy interfejs.
+
+Etap D potwierdził tabelę poleceń [K §4](STANDARDS.md) i [próbę K1](TEST-VECTORS.md). Oddzielić brak emisji parametrów konfiguracyjnych w badanym kodeku od filtrowania ramek przychodzących do hosta. Nie potwierdzono pełnej zgodności urządzeń.

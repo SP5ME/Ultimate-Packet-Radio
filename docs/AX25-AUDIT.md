@@ -1,5 +1,7 @@
 # AX.25 — audyt silnika poprzedniej generacji
 
+> Etap D. Pierwsze obserwacje S są historyczne. [Ponowienie na S i T](TEST-VECTORS.md) rozdziela przypadki, poprawia DISC w COMP-001 i zastępuje kryterium stanu dla R. W razie różnic pierwszeństwo ma [zaktualizowana macierz](PROTOCOL-COMPLIANCE.md).
+
 [Rewizje S i T oraz źródło A](REFERENCES.md). Pliki [link.rs](https://github.com/SP5ME/UPR-Station/blob/99365aeca9a0a94be0e50dbadae3c7c69b7e7ae1/src/link.rs), [ax25.rs](https://github.com/SP5ME/UPR-Terminal/blob/9e517ee6426387f38eacc0b2008a9640076ab256/src/ax25.rs) i tests/link.rs są bajtowo identyczne pomiędzy produktami. L oznacza wiersze src/link.rs. Próby dodatkowe wykonano na S. Wspólny kod uzasadnia przegląd obu produktów, ale nie dowodzi identycznego zachowania ich otoczenia.
 
 ## Próby różnicowe w pamięci
@@ -8,7 +10,7 @@ Rust 1.88, wydanie języka 2024. Tymczasowy program poza repozytorium importowa�
 
 | ID | Bodziec i zaobserwowany wynik | Ocena i test docelowy |
 |---|---|---|
-| COMP-001 | LOCAL.connect_on(slot 0, REMOTE, t=0, interfejs 1), przed UA odebrano DISC 53 na tym samym interfejsie w t=1. Silnik zwrócił UA 73 i zamknął sesję (L867–871). | Niezgodne z A §6.3.6.2. Przy różnych komendach wymagane DM z F i rozłączenie. Sprawdzić również odwrotną kolejność i równoczesne identyczne komendy. |
+| COMP-001 | LOCAL.connect_on(slot 0, REMOTE, t=0, interfejs 1), przed UA odebrano DISC 53 na tym samym interfejsie w t=1. Silnik zwrócił UA 73 i zamknął sesję (L867–871). | Niezgodne z A §6.3.6.2. Według tekstu DM z F i rozłączenie. Dla R diagram C4.2 wymaga DM i pozostania w stanie 1. Sprawdzić również odwrotną kolejność i równoczesne identyczne komendy. |
 | COMP-002 | REMOTE z autonegotiation=true otwiera SABM w t=0, LOCAL odpowiada UA w t=1. W XID z t=2 wpisano w info[15..17] wartość 512 bitów big-endian (PI=6). LOCAL odpowiada XID w t=3, potem send 128 bajtów w t=4 emituje I o długości 128. | Przekroczono limit 64 B z A §6.3.2. L621–671 tworzą odpowiedź i buforują parametry tylko bez sesji. Obsługa odpowiedzi L671–713 działa inaczej. tests/link.rs L394–425 bada drugi kierunek. Wymagać obu kierunków, także z danymi w kolejce. |
 | COMP-003 | Kontynuacja COMP-002. RNR 25 potwierdza I w t=6. W t=5006 tick wysyła RR 11. Po każdym poll odpowiedź RNR 35 po 1 ms, kolejny tick po 5000 ms. Po dziesiątej odpowiedzi zamknięcie z limitem prób. Powtórzono na świeżym łączu SABM bez XID, z tym samym wynikiem po dziesiątej odpowiedzi. | A §6.4.9 przewiduje powrót do T3 po RNR na poll. L998–1024 utrzymują T1 i nie zerują prób przy busy, L1069–1078 wyczerpują N2. Testować rozróżnienie ciszy od żywego, zajętego partnera oraz wznowienie RR. |
 | COMP-004 | Frame.encode → Frame.decode → receive_on. SABM 3F z niedozwolonym info 80 F0 41 daje UA 73 i Established. DISC 53 z tym samym polem daje UA i zamknięcie. | A §4.3.3.1–3 zabrania pola informacji. Potwierdzono przyjęcie wadliwych wejść. Ustalić reakcję według stanu, bez automatycznego rozszerzania reguły DM. Porównać kontrolę SABME L735–738 z SABM L763–791. |

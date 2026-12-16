@@ -12,3 +12,7 @@ Stan odczytu 2026-12-16 UTC według zegara środowiska. Wskazania linii dotyczą
 - [Wymagania SP5ME](OWNER-BRIEF.md) oraz uzupełnienia w [wymaganiach](REQUIREMENTS.md) i [regułach](../AGENTS.md). Właściciel zlecił analizę i dokumentację, bez akceptacji poszczególnych ADR.
 
 W obu klonach S/T jedyną widoczną gałęzią zdalną była main. Odczyt przez git clone, git branch -r, git tag, git rev-parse HEAD i git log. Tagi identyfikują źródła, nie dowodzą publikacji lub podpisania binariów. Przy powtórzeniu użyć osobnych kopii poza G, sprawdzić SHA i czystość przed oraz po testach.
+
+## Uzupełnienie D
+
+[Metryki czterech źródeł V, J, R i K](STANDARDS.md) zawierają adresy, identyfikator rewizji, pochodzenie, skróty SHA-256, metodę oraz granice weryfikacji. [Próby D](TEST-VECTORS.md) powtórzono na wskazanych powyżej SHA S i T.

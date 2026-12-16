@@ -31,3 +31,9 @@ S tester-package.py uruchomiony bez parametrów zwrócił kod 2. To walidator rz
 ## Kontrola dokumentacji
 
 W tej sesji sprawdzono renderowanie 32 plików przez Pandoc w trybie gfm, 95 wystąpień lokalnych odnośników, kompletność indeksu, kolejność 23 identyfikatorów funkcji, 12 decyzji i 6 grup COMP, 24 reguły właściciela oraz 532 wpisy zależności. Sprawdzono git diff --cached --check i brak zmian głównego README. Kontrola odnośników lokalnych nie potwierdza dostępności wszystkich witryn zewnętrznych.
+
+## Etap D
+
+Wykonano odrębny [zestaw diagnostyczny](TEST-VECTORS.md) na S i T z przypiętych rewizji. Program korzysta z niezmienionych modułów i sztucznego czasu. Powtórzenie porównuje stdout bajtowo oraz z zapisanym SHA-256. Źródłem kryteriów pozostaje macierz, więc zgodność dwóch śladów oznacza powtarzalność, nie poprawność. Wcześniejsze 231 wykonań Cargo należy do A–C i nie jest ponownie doliczane. K2/K3, testy niezależnych stosów, pełny SDL, sprzęt, pomiary nowych produktów oraz [kontrola katalogów](LOCALIZATION.md) są planowane.
+
+W kontroli etapu D wyrenderowano 36 dokumentów (Pandoc GFM) i sprawdzono 154 wystąpienia lokalnych odnośników, komplet indeksu oraz identyfikatory COMP, LOC i DEC. Program wyodrębniony z Markdown odtworzył oba ślady. Potwierdzono sumy czterech PDF i brak zmian w głównym README oraz drzewach S/T.

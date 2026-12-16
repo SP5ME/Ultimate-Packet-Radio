@@ -39,3 +39,9 @@ Dokumentacja i zatwierdzone decyzje właściciela projektu mają pierwszeństwo 
 - Dokumentuj źródło, SHA, ścieżki, zakresy, warunki i wyniki prób. Rozróżnij analizę statyczną, symulację, wykonanie programu i sprzęt. Nie kopiuj materiałów bez ustalenia praw.
 - Na zakończenie zaktualizuj stan, wymagania, wyniki, rejestr, ADR i historię zmian stosownie do zakresu. Zapisz ograniczenia i następne zadanie. Sprawdź odnośniki oraz diff.
 - W etapie fundamentów zachowaj główny README i stare projekty bez zmian. Bez implementacji, przenoszenia kodu, zależności, produkcyjnych workflow, zmian licencji lub widoczności, publikacji i scalania do main. Późniejsze zadania wymagają wyraźnego zakresu od właściciela.
+
+## Wymagania etapu D
+
+- Przed pracami AX.25 przeczytaj [profil](docs/AX25-PROFILE.md), [źródła](docs/STANDARDS.md) i [wektory](docs/TEST-VECTORS.md). Podaj wersję i rewizję. Dla v2.2 w razie konfliktu uwzględnij pierwszeństwo SDL. Zapisuj pozostające sprzeczności. Nie obcinaj docelowego zakresu do mechanizmów pierwszego wydania.
+- W każdym produkcie wymagaj lekkich, niezależnie testowalnych modułów bez cykli. Uzasadniaj koszt CPU, RAM, rozmiaru, startu, bezczynności, zależności i utrzymania. Opisz wyłączenie opcji, wpływ na SBC i możliwość ponownego użycia.
+- Stosuj [LOC-01–12](docs/LOCALIZATION.md). EN jest domyślny i zastępczy, EN/PL obowiązkowe. Współdziel katalogi, stosuj stabilne angielskie klucze i ręczny wybór. Wymagaj kontroli w Actions. Nigdy nie uzależniaj danych radiowych od języka UI.

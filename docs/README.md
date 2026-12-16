@@ -1,6 +1,6 @@
 # Ultimate Packet Radio · dokumentacja nowej generacji
 
-Zacznij od [AGENTS.md](../AGENTS.md), [stanu prac](PROJECT-STATUS.md), [rejestru](REGISTER.md) oraz [propozycji ADR](decisions/README.md). [Raport A–C](REPORT.md) podsumowuje wyniki dla właściciela. Ten indeks jest wykazem dodanych dokumentów, włącznie z niniejszym docs/README.md.
+Zacznij od [AGENTS.md](../AGENTS.md), [stanu prac](PROJECT-STATUS.md), [rejestru](REGISTER.md) oraz [propozycji ADR](decisions/README.md). [Raport A–D](REPORT.md) podsumowuje wyniki dla właściciela. Ten indeks jest wykazem dodanych dokumentów, włącznie z niniejszym docs/README.md.
 
 ## Kierunek
 
@@ -9,6 +9,8 @@ Zacznij od [AGENTS.md](../AGENTS.md), [stanu prac](PROJECT-STATUS.md), [rejestru
 - [Kolejność rozwoju](ROADMAP.md), [historia zmian](CHANGELOG.md).
 
 ## Dowody
+
+- Etap D — [profil AX.25](AX25-PROFILE.md), [wektory COMP](TEST-VECTORS.md), [warianty A, B i C](ENGINE-OPTIONS.md), [lokalizacja](LOCALIZATION.md).
 
 - [Źródła i rewizje](REFERENCES.md), [inwentaryzacja](LEGACY-AUDIT.md), [porównanie kodu](SOURCE-MAP.md).
 - [Standardy](STANDARDS.md), [audyt AX.25](AX25-AUDIT.md), [macierz zgodności](PROTOCOL-COMPLIANCE.md).

@@ -7,3 +7,5 @@ Starsza nazwa ultimatepr-station pozostaje m.in. w manifeście T. T desktop/taur
 S/T languages/en.lang i pl.lang oraz web/lang/en.json i pl.json tworzą dwa katalogi tłumaczeń. i18n.rs L162–195 testuje zastępowanie, fallback i zewnętrzny język. T desktop/src/main.rs L309–313 zawiera polskie etykiety menu. Uwzględnić też natywne menu i powiadomienia w testach lokalizacji.
 
 Propozycja DEC-008 przewiduje wspólne słownictwo i zasoby po audycie licencji. Dodać katalog próbnego języka bez rekompilacji, sprawdzić brakujący klucz, symbole zastępcze, długi tekst i UTF-8. Osobno ocenić operatora przy monitorze Terminala i administratora w przeglądarce Station.
+
+Obowiązuje [LOCALIZATION](LOCALIZATION.md). Wybór Tauri nie jest warunkiem wspólnych tłumaczeń. Angielski pełni rolę języka bazowego, domyślnego i zastępczego w każdym produkcie.

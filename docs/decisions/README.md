@@ -2,7 +2,7 @@
 
 Wszystkie wpisy mają status **proponowane, bez decyzji SP5ME**. To warianty do oceny, a nie obowiązująca architektura. Numery wspólne z [rejestrem](../REGISTER.md). Koszty są jakościowe, względem jednego opiekuna. Przed przyjęciem dopisać datę, właściciela, dowód akceptacji i zakres obowiązywania. Odrzuconą alternatywę zachować z uzasadnieniem. Zmiana zatwierdzonego rozwiązania wymaga nowego ADR z odnośnikiem.
 
-Wzorzec pełnego ADR obejmuje ID, nazwę, status, kontekst i problem, wymagania, warianty, zalety i wady każdego, koszt implementacji oraz utrzymania, wpływ na bezpieczeństwo, platformy i zasoby, rekomendację z uzasadnieniem, konsekwencje, test rozstrzygający i decyzję SP5ME. Poniżej skrócone karty. Obszary bez wykazanego wpływu nadal podlegają kontroli REQ-SEC, REQ-PLAT i REQ-PERF.
+Wzorzec pełnego ADR obejmuje ID, nazwę, status, kontekst i problem, wymagania, warianty, zalety i wady każdego, koszt implementacji oraz utrzymania, wpływ na bezpieczeństwo, platformy i zasoby, rekomendację z uzasadnieniem, konsekwencje, test rozstrzygający i decyzję SP5ME. Poniżej skrócone karty. Każdy wybór wymaga kontroli REQ-SEC, REQ-PLAT, REQ-MOD-01 i REQ-PERF-01.
 
 ## DEC-001 — organizacja kodu
 
@@ -14,7 +14,7 @@ REQ-CORE-01, REQ-PERF-01. Proponowane moduły czystej logiki w jednym pakiecie o
 
 ## DEC-003 — sesje i profil AX.25
 
-REQ-CORE-02, REQ-AX25-01 do 06. Proponowane jawne przejścia z czasem monotonicznym i kluczem interfejs, port, lokalny i zdalny znak z SSID. Rozdziela drogi i umożliwia testy SDL, lecz wymaga kontroli spóźnionych zdarzeń i limitu stanów. Klucz tylko po partnerze jest tani i prosty, ale odtwarza COMP-006. Najpierw zweryfikować podstawowe modulo 8 i REJ, potem rozszerzone 128, XID, SREJ i C6. Etapowanie obniża ryzyko błędów, lecz czasowo ogranicza interoperacyjność. Równoczesne wdrożenie pełnego zestawu szybciej daje szeroki zakres przy znacznie większej macierzy testów. Nie usuwać obecnych możliwości bez decyzji. Warunek stanowią testy COMP i zatwierdzenie profilu, w tym k i dopuszczalnych odchyleń.
+REQ-CORE-02, REQ-AX25-01 do 06. Proponowane jawne przejścia z czasem monotonicznym i kluczem interfejs, port, lokalny i zdalny znak z SSID. Rozdziela drogi i umożliwia testy SDL, lecz wymaga kontroli spóźnionych zdarzeń i limitu stanów. Klucz tylko po partnerze jest tani i prosty, ale odtwarza COMP-006. Najpierw zweryfikować podstawowe modulo 8 i REJ, potem rozszerzone 128, XID, SREJ i C6. Etapowanie obniża ryzyko błędów, lecz czasowo ogranicza interoperacyjność. Równoczesne wdrożenie pełnego zestawu szybciej daje szeroki zakres przy znacznie większej macierzy testów. Nie usuwać obecnych możliwości bez decyzji. Docelowy zakres ustalono w [profilu D](../AX25-PROFILE.md). Otwarte pozostają wybór [A, B lub C](../ENGINE-OPTIONS.md), k i obsługa rozbieżności. Wymagać prób COMP.
 
 ## DEC-004 — strumienie i profile BLE
 
@@ -34,7 +34,7 @@ REQ-PERF-01 i REQ-SEC-01. Dla małych ustawień proponowane wersjonowane pliki z
 
 ## DEC-008 — pulpit i lokalizacja
 
-REQ-UI-01 i REQ-TERM-01. Ocenić Tauri jako pierwszy wariant dzięki istniejącym zasobom, integracji tray i powiadomieniom. Ryzyka to różnice WebView, koszt pakowania i WebKitGTK. Natywny toolkit może usunąć zależność od przeglądarki, ale wymaga przebudowy interfejsu i sprawdzenia dostępności. Katalogi tekstowe tanio rozszerzają języki, wymagają walidacji zgodności kluczy. Zaszycie tekstu upraszcza kompilację, lecz narusza REQ-UI-01. Przed wyborem porównać RAM, start, klawiaturę, skalowanie, tłumaczenia i instalację.
+REQ-UI-01 i REQ-TERM-01. Ocenić Tauri jako pierwszy wariant dzięki istniejącym zasobom, integracji tray i powiadomieniom. Ryzyka to różnice WebView, koszt pakowania i WebKitGTK. Natywny toolkit może usunąć zależność od przeglądarki, ale wymaga przebudowy interfejsu i sprawdzenia dostępności. Katalogi tekstowe tanio rozszerzają języki, wymagają walidacji zgodności kluczy. Obowiązują [LOC-01–12](../LOCALIZATION.md). Rekomendowane zewnętrzne katalogi wspólne i produktowe. Alternatywą jest pakowanie ich z UI kosztem osobnego wydania interfejsu. Przed wyborem porównać RAM, start, klawiaturę, skalowanie, tłumaczenia i instalację.
 
 ## DEC-009 — poziomy wsparcia
 
@@ -51,3 +51,22 @@ REQ-F oraz REQ-UI-01. Zachować jako kandydatów tray, autostart, dźwięki i ak
 ## DEC-012 — ochrona kont Station
 
 REQ-SEC-01. Proponowane indywidualne ustanowienie dostępu i utrzymywane rozwiązanie haszowania haseł z kosztem dobranym do SBC. Ogranicza własną kryptografię, wymaga zależności i bezpiecznej migracji. Zewnętrzny dostawca tożsamości ułatwia centralną politykę, lecz dodaje usługę i utrudnia autonomiczną instalację. Porównać koszt logowania, pracę bez sieci, odzyskanie dostępu i odmowę operacji bez uprawnień. Nie wybrano biblioteki ani parametrów.
+
+## Zestawienie do przeglądu SP5ME po etapie D
+
+Żadna z poniższych rekomendacji nie jest zatwierdzona. Każdy wariant podlega [ocenie kosztu zasobów i modułowości](../RESOURCE-REQUIREMENTS.md).
+
+ID | Rekomendacja | Alternatywa | Uzasadnienie i konsekwencje
+---|---|---|---
+DEC-001 | Cargo Workspace | Repozytoria z wersjonowaną biblioteką | Jedna poprawka dla obu aplikacji, wymagana kontrola rozwiązywania zależności
+DEC-002 | Moduły wewnątrz Engine i jawny właściciel stanu | Wiele pakietów i zadań | Mniej synchronizacji, trzeba ograniczyć czas obsługi i wykluczyć cykle
+DEC-003 | B jako pierwszy wariant do oceny, osobne C4/C5/C6 | A naprawa lub C nowa implementacja | Obserwacje COMP uzasadniają zmianę stanów. Wymagane niezależne próby, audyt praw i pomiar okna
+DEC-004 | Kodek na strumień i profile BLE | Dedykowane adaptery urządzeń | Uniknięcie zależności od konkretnego UUID kosztem walidacji profilu
+DEC-005 | Najpierw porównanie btleplug i Bluest bez wiązania Engine z backendem | Własne API systemowe | Niższy koszt utrzymania, konieczne testy parowania, MTU, licencji i reconnect
+DEC-006 | Typowane polecenia, WWW Station i IPC Terminala | Prywatny HTTP Terminala | Mniejsza powierzchnia dostępu, osobne testy adapterów
+DEC-007 | Pliki ustawień z wymianą atomową, osobne sekrety | Baza osadzona | Prosty import i kopie, słabsza atomowość zmian wielu zbiorów
+DEC-008 | Porównać najpierw Tauri, zewnętrzne zasoby językowe | Natywny toolkit i katalogi pakowane z UI | Zachowanie zasobów, koszt WebView i testów LOC na systemach
+DEC-009 | Stopniowe potwierdzanie platform według dowodów | Pełna kwalifikacja sprzętowa przed pierwszym wydaniem | Mniejszy koszt wejścia, jawne ograniczenia do zakończenia HW
+DEC-010 | Wspólne PR z LOC-10, rozdzielone wydania | Jeden parametryzowany workflow | Mniejsze uprawnienia, dodatkowa kontrola tagów i artefaktów
+DEC-011 | Etapowanie funkcji i jawny raport importu | Jednoczesny pełny zakres historyczny | Kontrolowana migracja, wymagana zgoda na odroczenia i pominięcia
+DEC-012 | Lokalne ustanowienie dostępu i utrzymywane haszowanie | Dostawca tożsamości | Praca offline, konieczny test kosztu na SBC i odzyskania konta

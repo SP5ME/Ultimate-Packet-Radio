@@ -11,17 +11,18 @@ REQ-AX25-02 | Tryby, maszyny stanów i błędy | Macierz przejść oraz COMP-001
 REQ-AX25-03 | Parametry XID właściwe dla profilu | Test obu kierunków COMP-002
 REQ-AX25-04 | Sekwencje, kontrola przepływu i ponowienia | Utrata, duplikaty, zajętość i zawijanie numeracji
 REQ-AX25-05 | Zegary per sesja | Kontrolowany czas i COMP-003
-REQ-AX25-06 | Jawny zakres segmentacji v2.2 | Profil i wynik testu C6 lub udokumentowane ograniczenie
+REQ-AX25-06 | Segmentacja i składanie v2.2 w uzgodnionym profilu | Testy C6 dla I i UI, błędów oraz TR210
 REQ-KISS-01 | Odrębny kodek i transporty TCP, Serial/USB, BLE | Ten sam zapis strumienia daje te same ramki
 REQ-BLE-01 | Profile niezależne od producenta i UUID | Dwa profile, odrębne RX/TX, zmiana MTU i reconnect
 REQ-STA-01 | Autonomiczna Station Linux, operator WWW, praca całodobowa | Bez GUI i przeglądarki działa sesja, odrzucono nieuprawnioną zmianę
 REQ-TERM-01 | Lokalny pulpit bez zdalnego dostępu i usług Station | Test powierzchni sieciowej i grafu zależności
 REQ-SEC-01 | Niezaufane wejścia, sekrety, pliki, ograniczenia OS i aktualizacje | Scenariusze [bezpieczeństwa](SECURITY.md)
 REQ-SEC-02 | Brak automatycznego TX bez poprawnej konfiguracji, brak powłoki w komendach radiowych | Zimny start i nieznana komenda dają zero niedozwolonych działań
-REQ-PERF-01 | Ograniczone zasoby, w tym SBC | Pomiary [profilu](RESOURCE-REQUIREMENTS.md) i uzgodniony budżet
+REQ-PERF-01 | Lekkość wszystkich produktów, w tym Station na SBC | Pomiary [profilu](RESOURCE-REQUIREMENTS.md) i uzgodniony budżet
+REQ-MOD-01 | Moduły bez cykli, niezależne od GUI i konkretnego TNC, wyłączalne opcje | Izolowane testy, graf i profil minimalny
 REQ-PLAT-01 | Linux dla Station, Windows/Linux/macOS dla Terminala | Osobny wynik na każdą deklarowaną kombinację
 REQ-CI-01 | Niezależne testowanie, kompilowanie, wersjonowanie, instalacja i wydawanie przez Actions | Dwa osobne zestawy pakietów, kontrola zawartości i sum
-REQ-UI-01 | Branding UPR oraz rozszerzalne PL/EN | Test dodatkowego katalogu bez przebudowy
+REQ-UI-01 | Branding UPR oraz wymagania lokalizacji | [LOC-01–12](LOCALIZATION.md), odrębna ocena preferencji LOC-12
 REQ-DOC-01 | Kontekst i decyzje trwałe, obsługiwane przez jednego opiekuna i agentów | Nowa sesja odnajduje podstawę, ryzyko, wynik i następne zadanie z indeksu
 
 [Macierz 23 funkcji](PRODUCTS.md) zawiera uzupełniające REQ-F. [Macierz protokołów](PROTOCOL-COMPLIANCE.md) określa zakres ocen poprzedniej generacji.
@@ -34,3 +35,16 @@ Pierwotne §§1–2 określają SP5ME jako właściciela, G jako miejsce prac i 
 - 5–8 wymagają wielu profili BLE, pracy na SBC oraz uzasadnienia modułów i kosztu utrzymania przez jednego właściciela.
 - 9–13 wymagają trwałej dokumentacji w G, centralnego rejestru, alternatyw i konsekwencji dla decyzji oraz jawnej zgody SP5ME.
 - 14–18 wymagają odrębnej gałęzi, pozostawienia README i referencji bez zmian oraz wykonania audytu bez implementacji, publikacji i scalania. Pełne ograniczenia pracy zapisano w [AGENTS](../AGENTS.md).
+
+## Kontrola pokrycia A–D
+
+Sprawdzono wymagania dokumentacyjne, nie odbiór aplikacji. Polecenia etapu D doprecyzowują materiał historyczny. Wszystkie mechanizmy [profilu](AX25-PROFILE.md) są celem projektu. DEC-003 dotyczy sposobu, kolejności i interpretacji rozbieżności.
+
+Źródło | Ślad w dokumentacji | Stan po D
+---|---|---
+Pierwotne §§1–5 | AGENTS, REFERENCES, VISION, PRODUCTS, REQ-F-01–23 | Role i macierz zachowane. Podział pierwszego wydania do DEC-011
+§§6–8 i D1–2 | STANDARDS, PROTOCOL-COMPLIANCE, TEST-VECTORS, AX25-PROFILE, TRANSPORTS, BLE | Cztery źródła odczytane, COMP powtórzone, otwarte VERIFY-001 i HW-001/002/004
+§§9–11 i D3, D5 | PLATFORMS, RESOURCE-REQUIREMENTS, ARCHITECTURE, LEGACY-AUDIT, SOURCE-MAP, ENGINE-OPTIONS | Dodano porównanie A/B/C i wymagania dla wszystkich produktów. Brak benchmarków
+§§12–15 i D4 | BUILD-RELEASE, TESTING, SECURITY, BRANDING, LOCALIZATION | Uzupełniono domyślny EN, stabilne klucze, kontrolę CI i izolację kodowań. Wdrożenie później
+§§16–19 i dodatkowe 1–13 | AGENTS, README dokumentacji, REGISTER, decisions, LICENSING, DEPENDENCIES, ROADMAP | Wymagania, propozycje, ryzyka i ślad wyników rozdzielone. LIC-001 pozostaje otwarte
+§§20–22, dodatkowe 14–18 i D6–7 | PROJECT-STATUS, REPORT, CHANGELOG, przegląd gałęzi | Etap wyłącznie dokumentacyjny, zachować główny README i referencje. PR do przeglądu, bez scalenia i publikacji
