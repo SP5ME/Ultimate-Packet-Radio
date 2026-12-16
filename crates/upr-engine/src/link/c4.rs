@@ -28,7 +28,7 @@ impl Peer {
         self.c5.refuse();
         self.cache_until = None;
     }
-    fn close(&mut self) {
+    pub(super) fn close(&mut self) {
         self.clear_link();
         self.ui.reset();
         self.s.state = Idle;
@@ -42,7 +42,7 @@ impl Peer {
         }
     }
     pub(super) fn establish(&mut self, now: u64) {
-        if self.up() {
+        if self.up() || matches!(self.s.state, FrameReject(_)) {
             self.out.push(Event::Reset(self.id))
         }
         self.clear_link();
@@ -51,7 +51,7 @@ impl Peer {
         self.arm(now);
     }
     fn ready(&mut self, now: u64) {
-        let reset = self.up();
+        let reset = self.up() || matches!(self.s.state, FrameReject(_));
         self.clear_link();
         self.s.state = Connected;
         self.arm(now);
@@ -72,6 +72,16 @@ impl Peer {
             },
         );
     }
+    // V §2.3.4.3.3, fig. 9 and §2.4.5: retain the original diagnostic
+    // through subsequent polls until SABM, DISC, DM or retry exhaustion.
+    fn reject_frame(&mut self, now: u64, ctrl: u8, response: bool, reason: u8) {
+        let state = self.s.vs << 1 | self.s.vr << 5 | u8::from(response) << 4;
+        let info = [ctrl, state, reason];
+        self.s.state = FrameReject(info);
+        self.s.retries = 1;
+        self.tx(Response, !response && ctrl & 16 != 0, Frmr(&info));
+        self.arm(now);
+    }
     pub(super) fn malformed(&mut self, e: ax25::DecodeError, now: u64) {
         let actionable = self.up()
             && e.path.iter().all(|h| h.repeated)
@@ -80,23 +90,23 @@ impl Peer {
             && matches!(
                 e.stage,
                 ax25::Stage::Information
+                    | ax25::Stage::Profile
                     | ax25::Stage::Pid
                     | ax25::Stage::N1
                     | ax25::Stage::Control
             );
         let ctrl = e.control[0].unwrap_or_default();
-        let pf = e.role == Some(Command) && e.poll_final == Some(true);
+
         let response = e.role == Some(Response);
         let reason = match e.error {
-            ax25::Error::UnexpectedInfo => 3,
+            ax25::Error::UnexpectedInfo => 5,
             ax25::Error::TooLong => 4,
             _ => 1,
         };
         self.fault(Error::Decode(e));
         if actionable {
             if self.cfg.revision == Revision::V20 {
-                let state = self.s.vs << 1 | self.s.vr << 5 | u8::from(response) << 4;
-                self.tx(Response, pf, Frmr(&[ctrl, state, reason]));
+                self.reject_frame(now, ctrl, response, reason);
             } else {
                 self.establish(now)
             }
@@ -105,6 +115,39 @@ impl Peer {
     pub(super) fn incoming(&mut self, f: Frame<'_>, now: u64) {
         let pf = f.poll_final;
         let command = f.role == Command;
+        if let FrameReject(info) = self.s.state
+            && !matches!(f.body, Sabm | Disc | Dm)
+        {
+            if command {
+                self.tx(Response, pf, Frmr(&info))
+            }
+            return;
+        }
+        if self.up() && self.cfg.revision == Revision::V20 {
+            let flag = u8::from(pf) << 4;
+            let invalid = match f.body {
+                Information { nr, ns, .. }
+                    if usize::from(self.distance(self.s.va, nr)) > self.flight.len() =>
+                {
+                    Some((nr << 5 | flag | ns << 1, 8))
+                }
+                Supervision { nr, kind }
+                    if usize::from(self.distance(self.s.va, nr)) > self.flight.len() =>
+                {
+                    Some((nr << 5 | flag | kind as u8, 8))
+                }
+                Supervision { nr, kind } if !command && pf && self.s.state != Recovery => {
+                    Some((nr << 5 | flag | kind as u8, 1))
+                }
+                Ua => Some((0x63 | flag, 1)),
+                _ => None,
+            };
+            if let Some((ctrl, reason)) = invalid {
+                self.fault(Error::Protocol);
+                self.reject_frame(now, ctrl, !command, reason);
+                return;
+            }
+        }
         if matches!(f.body, Sabm | Sabme) && (self.s.state == Idle || self.up()) {
             self.select_mode(if f.body == Sabm {
                 Modulo::Eight
@@ -158,7 +201,7 @@ impl Peer {
                 }
             }
             Disc => match self.s.state {
-                Idle => self.tx(Response, pf, Dm),
+                Idle | Negotiating => self.tx(Response, pf, Dm),
                 Connecting => {
                     self.tx(Response, pf, Dm);
                     if self.cfg.revision == Revision::V20 {
@@ -166,7 +209,7 @@ impl Peer {
                     }
                 }
                 Closing => self.tx(Response, pf, Ua),
-                Connected | Recovery => {
+                Connected | Recovery | FrameReject(_) => {
                     self.tx(Response, pf, Ua);
                     self.close()
                 }
@@ -180,14 +223,13 @@ impl Peer {
                 }
                 _ => {}
             },
-            Dm | Frmr(_) if self.c5.pending() && pf => {
+            Dm | Frmr(_) if self.c5.pending() && (pf || matches!(f.body, Frmr(_))) => {
                 self.c5.refuse();
-                self.fault(Error::Refused);
-                self.flush(now)
+                self.negotiation_failed(now, Error::Refused)
             }
             Dm => match self.s.state {
                 Connecting | Closing if pf => self.close(),
-                Connected | Recovery => self.close(),
+                Connected | Recovery | FrameReject(_) => self.close(),
                 _ => {}
             },
             Frmr(_) => {
@@ -211,12 +253,46 @@ impl Peer {
         }
     }
 
+    fn negotiation_failed(&mut self, now: u64, error: Error) {
+        self.fault(error);
+        if self.s.state == Negotiating {
+            self.select_mode(Modulo::Eight);
+            self.cfg.revision = Revision::V20;
+            self.cfg.ui_segment = false;
+            self.s.rx.n1 = self.s.rx.n1.min(256);
+            self.cfg.params.n1 = self.s.rx.n1;
+            self.s.rx.srej = false;
+            self.s.rx.segment = false;
+            self.s.tx = Self::initial_tx(self.s.rx);
+            self.establish(now)
+        } else {
+            self.flush(now)
+        }
+    }
     fn xid(&mut self, now: u64, role: Role, pf: bool, data: &[u8]) {
         if matches!(self.s.state, Connecting | Closing) {
             return;
         }
         let mut next = self.c5.clone();
-        match next.receive(role, pf, data, self.s.rx, self.s.tx) {
+        let mut result = next.receive(role, pf, data, self.s.rx, self.s.tx);
+        // Only a disconnected responder may select a different numbering mode.
+        if result == Err(xid::Error::Modulo) && self.s.state == Idle && role == Command {
+            let mode = if self.s.rx.modulo == Modulo::Eight {
+                Modulo::Extended
+            } else {
+                Modulo::Eight
+            };
+            let mut rx = self.cfg.params;
+            rx.modulo = mode;
+            if mode == Modulo::Eight {
+                rx.k = rx.k.min(7)
+            }
+            result = next.receive(role, pf, data, rx, Self::initial_tx(rx));
+            if result.is_ok() {
+                self.select_mode(mode)
+            }
+        }
+        match result {
             Err(e) => self.fault(Error::Negotiation(e)),
             Ok((tx, answer)) => {
                 // Never renumber or resize an I already transmitted, or change a C6
@@ -242,7 +318,11 @@ impl Peer {
                     self.cache_until = Some(now.saturating_add(self.cfg.t3))
                 } else {
                     self.out.push(Event::Negotiated(self.id, tx));
-                    self.flush(now)
+                    if self.s.state == Negotiating && role == Response {
+                        self.establish(now)
+                    } else {
+                        self.flush(now)
+                    }
                 }
             }
         }
@@ -470,29 +550,31 @@ impl Peer {
         }
         match self.c5.tick(now) {
             Ok(Some(x)) => self.tx(Command, true, Xid(&x)),
-            Err(e) => {
-                self.fault(Error::Negotiation(e));
-                self.flush(now)
-            }
+            Err(e) => self.negotiation_failed(now, Error::Negotiation(e)),
             Ok(None) => {}
         }
-        if self.s.state == Idle || self.deadline > now {
+        if matches!(self.s.state, Idle | Negotiating) || self.deadline > now {
             return;
         }
         if self.s.retries >= self.s.tx.n2 {
             self.fault(Error::Timeout);
-            self.close();
+            if matches!(self.s.state, FrameReject(_)) {
+                self.establish(now)
+            } else {
+                self.close()
+            }
             return;
         }
         self.s.retries += 1;
         match self.s.state {
             Connecting => self.tx(Command, true, self.setup()),
+            FrameReject(info) => self.tx(Response, false, Frmr(&info)),
             Closing => self.tx(Command, true, Disc),
             Recovery | Connected => {
                 self.s.state = Recovery;
                 self.status(Command, true)
             }
-            Idle => unreachable!(),
+            Idle | Negotiating => unreachable!(),
         }
         self.arm(now);
     }

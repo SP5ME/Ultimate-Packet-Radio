@@ -30,9 +30,11 @@ pub struct SessionId(u64);
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum State {
     Idle,
+    Negotiating,
     Connecting,
     Connected,
     Recovery,
+    FrameReject([u8; 3]),
     Closing,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -266,13 +268,44 @@ impl Engine {
         p.establish(self.now);
         Ok(self.finish(i))
     }
-    pub fn receive(&mut self, r: Route, bytes: &[u8]) -> ResultSet {
+    /// R §6.3.2 alternative to post-UA negotiate(). On refusal or TM201
+    /// exhaustion, attempt a basic connection with conservative v2.0 limits.
+    pub fn connect_negotiated(&mut self, r: Route, remote: Address) -> ResultSet {
         let cfg = self.config(r)?;
+        if cfg.revision == Revision::V20 {
+            return Err(Error::Configuration);
+        }
+        let i = self.get_or_new(r, remote)?;
+        let p = &mut self.peers[i];
+        if p.s.state != Idle {
+            return Err(Error::State);
+        }
+        p.select_mode(cfg.params.modulo);
+        let x = p.c5.start(self.now, p.s.rx).map_err(Error::Negotiation)?;
+        p.s.state = Negotiating;
+        p.cache_until = None;
+        p.tx(Command, true, Xid(&x));
+        Ok(self.finish(i))
+    }
+    /// For deferred input already associated with a session. Unlabelled
+    /// on-air frames contain no session generation and must use receive().
+    pub fn receive_for(&mut self, id: SessionId, r: Route, bytes: &[u8]) -> ResultSet {
+        let p = self.active(id)?;
+        if p.route != r || Codec::addresses(bytes) != Ok((p.local, p.remote)) {
+            return Err(Error::Stale);
+        }
+        self.receive(r, bytes)
+    }
+    pub fn receive(&mut self, r: Route, bytes: &[u8]) -> ResultSet {
+        let mut cfg = self.config(r)?;
         // Do not infer the length of I/S control from payload bytes.
         let modulo = Codec::addresses(bytes)
             .ok()
             .and_then(|(_, src)| self.index(r, src))
-            .map_or(cfg.params.modulo, |i| self.peers[i].s.rx.modulo);
+            .map_or(cfg.params.modulo, |i| {
+                cfg = self.peers[i].cfg;
+                self.peers[i].s.rx.modulo
+            });
         let codec = Codec {
             revision: cfg.revision,
             modulo,
@@ -316,6 +349,12 @@ impl Engine {
     pub fn disconnect(&mut self, id: SessionId) -> ResultSet {
         let now = self.now;
         let p = self.active(id)?;
+        if p.s.state == Negotiating {
+            p.close();
+            let out = std::mem::take(&mut p.out);
+            self.peers.retain(Peer::keep);
+            return Ok(out);
+        }
         if p.s.state == Closing {
             return Err(Error::State);
         }
