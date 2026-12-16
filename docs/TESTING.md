@@ -1,5 +1,11 @@
 # Weryfikacja
 
+## Poprawki PR #2 po e30009a
+
+Lokalnie 19 testów (5 jednostkowych, 7 AX.25 i 7 strumieniowych), bez pominięć. Zachowano bajty wzorców. K2 zgłasza dodatkowo InvalidEscape(01) przed danymi 41 42 i kolejnym pakietem 43. [Regresje](../crates/upr-engine/tests/stream.rs) obejmują każdy podział uszkodzonej sekwencji, powrót z funkcji odbiorcy, błąd między pakietami, ogon odczytu zakończony FESC i przepełnienie przy niezależnym odbiorze na drugim interfejsie. Test z limitem 32 bajtów i kolejnym 1 MiB bez FEND potwierdza jeden Overflow, stałą pojemność bufora i odbiór po FEND. To kontrola bufora dekodera, nie pomiar RSS.
+
+[Poprzednie CI e30009a](https://github.com/SP5ME/Ultimate-Packet-Radio/actions/runs/49819088419) miało anulowane zadanie macOS po oczekiwaniu na runner. Nie zaliczono go. Wynik aktualnego SHA sprawdzać w [PR #2](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/2).
+
 ## upr-engine — zadanie 1, 2026-12-16
 
 Z korzenia repozytorium wykonać [pięć poleceń odbioru](FIRST-TASK.md) z sekcji 4. Lokalnie na Debianie 13 x86_64 z Rust 1.88.0 przeszły formatowanie, Clippy z odmową ostrzeżeń, budowa wszystkich celów i 15 testów (4 jednostkowe, 7 AX.25, 4 strumieniowe, 0 pominiętych). [Przykład](../crates/upr-engine/examples/virtual_link.rs) zwrócił `rounds=1 endpoints=REMOTE,LOCAL port=12 type=UI pid=F0 payload=41C0DB verified=true`.

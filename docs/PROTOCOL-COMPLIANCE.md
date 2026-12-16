@@ -8,7 +8,7 @@ Oznaczenia [źródeł](STANDARDS.md) oraz [wyniki testów](TESTING.md). Potwierd
 |---|---|---|
 | [AX.25](../crates/upr-engine/src/ax25.rs), V/J/R rozdz. 3–4 | AX-01–03, adresy, EA, C/R, H, SSID, trasy odpowiednio do 8/2/8, I/S modulo 8 i 128 w v2.2, U z jednym oktetem sterowania | Profil i modulo podaje wywołujący. V tylko modulo 8. Bez HDLC, FCS, rozszerzonego PID i wielokrotnego SREJ. XID i FRMR mają surową treść |
 | COMP-004 i COMP-005 | Odrzucenie nadmiarowego info w badanych ramkach sterujących i zachowanie danych TEST w v2.2 | Bez reakcji sesji ani generowania odpowiedzi. Wszystkie COMP-001–006 pozostają otwarte |
-| [KISS](../crates/upr-engine/src/kiss.rs), K §§2–4 | K-01, INT-01, porty 0–15, typy 0/1/2/3/5, przezroczystość także typu, powrót po przepełnieniu | Limit odbioru domyślnie 4096 bajtów z typem po dekodowaniu. Brak nadawania 4/6/FF. Każdy interfejs wymaga własnego dekodera i pełnego odczytania iteratora feed |
+| [KISS](../crates/upr-engine/src/kiss.rs), K §§2–4 | K-01, INT-01, porty 0–15, typy 0/1/2/3/5, przezroczystość także typu, powrót po przepełnieniu | Limit odbioru domyślnie 4096 bajtów z typem po dekodowaniu. Brak nadawania 4/6/FF. Każdy interfejs wymaga własnego dekodera. [feed](API.md) przetwarza cały fragment, InvalidEscape zachowuje składanie |
 | [Transport](../crates/upr-engine/src/transport.rs) | VT-01, dwie ograniczone kolejki FIFO, atomowy zapis, izolacja i utrata połączenia | Jednowątkowy. Porzucenie końca usuwa kolejki. Przy ponownym połączeniu użytkownik biblioteki musi utworzyć świeży dekoder lub wywołać reset. Bez sprzętu i testów interoperacyjności |
 
 ## Macierz zgodności poprzedniej generacji

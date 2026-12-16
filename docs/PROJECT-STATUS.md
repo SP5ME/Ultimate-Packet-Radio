@@ -2,7 +2,7 @@
 
 PR #1 scalony. Na bazie main d011980 powstała gałąź feature/engine-foundation i [PR #2](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/2). SP5ME zatwierdził implementację zadania 1 i [GPL-3.0-only dla własnego kodu](LICENSING.md). Kod i testy napisano od podstaw.
 
-Uruchom z korzenia repozytorium `cargo run --locked -p upr-engine --example virtual_link`. Przykład sprawdza oba kierunki łącza w pamięci. [Testy i CI](TESTING.md) przeszły dla kodu fe8a42f. [Pomiary](RESOURCE-REQUIREMENTS.md) dotyczą tylko hosta Linux. [Granice obsługi](PROTOCOL-COMPLIANCE.md) pozostają istotne przy ocenie zgodności.
+Uruchom z korzenia repozytorium `cargo run --locked -p upr-engine --example virtual_link`. Przykład sprawdza oba kierunki łącza w pamięci. [Testy](TESTING.md) obejmują nowy synchroniczny odbiór KISS. Przed sesjami uwzględnić [kontekst błędów i limity AX.25](API.md). [Pomiary](RESOURCE-REQUIREMENTS.md) dotyczą tylko hosta Linux. [Granice obsługi](PROTOCOL-COMPLIANCE.md) pozostają istotne przy ocenie zgodności.
 
 ## Fundamenty A–D
 

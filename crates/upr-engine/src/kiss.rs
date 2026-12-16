@@ -27,6 +27,9 @@ pub enum Error {
     Direction,
     Length,
     Overflow,
+    /// KISS §3: the invalid suffix was ignored. The frame is still in progress.
+    InvalidEscape(u8),
+    /// FEND interrupted an escape. The incomplete frame was discarded.
     TruncatedEscape,
 }
 
@@ -88,13 +91,17 @@ impl Decoder {
         self.state = State::Seeking;
     }
 
-    /// Consume the iterator fully before passing the next chunk.
-    pub fn feed<'a>(
-        &'a mut self,
-        input: &'a [u8],
-    ) -> impl Iterator<Item = Result<Packet, Error>> + 'a {
-        input.iter().filter_map(|&b| self.push(b))
+    /// Process the entire chunk synchronously, reporting packets and errors in order.
+    /// Returning from the callback continues decoding, even after an error.
+    /// No queue of results is retained. Use one decoder per connection.
+    pub fn feed(&mut self, input: &[u8], mut emit: impl FnMut(Result<Packet, Error>)) {
+        for &byte in input {
+            if let Some(event) = self.push(byte) {
+                emit(event);
+            }
+        }
     }
+
     fn push(&mut self, byte: u8) -> Option<Result<Packet, Error>> {
         if byte == END {
             let result = match self.state {
@@ -113,7 +120,7 @@ impl Decoder {
                 match byte {
                     0xdc => END,
                     0xdd => ESC,
-                    _ => return None,
+                    _ => return Some(Err(Error::InvalidEscape(byte))),
                 }
             }
             State::Frame if byte == ESC => {
@@ -165,16 +172,39 @@ mod tests {
                 command: Command::Data(vec![v]),
             })
         };
-        assert_eq!(
-            d.feed(&wire).collect::<Vec<_>>(),
-            [data(END), Err(Error::Overflow), data(7)]
-        );
+        let mut events = Vec::new();
+        d.feed(&wire, |event| events.push(event));
+        assert_eq!(events, [data(END), Err(Error::Overflow), data(7)]);
     }
     #[test]
     fn reset_discards_fragments() {
         let mut d = Decoder::new(Direction::ToHost);
-        assert!(d.feed(&[END, 0, ESC]).next().is_none());
+        d.feed(&[END, 0, ESC], |event| panic!("{event:?}"));
         d.reset();
-        assert!(d.feed(&[0xdc, END]).next().is_none());
+        d.feed(&[0xdc, END], |event| panic!("{event:?}"));
+    }
+
+    #[test]
+    fn oversized_input_does_not_grow_the_frame_buffer() {
+        let mut d = Decoder::with_limit(Direction::ToHost, 32);
+        d.feed(&[END], |_| unreachable!());
+        d.feed(&[0; 32], |_| unreachable!());
+        let capacity = d.buf.capacity();
+        let mut errors = 0;
+        for _ in 0..1024 {
+            d.feed(&[1; 1024], |event| {
+                assert_eq!(event, Err(Error::Overflow));
+                errors += 1;
+            });
+            assert!(d.buf.is_empty());
+            assert_eq!(d.buf.capacity(), capacity);
+        }
+        assert_eq!(errors, 1);
+        let mut received = 0;
+        d.feed(&[END, 0, 7, END], |event| {
+            assert_eq!(event.unwrap().command, Command::Data(vec![7]));
+            received += 1;
+        });
+        assert_eq!(received, 1);
     }
 }

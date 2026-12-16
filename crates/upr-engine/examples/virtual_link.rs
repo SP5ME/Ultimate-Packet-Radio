@@ -35,7 +35,7 @@ fn exchange(tx: &Endpoint, rx: &Endpoint, source: Address, destination: Address)
     loop {
         match rx.read(&mut buf) {
             Ok(1) => {
-                for result in decoder.feed(&buf) {
+                decoder.feed(&buf, |result| {
                     let received = result.unwrap();
                     assert_eq!(received.port, 12);
                     let Command::Data(data) = received.command else {
@@ -43,7 +43,7 @@ fn exchange(tx: &Endpoint, rx: &Endpoint, source: Address, destination: Address)
                     };
                     assert_eq!(codec.decode(&data).unwrap(), sent);
                     count += 1;
-                }
+                });
             }
             Err(transport::Error::Empty) => break,
             other => panic!("read: {other:?}"),
