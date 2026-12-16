@@ -1,5 +1,9 @@
 # Historia zmian
 
+## Etap 2, 2026-12-16 — bez wydania
+
+Dodano link::Engine, kontekst błędów, kierunkowe limity, XID, C6, testy COMP i przykład virtual_session. CI uruchamia oba przykłady i anuluje zastąpione przebiegi. [Granice profilu](PROTOCOL-COMPLIANCE.md).
+
 ## Poprawki PR #2, 2026-12-16
 
 Zmieniono Decoder::feed na synchroniczne wywołania funkcji odbiorcy. Dodano InvalidEscape z błędnym oktetem, cztery testy oraz [analizę błędów i limitów AX.25](API.md). Bez zmiany kodeka AX.25.

@@ -1,5 +1,16 @@
 # Zasoby wszystkich produktów UPR
 
+## Etap 2 — virtual_session, 5736e3c
+
+Debian 13 x86_64, AMD EPYC 9V74, Rust 1.88.0. Po `cargo build --locked --release --example virtual_session` program miał 555 040 B, zero zewnętrznych pakietów Cargo. Wykonano po 11 procesów `target/release/examples/virtual_session N` według metody wait4 opisanej poniżej. Każda sesja tworzy dwa silniki, otwiera łącze, negocjuje parametry, przesyła 256 B i odpowiedź oraz zamyka łącze przez wirtualny KISS.
+
+| Sesje na proces | Czas [ms] mediana / maks. | CPU [ms] mediana / maks. | Szczyt RSS [KiB] mediana / maks. |
+|---:|---:|---:|---:|
+| 1 | 1,144 / 1,741 | 0,985 / 1,524 | 1116 / 1120 |
+| 10 000 | 165,700 / 228,986 | 165,279 / 228,781 | 1120 / 1120 |
+
+To pomiar procesu z kolejnymi sesjami w pamięci. Nie określa przepustowości radia, obciążenia przy pełnych kolejkach ani kosztu na SBC.
+
 Wymaganie REQ-PERF-01. Raspberry Pi Zero 2 W, 3, 4, 5, inny SBC ARM32/64 oraz energooszczędny x86-64 to kandydaci do porównania, bez potwierdzonego wsparcia.
 
 S link.rs L4–9 i transport.rs L158–214 dają punkt odniesienia. Osiem sesji po 16 KiB oznacza 128 KiB limitu danych oczekujących na silnik, dodatkowo 64 KiB zakolejkowanych bajtów na transport. Nie jest to limit RSS. Dochodzą kopie, narzut małych alokacji, drugi kontekst MailBox, historia, panel i TLS. S update.rs L14 dopuszcza upload do 128 MiB. Zmierzyć szczyt podczas aktualizacji. S history.rs L20–26 ogranicza wiersze, a nie długość pojedynczej linii.

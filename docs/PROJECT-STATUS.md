@@ -1,8 +1,8 @@
-# Zadanie 1 — przegląd implementacji
+# Etap 2 — silnik AX.25
 
-PR #1 scalony. Na bazie main d011980 powstała gałąź feature/engine-foundation i [PR #2](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/2). SP5ME zatwierdził implementację zadania 1 i [GPL-3.0-only dla własnego kodu](LICENSING.md). Kod i testy napisano od podstaw.
+PR #2 scalony w bd7417f. Na gałęzi feature/ax25-link-engine powstały sesje C4, XID C5 i segmentacja C6. Uruchom `cargo run --locked -p upr-engine --example virtual_session` w korzeniu repozytorium. [API i ograniczenia](API.md), [wyniki](TESTING.md), [COMP](PROTOCOL-COMPLIANCE.md), [pomiary](RESOURCE-REQUIREMENTS.md). GPL-3.0-only, bez nowych zależności.
 
-Uruchom z korzenia repozytorium `cargo run --locked -p upr-engine --example virtual_link`. Przykład sprawdza oba kierunki łącza w pamięci. [Testy](TESTING.md) obejmują nowy synchroniczny odbiór KISS. Przed sesjami uwzględnić [kontekst błędów i limity AX.25](API.md). [Pomiary](RESOURCE-REQUIREMENTS.md) dotyczą tylko hosta Linux. [Granice obsługi](PROTOCOL-COMPLIANCE.md) pozostają istotne przy ocenie zgodności.
+Następny krok po przeglądzie — rozszerzyć próby interoperacyjności o XID, SREJ i C6 z niezależnym partnerem. Transporty fizyczne i aplikacje pozostają poza tym etapem. VERIFY-001 pozostaje otwarte.
 
 ## Fundamenty A–D
 
@@ -12,7 +12,5 @@ Po raporcie D SP5ME zatwierdził kierunki DEC-001, 002, 003 (B), 004, 006, 009, 
 - B. [Próby](AX25-AUDIT.md) ujawniły m.in. naruszenie limitu N1 po przychodzącym XID i zamknięcie sesji przy odpowiadającym partnerze RNR. 231 wykonań testów Rust poprzedników przeszło. [Zakres i ograniczenia](TESTING.md).
 - C. Zapisano wymagania, propozycje, rejestr i kolejność prac. [Raport](REPORT.md).
 - D. Pozyskano V, J, R i K z repozytorium źródłowego GitHub Pages. [Analiza](STANDARDS.md), [profil](AX25-PROFILE.md), [próby na S i T](TEST-VECTORS.md) i [warianty](ENGINE-OPTIONS.md). Potwierdzono przenikanie N1 między interfejsami. Uzupełniono [lokalizację](LOCALIZATION.md) i [kryteria lekkiej architektury](RESOURCE-REQUIREMENTS.md).
-
-Następna sesja powinna przeczytać [reguły](../AGENTS.md), [decyzje](decisions/README.md) i [wyniki zadania 1](TESTING.md). Po przeglądzie i osobnym zleceniu kolejny krok to maszyny stanów z kontrolowanym czasem według [mapy rozwoju](ROADMAP.md). VERIFY-001 ogranicza deklaracje zgodności. Nie blokuje samodzielnej pracy nad jednoznacznymi wektorami kodeków. Nie zakładać obecności sprzętu ani katalogów tymczasowych. [Wersje i źródła](REFERENCES.md).
 
 Nie zmieniono głównego README. Propozycja na przyszłość po akceptacji SP5ME obejmuje równoległy odnośnik w części polskiej i angielskiej do indeksu dokumentacji nowej generacji oraz wyraźne oznaczenie istniejących wydań jako poprzedniej generacji.

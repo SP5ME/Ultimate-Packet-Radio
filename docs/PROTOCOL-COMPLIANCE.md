@@ -1,5 +1,22 @@
 # Macierz zgodności
 
+## Etap 2 — sesje
+
+[Wektory wejściowe](TEST-VECTORS.md) odtworzono [bez kodera UPR](../crates/upr-engine/tests/comp.rs). Wszystkie siedem testów przeszło. Wynik dotyczy wymienionych ścieżek.
+
+| ID | Sprawdzony wynik UPR |
+|---|---|
+| COMP-001 | DISC podczas SABM w R daje DM z F=P i zachowuje próbę połączenia według C4.2. |
+| COMP-002 | N1 partnera 64 B i k=1 przed i po UA, lokalne N1 256 B. Pozostałe interfejsy i porty izolowane. |
+| COMP-003 | Odpowiadający RNR po pełnym ACK przechodzi na T3. Jedenaście cykli poll i wznowienie przez RR. |
+| COMP-004 | SABM i DISC z zabronionym info generują błąd bez zwykłego UA. V ma odrębną obsługę FRMR. |
+| COMP-005 | TEST w v2.2 zwraca oryginalne bajty i F=P, bez przesunięcia numeracji. |
+| COMP-006 | Niezależne sesje tych samych znaków oraz jedno dostarczenie 257 B po dwóch I modulo 128 przy jawnie włączonym C6. |
+
+[Implementacja C4](../crates/upr-engine/src/link/c4.rs) obejmuje REJ i pojedynczy SREJ. F=0 nie potwierdza wcześniejszych I. Przy luce poza oknem selektywnym stosowany jest REJ. [C5](../crates/upr-engine/src/xid.rs) obsługuje półdupleks, kierunkowe N1/k i większe T1/N2. Wobec rozbieżności R §6.3.2 i C5.3 inicjator może negocjować przed połączeniem albo po UA. Przed połączeniem po odmowie lub wyczerpaniu TM201 próbuje SABM z ograniczeniami V, po UA zachowuje potwierdzone limity. Bez zmiany modulo w czynnej sesji.
+
+[C6](../crates/upr-engine/src/segment.rs) używa PID 08 i do 128 segmentów. Sygnalizacja bitu 22 jest jawnym wariantem interoperacyjności według rys. 4.5 R. Nie stanowi potwierdzonej uniwersalnej interpretacji. Licznik wykrywa niespójny porządek, a integralność samych bajtów zależy od FCS po stronie TNC. Wielokrotny SREJ i rozszerzony PID poza profilem. Nie potwierdzono każdego przejścia SDL, czasów rzeczywistego medium ani pełnej zgodności V/J/R. [Próby niezależne](TESTING.md).
+
 ## upr-engine — zakres zadania 1
 
 Oznaczenia [źródeł](STANDARDS.md) oraz [wyniki testów](TESTING.md). Potwierdzenie dotyczy wymienionych wektorów. Pełna zgodność protokołów pozostaje niezweryfikowana.

@@ -2,7 +2,7 @@
 
 SP5ME zaakceptował fundamenty A–D i zatwierdził kierunek dziewięciu decyzji. Trzy odroczył. Źródłem jest dyspozycja właściciela po raporcie D dla PR #1, zapisana 2026-12-16. Szczegóły implementacji, interpretacje normatywne i testy pozostają otwarte. Pozostałe wpisy poniżej są otwarte. P1 wymaga rozstrzygnięcia przed wykorzystaniem danego komponentu lub deklaracją zgodności, P2 przed zatwierdzeniem danej funkcji lub poziomu wsparcia. Priorytet opisuje kolejność analizy. Decyzje zatwierdza SP5ME. Zamykając wpis dodać datę, uzasadnienie, dowód i odsyłacz do wyniku. Nie używać ponownie ID.
 
-W zadaniu 1 [próby kodeków](TESTING.md) pokrywają część COMP-004 i COMP-005. COMP-001–006 pozostają otwarte do weryfikacji zachowania sesji.
+2026-12-16, etap 2 — COMP-001–006 zaliczone w zakresie [wektorów regresji](PROTOCOL-COMPLIANCE.md) nowego silnika. Opisy poniżej dotyczą usterek poprzedników. Otwarte pozostają pełna macierz SDL, interoperacyjność rozszerzeń, VERIFY-001 i sprzęt. RISK-005 ma test izolacji oraz test zmiany limitu przy danych oczekujących i już wysłanych.
 
 ## Decyzje
 
