@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-only
 name: Engine
 on:
   pull_request:
@@ -20,6 +20,8 @@ jobs:
         with:
           persist-credentials: false
       - run: rustc -vV
+      - if: runner.os == 'Linux'
+        run: python3 scripts/check-license.py
       - if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
       - if: runner.os == 'Linux'

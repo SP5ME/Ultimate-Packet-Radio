@@ -45,3 +45,7 @@ W tej sesji sprawdzono renderowanie 32 plików przez Pandoc w trybie gfm, 95 wys
 Wykonano odrębny [zestaw diagnostyczny](TEST-VECTORS.md) na S i T z przypiętych rewizji. Program korzysta z niezmienionych modułów i sztucznego czasu. Powtórzenie porównuje stdout bajtowo oraz z zapisanym SHA-256. Źródłem kryteriów pozostaje macierz, więc zgodność dwóch śladów oznacza powtarzalność, nie poprawność. Wcześniejsze 231 wykonań Cargo należy do A–C i nie jest ponownie doliczane. K2/K3, testy niezależnych stosów, pełny SDL, sprzęt, pomiary nowych produktów oraz [kontrola katalogów](LOCALIZATION.md) są planowane.
 
 W kontroli etapu D wyrenderowano 36 dokumentów (Pandoc GFM) i sprawdzono 154 wystąpienia lokalnych odnośników, komplet indeksu oraz identyfikatory COMP, LOC i DEC. Program wyodrębniony z Markdown odtworzył oba ślady. Potwierdzono sumy czterech PDF i brak zmian w głównym README oraz drzewach S/T.
+
+## Kontrola licencji w PR #2
+
+Z korzenia uruchomić `python3 scripts/check-license.py` (Python 3.11+, Git i Cargo). [Skrypt](../scripts/check-license.py) na Linux sprawdza sumę pełnego tekstu GPLv3 po normalizacji CRLF, licencję workspace, efektywne metadane pakietów i nagłówki SPDX własnych plików. Nie ocenia praw do importu ani zgodności cudzych licencji.

@@ -23,6 +23,7 @@ REQ-MOD-01 | Moduły bez cykli, niezależne od GUI i konkretnego TNC, wyłączal
 REQ-PLAT-01 | Linux dla Station, Windows/Linux/macOS dla Terminala | Osobny wynik na każdą deklarowaną kombinację
 REQ-CI-01 | Niezależne testowanie, kompilowanie, wersjonowanie, instalacja i wydawanie przez Actions | Dwa osobne zestawy pakietów, kontrola zawartości i sum
 REQ-UI-01 | Branding UPR oraz wymagania lokalizacji | [LOC-01–12](LOCALIZATION.md), odrębna ocena preferencji LOC-12
+REQ-LIC-01 | Własny kod Engine, Station, Terminala i dalszych komponentów na GPL-3.0-only | [Kontrola licencji i zależności](LICENSING.md) oraz [źródła dla każdej dystrybucji binarnej](BUILD-RELEASE.md)
 REQ-DOC-01 | Kontekst i decyzje trwałe, obsługiwane przez jednego opiekuna i agentów | Nowa sesja odnajduje podstawę, ryzyko, wynik i następne zadanie z indeksu
 
 [Macierz 23 funkcji](PRODUCTS.md) zawiera uzupełniające REQ-F. [Macierz protokołów](PROTOCOL-COMPLIANCE.md) określa zakres ocen poprzedniej generacji.

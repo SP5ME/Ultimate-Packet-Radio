@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 //! AX.25 between the address field and the last information byte.
 //! The caller supplies the link context. Flags, bit stuffing and FCS belong to the TNC.
 

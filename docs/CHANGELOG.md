@@ -1,8 +1,12 @@
 # Historia zmian
 
+## Zmiana licencji w PR #2, 2026-12-16
+
+SP5ME zastąpił wcześniejszą decyzję o Apache-2.0 wyborem GPL-3.0-only dla własnego kodu nowej generacji. Wcześniejsze skutecznie udzielone licencje pozostają w mocy. Zaktualizowano LICENSE, Cargo i SPDX, dodano kontrolę CI oraz plan dystrybucji źródeł. Bez zmian funkcji silnika.
+
 ## Zadanie 1, 2026-12-16 — bez wydania
 
-Dodano workspace Rust, upr-engine z niezależnymi modułami AX.25, KISS i transportu w pamięci, przykład virtual_link, wektory, testy regresji oraz CI na trzech systemach. Zapisano zgodę SP5ME na Apache-2.0 dla własnego kodu, LICENSE, SPDX i [pomiary](RESOURCE-REQUIREMENTS.md).
+Dodano workspace Rust, upr-engine z niezależnymi modułami AX.25, KISS i transportu w pamięci, przykład virtual_link, wektory, testy regresji oraz CI na trzech systemach. Pierwotnie zapisano zgodę SP5ME na Apache-2.0 dla własnego kodu, LICENSE, SPDX i [pomiary](RESOURCE-REQUIREMENTS.md).
 
 ## Inicjalizacja A–C, 2026-12-16 według środowiska
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 //! Deterministic, single-threaded duplex byte stream without protocol knowledge.
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 

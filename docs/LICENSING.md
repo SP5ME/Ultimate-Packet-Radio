@@ -1,8 +1,20 @@
 # Licencje i pochodzenie
 
-## LIC-001 — decyzja SP5ME z 2026-12-16
+## LIC-001 — zmiana zatwierdzona przez SP5ME 2026-12-16 w PR #2
 
-Własny kod nowej generacji UPR, w tym testy i przykład, podlega [Apache License 2.0](../LICENSE). Manifest pakietu deklaruje Apache-2.0, pliki Rust mają nagłówki SPDX. Zgoda nie obejmuje automatycznie znaków towarowych, logotypów, dokumentacji, specyfikacji ani cudzych materiałów. §6 nie daje ogólnej licencji na znaki. Przy dystrybucji przestrzegać §4, dołączyć licencję, oznaczać zmiany i zachować właściwe noty, w tym z NOTICE, jeśli występuje.
+Własny kod nowej generacji UPR w głównym repozytorium podlega [GNU General Public License, Version 3](../LICENSE), wyłącznie wersji 3 (SPDX `GPL-3.0-only`). Obejmuje to Engine, przyszłe Station i Terminal, kolejne komponenty, testy, przykłady i skrypty. Przykładowa formuła w dodatku do tekstu GPL nie rozszerza decyzji na późniejsze wersje.
+
+Decyzja zastępuje wcześniejszy wybór Apache-2.0 dla nowych wersji. Nie cofa skutecznie udzielonych licencji Apache-2.0 na wcześniejszy kod, w tym z commitów fe8a42f i f29bfd0. Zachować historię i warunki otrzymanych kopii. Repozytoria poprzedniej generacji Station i Terminal pozostają bez zmian.
+
+Zakres nie rozszerza się automatycznie na dokumentację, materiały normatywne, znaki towarowe, logotypy ani cudze materiały. Zachować ich oryginalne licencje, autorstwo, informacje o prawach, oznaczenia zmian i wymagane noty, w tym NOTICE tam, gdzie ma zastosowanie.
+
+[Źródło GNU](https://www.gnu.org/licenses/gpl-3.0.html). W środowisku roboczym GNU zwróciło HTTP 403. Plik GPL-3 z /usr/share/common-licenses w Debianie i [COPYING z lustra GNU Coreutils](https://github.com/gnu-mirror-unofficial/coreutils/blob/master/COPYING) były identyczne (35 149 B, SHA-256 `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986`).
+
+## Kontrola przed przyjęciem zależności
+
+1. Ustalić źródło, wersję, autorów i uprawnienia. Sprawdzić graf bezpośredni i przechodni dla każdej platformy i funkcji, także biblioteki natywne i składniki instalatora.
+2. Przeczytać teksty licencji i wyjątki. Dla OR zapisać wybrany wariant, dla AND spełnić wszystkie warunki. Ocenić sposób połączenia i dystrybucji oraz możliwość przekazania całości na GPL-3.0-only bez dodatkowych ograniczeń. Nie przyjmować składnika przy nierozstrzygniętej zgodności.
+3. W rejestrze utrwalić wersję, dowód, decyzję, wymagane noty i sposób dostarczenia źródeł. Ponowić przy aktualizacji. Przed importem wydzielić cudze pliki z kontroli własnych nagłówków i zweryfikować je oddzielnie. [Plan wydania](BUILD-RELEASE.md) obowiązuje także instalatory.
 
 Zadanie 1 wykonano samodzielnie według specyfikacji bez importu kodu i testów S/T oraz bez zależności Cargo. Otwarte pozostają prawa do ewentualnych przyszłych importów i kontrola dystrybucji.
 

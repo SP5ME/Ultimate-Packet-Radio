@@ -38,7 +38,7 @@ RISK-002 | P1 | Blokowanie pętli i pamięć na SBC | HW-003, limity i test peł
 RISK-003 | P1 | Dane operatora i nieuprawnione działania | Testy z SECURITY oraz DEC-012
 RISK-004 | P2 | Pomylenie pakietów i tożsamości aktualizacji | Próby aktualizacji i odrzucenia obcego artefaktu
 RISK-005 | P1 | COMP-002c potwierdza przenikanie XID. Obniżenie N1 po zakolejkowaniu niezweryfikowane | Dwie drogi i zmiana N1 przy oczekujących danych
-LIC-001 | P1 | [Apache-2.0](LICENSING.md) zatwierdzona przez SP5ME 2026-12-16 dla własnego kodu, w zadaniu 1 brak importu. Otwarte pochodzenie pozostałych składników | SP5ME potwierdza prawa, licencję i wymagane noty przed importem
+LIC-001 | P1 | [GPL-3.0-only](LICENSING.md) zatwierdzona przez SP5ME 2026-12-16 dla własnego kodu, w zadaniu 1 brak importu. Otwarte pochodzenie pozostałych składników | SP5ME potwierdza prawa, licencję i wymagane noty przed importem
 VERIFY-001 | P1 | Odczytano V J R K. Sporne XID, C6, SREJ i status rewizji | Zweryfikować erraty i formalny status, ustalić warianty interoperacyjności z właścicielem
 VERIFY-002 | P2 | Brak niezależnych wyników YAPP i interoperacyjności | Źródło YAPP oraz zapis prób z drugim stosem
 VERIFY-003 | P2 | Brak potwierdzenia GUI i artefaktów CI | Wyniki z właściwych runnerów, instalacji i rzeczywistych paczek

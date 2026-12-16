@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 //! KISS §§2–4 and virtual stream acceptance cases.
 use upr_engine::{
     ax25,

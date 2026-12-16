@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-only
 //! Exchange binary UI frames without network or radio access.
 use upr_engine::{
     ax25::*,
