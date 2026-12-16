@@ -2,7 +2,7 @@
 
 ## Zmiana licencji w PR #2, 2026-12-16
 
-SP5ME zastąpił wcześniejszą decyzję o Apache-2.0 wyborem GPL-3.0-only dla własnego kodu nowej generacji. Wcześniejsze skutecznie udzielone licencje pozostają w mocy. Zaktualizowano LICENSE, Cargo i SPDX, dodano kontrolę CI oraz plan dystrybucji źródeł. Bez zmian funkcji silnika.
+SP5ME zastąpił wcześniejszą decyzję o Apache-2.0 wyborem GPL-3.0-only dla własnego kodu nowej generacji. Wcześniejsze skutecznie udzielone licencje pozostają w mocy. Zaktualizowano LICENSE, Cargo i SPDX, dodano kontrolę CI oraz plan dystrybucji źródeł. Po ostrzeżeniu o Node.js 20 przypięto actions/checkout v7.0.1 (Node.js 24) do pełnego SHA. Bez zmian funkcji silnika.
 
 ## Zadanie 1, 2026-12-16 — bez wydania
 
