@@ -48,4 +48,4 @@ Dokumentacja i zatwierdzone decyzje właściciela projektu mają pierwszeństwo 
 
 ## Po akceptacji fundamentów
 
-Przed pierwszym zadaniem sprawdź [zakres decyzji SP5ME](docs/REGISTER.md), [warunki dotyczące kodu referencyjnego](docs/LICENSING.md) oraz [plan zadania 1](docs/FIRST-TASK.md). Wariant B oznacza przeprojektowanie maszyny stanów i selektywne zachowanie zweryfikowanych części. Nie zakładaj zgody na konkretne zapożyczenia ani licencję nowej generacji. Odroczenie wyboru biblioteki BLE, trwałości i GUI nie uchyla wymagań produktów.
+Przed zmianami sprawdź [zakres decyzji SP5ME](docs/REGISTER.md), [warunki dotyczące kodu referencyjnego](docs/LICENSING.md) oraz [plan zadania 1](docs/FIRST-TASK.md). Wariant B oznacza przeprojektowanie maszyny stanów i selektywne zachowanie zweryfikowanych części. SP5ME zatwierdził zadanie 1 i Apache-2.0 dla własnego kodu nowej generacji. Nie zakładaj zgody na zapożyczenia. Po zmianach silnika wykonaj kontrole z sekcji 4 zadania 1. Odroczenie wyboru biblioteki BLE, trwałości i GUI nie uchyla wymagań produktów.

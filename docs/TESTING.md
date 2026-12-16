@@ -1,5 +1,13 @@
 # Weryfikacja
 
+## upr-engine — zadanie 1, 2026-12-16
+
+Z korzenia repozytorium wykonać [pięć poleceń odbioru](FIRST-TASK.md) z sekcji 4. Lokalnie na Debianie 13 x86_64 z Rust 1.88.0 przeszły formatowanie, Clippy z odmową ostrzeżeń, budowa wszystkich celów i 15 testów (4 jednostkowe, 7 AX.25, 4 strumieniowe, 0 pominiętych). [Przykład](../crates/upr-engine/examples/virtual_link.rs) zwrócił `rounds=1 endpoints=REMOTE,LOCAL port=12 type=UI pid=F0 payload=41C0DB verified=true`.
+
+- [AX-01–03](../crates/upr-engine/tests/ax25.rs) porównują kodowanie i dekodowanie z ręcznie wyprowadzonymi bajtami. Dodatkowo sprawdzono 32 896 kombinacji N(S), N(R) i P/F w obu trybach. Zmiana pierwszego bajtu wzorca AX-01 z 98 na 9A (hex) i `cargo test --locked --test ax25 ax01_ui_and_u_controls` dały jeden błąd, kod 101. Po cofnięciu zmiany ponowiono cały zestaw z powodzeniem.
+- [INT-01, K-01 i VT-01](../crates/upr-engine/tests/stream.rs) obejmują podziały strumienia, sąsiednie pakiety, escape, kierunek, limity, izolację par i rozłączenie. [Pomiary](RESOURCE-REQUIREMENTS.md) wykonano poza testami.
+- [GitHub Actions dla fe8a42f](https://github.com/SP5ME/Ultimate-Packet-Radio/actions/runs/49810855785) potwierdziły sukces budowy, testów i przykładu na Ubuntu 24.04, Windows 2022 i macOS 15 oraz formatu i Clippy na Linux. Statusy pochodzą z API zadań. Pobieranie archiwum logów zwróciło HTTP 403, więc nie potwierdzono niezależnie architektur runnerów ani liczników testów z ich stdout.
+
 ## Wykonane na wersjach S/T
 
 Debian 13 x86-64, Rust i Cargo 1.88.0 z oficjalnych archiwów sprawdzonych SHA-256 względem manifestu rust-1.88.0, Node 24.22.3, Python 3.12.14. Praca w osobnych klonach. Zewnętrzny katalog CARGO_TARGET_DIR. Każde polecenie z korzenia odpowiedniej kopii.

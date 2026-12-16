@@ -1,6 +1,9 @@
 # Zadanie 1 — działający tor AX.25 przez KISS w pamięci
 
-**Plan do wykonania po odrębnym zleceniu programistycznym.** Wynikiem ma być biblioteka Rust oraz uruchamialny przykład przesyłający ramkę UI między dwoma wirtualnymi końcami. Przykład ma sprawdzić wynik i zwrócić błąd przy rozbieżności. Nie wymaga sieci, radia, kont, GUI ani konfiguracji operatora. Poniższe szczegóły są proponowanym zakresem pierwszego PR z kodem.
+**Wykonano w PR #2.** [Wyniki](TESTING.md), [pomiary](RESOURCE-REQUIREMENTS.md), [zakres licencji](LICENSING.md).
+
+## Pierwotne kryteria odbioru
+ Wynikiem ma być biblioteka Rust oraz uruchamialny przykład przesyłający ramkę UI między dwoma wirtualnymi końcami. Przykład ma sprawdzić wynik i zwrócić błąd przy rozbieżności. Nie wymaga sieci, radia, kont, GUI ani konfiguracji operatora. Poniższe szczegóły są proponowanym zakresem pierwszego PR z kodem.
 
 ## 1. Baza i granice zmian
 
