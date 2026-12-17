@@ -54,4 +54,6 @@ Właściciel potwierdził prawa do adaptacji własnego kodu, testów, interfejs�
 
 ## Nowa generacja
 
-upr-engine pozostaje przy std. upr-tnc używa libc na Unix i windows-sys na Windows do ustawienia urządzeń szeregowych. upr-console używa getrandom do generowania tokenu i serde_json do wymiany danych i konfiguracji. Te cztery biblioteki dopuszczają MIT, zachowujemy noty w [pakietach](BUILD-RELEASE.md). Wersje i zależności pośrednie ustala Cargo.lock. Most BLE wymaga opcjonalnego, oddzielnie instalowanego Bleak (MIT). Nie dołączamy środowiska Python.
+upr-engine pozostaje przy std. upr-tnc używa libc i windows-sys. Z obu wskazanych wyżej wersji SP5ME przeniesiono wspólne usługi, testy, UI, tłumaczenia, szablony i obsługę profili. Integrację desktopową i instalator adaptowano z Terminala, MQTT, Telegram i usługę Linux ze Station. Zastąpiono silnik, obsługę KISS, inicjalizację konta i pakowanie. Zachowano noty [MDI](../licenses/MDI-LICENSE.txt) i [Apache](../licenses/Apache-2.0.txt).
+
+Argon2id chroni hasła, getrandom generuje sekrety, SHA-256 pozwala odczytać stare konta. Ureq i rumqttc z TLS służą wyłącznie integracjom Station. Osobny workspace Tauri oddziela zależności GUI. [Pakiety](BUILD-RELEASE.md) obejmują noty i źródła według plików Cargo.lock. Dla rumqttc 0.24.0 uzupełniamy pominięty w paczce tekst Apache-2.0 i autorstwo z metadanych. [Noty Terminala](../apps/desktop/notices.py) obejmują uzupełnienia z podanym pochodzeniem. Zachować te materiały przy dalszej dystrybucji.

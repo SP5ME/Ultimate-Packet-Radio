@@ -1,6 +1,8 @@
 # Modernizacja Station i Terminala
 
-[PR #4](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/4) opiera się na PR #3 i zachowuje 01d3213. [Potwierdzenie praw SP5ME](LICENSING.md) obejmuje własne komponenty obu aplikacji. Uruchamialne wersje próbne współdzielą upr-console i upr-tnc, bez zależności silnika od GUI. Panel przeglądarkowy pozwala przetestować sesje przed docelowym wyborem GUI. DEC-008 pozostaje otwarta.
+[PR #5](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/5) zawiera prace #3 i #4 wraz z 01d3213. Obie aplikacje korzystają z upr-runtime, upr-engine i upr-tnc. Station włącza usługi sieciowe, Terminal buduje własny runtime bez funkcji station. Wróciły panele poprzedników, historia sesji w pamięci, MHeard, YAPP, MailBox, digipeater, trasy, beacon, automatyka, statystyki i konfiguracja. Instalatory i usługi opisano w [instrukcji](MANUAL-TESTS.md).
+
+W porównaniu z poprzednikami pominięto aktualizator skierowany do starych wydań. Brakuje odbioru pełnej lokalizacji, parytetu funkcji i wyglądu, testów sprzętowych, integracji z rzeczywistym brokerem i botem, podpisów instalatorów i kwalifikacji długotrwałej na SBC. Testy nie certyfikują zgodności TAPR.
 
 [Uruchamianie i zakres migracji](MANUAL-TESTS.md) · [Pakiety Actions](BUILD-RELEASE.md) · [Weryfikacja](TESTING.md). Pełna zgodność protokołów i równoważność produktów pozostają niepotwierdzone.
 

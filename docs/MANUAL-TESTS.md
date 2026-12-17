@@ -1,13 +1,20 @@
-# Testy właściciela — wersja robocza
+# Testy przed migracją
 
-Pobierz artefakt z zakładki Actions, rozpakuj ZIP, sprawdź SHA-256 archiwum według dołączonej sumy i rozpakuj archiwum. Uruchom z konsoli upr-station na Linux albo upr-terminal (Windows upr-terminal.exe). Pakiety są testowe, bez instalatora. Ze źródeł użyj `cargo build --workspace --locked` i katalogu target/debug.
+Użyj kopii całego profilu, w tym konfiguracji WWW, sekretów, wiadomości i plików. Zatrzymaj poprzednią aplikację. Nie współdziel działającego profilu. Zacznij bez nadajnika. Sprawdź znak, porty, zgody na połączenia, automatyczne odpowiedzi i beacony przed podłączeniem radia.
 
-1. Zacznij bez podłączonego nadajnika. Uruchom bez parametrów. Station wypisze adres panelu, Terminal dodatkowo spróbuje otworzyć przeglądarkę (wyłączenie przez UPR_NO_OPEN=1). Użyj całego adresu na tym samym komputerze. Fragment #token daje kontrolę nad radiem, chroń konsolę i historię. Panel słucha na 127.0.0.1. Opcja --port ustala port HTTP zamiast losowego.
-2. Sprawdź domyślny angielski, przełącz na polski. Wybierz KISS TCP i adres lokalnego symulatora, np. 127.0.0.1:8001, port KISS 0 i znak. Drugi program podłącz z innym znakiem do drugiego końca symulacji. Uruchomienie TNC umożliwia automatyczne odpowiedzi radiowe. Używaj tylko zaufanych sieci i dozwolonych znaków.
-3. Nawiąż sesję do drugiego znaku, wymień tekst w obu kierunkach, rozłącz, sprawdź monitor i listę słyszanych stacji. Przerwij TCP, przywróć serwer i sprawdź powrót bez wznowienia starej sesji. Automatyczny odpowiednik podstawowej wymiany bez RF uruchamia `python3 scripts/smoke.py target/debug` z katalogu projektu.
-4. Po zatrzymaniu TNC sprawdź Serial/USB (8N1, np. /dev/ttyUSB0 lub COM3) albo BLE (bezwzględna ścieżka do profilu według scripts/ble/README.md w źródłach). Zanotuj system, model, firmware, port i wynik bez tokenu.
-5. Zamknięcie karty pozostawia proces i radio aktywne. Zatrzymaj TNC i zakończ program przez Ctrl+C. Do startu bez obsługi służy --config z nazwą pliku JSON, np. `{"call":"TEST-1","kind":"tcp","endpoint":"127.0.0.1:8001","port":0}` wyłącznie w symulacji.
+## Station
 
-Panel obsługuje jeden TNC i port na proces. Wersja lokalna nie zastępuje jeszcze zdalnej administracji Station ani natywnego pulpitu Terminala. Pełny MailBox, transfery YAPP, retransmisja przez digipeater w aplikacji, instalatory i pełna zgodność wyglądu pozostają do migracji. Sprawdzenie na fizycznych TNC, BLE i SBC pozostaje otwarte.
+[Pakiety Linux i usługa](../packaging/station/README.md) obejmują x86_64, ARM64 i ARMv7 hard-float. Z katalogu projektu można też uruchomić `cargo run --locked -p upr-station`. Domyślny adres to http://127.0.0.1:8080. Pierwsze logowanie wymaga nazwy admin i losowego hasła z data/operator.initial. Zmień je na własne (12–1024 bajtów). Stare hasło domyślne zostaje zastąpione losowym. Inne stare skróty migrują do Argon2id przy poprawnym logowaniu. Zachowaj kopię sprzed migracji.
 
-W symulacji można dodatkowo uruchomić beacon w ustawieniach po połączeniu TNC. Podaj adresata, tekst 1–256 bajtów UTF-8 i okres 30–86400 sekund. Pierwszej ramki UI oczekuj po pełnym okresie. Zatrzymaj beacon osobnym przyciskiem. Zamknięcie karty nie zatrzymuje nadawania. Utrata TNC wyłącza beacon.
+Do pracy zdalnej użyj tunelu SSH opisanego w instrukcji pakietu. Wbudowany HTTP nie szyfruje danych. Przy nasłuchu poza loopback logowanie jest obowiązkowe, token API musi mieć przynajmniej 32 znaki. Nie udostępniaj portu w Internecie. Sprawdź odmowę dostępu do /api/state bez logowania, zmianę hasła, wylogowanie i zachowanie ustawień po restarcie. MQTT i Telegram testuj tylko z własnym brokerem i botem, po świadomym włączeniu.
+
+## Terminal
+
+Wybierz [instalator desktopowy](../apps/desktop/README.md) oraz terminal-source z tego samego przebiegu Actions. Wersje testowe są niepodpisane. Terminal uruchamia własny silnik. Sprawdź konfigurację na osobnym profilu, autostart, powiadomienia i dźwięk. Zamknięcie okna może pozostawić proces w zasobniku. Zakończ go z menu aplikacji.
+
+## Radio
+
+1. Zweryfikuj EN i PL, dwa TNC o różnych nazwach i sesje do tego samego znaku na obu trasach. Wyłącz jeden TNC. Drugi ma działać dalej. Powrót pierwszego nie może odtwarzać poprzedniej sesji.
+2. Rozróżnij bajty oczekujące na ACK, ramki KISS w kolejce i zapisane do strumienia oraz potwierdzone ramki I. Zapis do strumienia lub mostu BLE nie potwierdza emisji RF.
+3. Sprawdź monitor, MHeard, UI przez digipeater, MailBox, transfer YAPP z porównaniem sum, statystyki, komendy i beacon. [Profile i rozpoznawanie BLE](../scripts/ble/README.md) wymagają osobnej weryfikacji dla każdego firmware. Starsze profile T1 powyżej 65535 ms wymagają korekty w kopii przed startem.
+4. Test bez RF uruchamiają kolejno `cargo build --locked -p upr-station`, `cargo build --locked -p upr-runtime --no-default-features --example radio_host` oraz `python3 scripts/smoke.py target/debug`. Drugi proces używa runtime Terminala bez WebView. Test nie obejmuje instalacji ani transmisji radiowej.

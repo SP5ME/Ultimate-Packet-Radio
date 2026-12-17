@@ -67,3 +67,9 @@ W kontroli etapu D wyrenderowano 36 dokumentów (Pandoc GFM) i sprawdzono 154 wy
 ## Kontrola licencji w PR #2
 
 Z korzenia uruchomić `python3 scripts/check-license.py` (Python 3.11+, Git i Cargo). [Skrypt](../scripts/check-license.py) na Linux sprawdza sumę pełnego tekstu GPLv3 po normalizacji CRLF, licencję workspace, efektywne metadane pakietów i nagłówki SPDX własnych plików. Nie ocenia praw do importu ani zgodności cudzych licencji.
+
+## PR #5
+
+Test dwóch procesów korzysta z dwóch niezależnych par gniazd TCP (porty KISS 0 i 12), tego samego znaku korespondenta i dwóch sesji. Sprawdza liczniki zapisu i ACK oraz wysyłkę po rozłączeniu pierwszej sesji. Osobne regresje sprawdzają stary skrót hasła i wymianę publicznego hasła poprzednika. W Chromium na Linux sprawdzono logowanie, zmianę hasła, usunięcie operator.initial i serializację ścieżki BLE w formularzu. Zdalne usługi, GUI w instalatorach i sprzęt wymagają niezależnych prób.
+
+Budżet danych sesji to 8 MiB na instancję silnika (osobne instancje dla operatora i opcjonalnego MailBox). Bufory KISS mają osobny limit 65536 oczekujących bajtów i 512 ramek na strumień, do 10 interfejsów w profilu. Te wartości nie ograniczają całego RSS, metadanych, buforów systemu, GUI, przejściowych zdarzeń ani pamięci potrzebnej do weryfikacji Argon2id.
