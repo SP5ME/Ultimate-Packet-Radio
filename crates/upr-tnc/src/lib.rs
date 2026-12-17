@@ -69,12 +69,15 @@ pub enum Notice {
     Link(Event),
 }
 
-struct Connection {
+/// One physical connection. Drop on any I/O failure to discard partial KISS
+/// input, incomplete writes and queued transmissions together.
+pub struct Connection {
     stream: Device,
     decoder: Decoder,
     queue: VecDeque<Vec<u8>>,
     offset: usize,
     bytes: usize,
+    written: u64,
 }
 impl Connection {
     fn new(stream: Device) -> Self {
@@ -84,9 +87,25 @@ impl Connection {
             queue: VecDeque::new(),
             offset: 0,
             bytes: 0,
+            written: 0,
         }
     }
-    fn enqueue(&mut self, packet: Packet) -> io::Result<()> {
+    /// May block on device setup. Call from the connector worker.
+    pub fn open(endpoint: &Endpoint) -> io::Result<Self> {
+        endpoint.open().map(Self::new)
+    }
+    pub fn queued_frames(&self) -> usize {
+        self.queue.len()
+    }
+    /// Entire KISS records accepted by the OS stream (or BLE bridge).
+    /// Neither physical transmission nor an AX.25 acknowledgment.
+    pub fn written_frames(&self) -> u64 {
+        self.written
+    }
+    pub fn enqueue(&mut self, packet: Packet) -> io::Result<()> {
+        if matches!(&packet.command, Command::Data(data) if data.len() >= MAX_KISS) {
+            return Err(ErrorKind::InvalidInput.into());
+        }
         let wire = packet
             .encode(Direction::ToTnc)
             .map_err(|_| ErrorKind::InvalidInput)?;
@@ -96,6 +115,24 @@ impl Connection {
         self.bytes += wire.len();
         self.queue.push_back(wire);
         Ok(())
+    }
+    /// Bounded work per pass, shared by Manager and the operator runtime.
+    /// Returns false when no more bytes are ready. Errors are terminal.
+    pub fn poll_chunk(
+        &mut self,
+        receive: impl FnMut(Result<Packet, kiss::Error>),
+    ) -> io::Result<bool> {
+        self.flush()?;
+        let mut buffer = [0; 4096];
+        let n = match self.stream.read(&mut buffer) {
+            Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
+            Ok(n) => n,
+            Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(false),
+            Err(e) if e.kind() == ErrorKind::Interrupted => return Ok(true),
+            Err(e) => return Err(e),
+        };
+        self.decoder.feed(&buffer[..n], receive);
+        Ok(true)
     }
     fn flush(&mut self) -> io::Result<()> {
         for _ in 0..64 {
@@ -109,6 +146,7 @@ impl Connection {
                     self.offset += n;
                     if self.offset == front.len() {
                         self.queue.pop_front();
+                        self.written = self.written.saturating_add(1);
                         self.offset = 0;
                     }
                 }
@@ -247,6 +285,15 @@ impl Manager {
             out.push(Notice::Link(event))
         }
     }
+    // A later failure in the same batch can invalidate a previously accepted
+    // session, e.g. filling the TX queue with UA, or EOF just after SABM.
+    fn finish(&self, mut out: Vec<Notice>) -> Vec<Notice> {
+        out.retain(|notice| match notice {
+            Notice::Link(Event::Connected(id)) => self.engine.snapshot(*id).is_some(),
+            _ => true,
+        });
+        out
+    }
     pub fn command(
         &mut self,
         op: impl FnOnce(&mut Engine) -> Result<Vec<Event>, upr_engine::link::Error>,
@@ -254,7 +301,7 @@ impl Manager {
         let events = op(&mut self.engine)?;
         let mut out = vec![];
         self.dispatch(events, &mut out);
-        Ok(out)
+        Ok(self.finish(out))
     }
     fn start(&mut self, i: usize, stream: Device, out: &mut Vec<Notice>) -> io::Result<()> {
         let a = &mut self.adapters[i];
@@ -284,21 +331,14 @@ impl Manager {
                 return Ok(());
             }
         }
-        let mut buffer = [0; 4096];
         for _ in 0..4 {
             let Some(io) = self.adapters[i].io.as_mut() else {
                 return Ok(());
             };
-            io.flush()?;
-            let n = match io.stream.read(&mut buffer) {
-                Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
-                Ok(n) => n,
-                Err(e) if e.kind() == ErrorKind::WouldBlock => break,
-                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
-                Err(e) => return Err(e),
-            };
             let mut frames = vec![];
-            io.decoder.feed(&buffer[..n], |event| frames.push(event));
+            if !io.poll_chunk(|event| frames.push(event))? {
+                break;
+            }
             for event in frames {
                 let a = &self.adapters[i];
                 if a.io.is_none() {
@@ -325,14 +365,18 @@ impl Manager {
         Ok(())
     }
     pub fn poll(&mut self, now: u64) -> Result<Vec<Notice>, upr_engine::link::Error> {
-        let mut out = self.command(|e| e.tick(now))?;
+        // Consume replies already readable at the deadline before expiring T1.
+        self.engine.set_time(now)?;
         self.now = now;
+        let mut out = vec![];
         for i in 0..self.adapters.len() {
             if let Err(e) = self.pump(i, &mut out) {
                 self.lost(i, e.kind(), &mut out)
             }
         }
-        Ok(out)
+        let events = self.engine.tick(now)?;
+        self.dispatch(events, &mut out);
+        Ok(self.finish(out))
     }
 }
 
@@ -380,6 +424,9 @@ mod queue_tests {
         for left in (0..9).rev() {
             c.flush().unwrap();
             assert_eq!(c.bytes, left);
+            let written = u64::from(left <= 4) + u64::from(left == 0);
+            assert_eq!(c.written_frames(), written);
+            assert_eq!(c.queued_frames(), 2 - written as usize);
         }
         assert!(c.queue.is_empty());
         assert_eq!(
@@ -402,5 +449,121 @@ mod queue_tests {
             assert_eq!(c.bytes, count * (size * 2 + 3));
             assert_eq!(c.queue.len(), count);
         }
+    }
+
+    #[test]
+    fn eof_after_sabm_suppresses_connected_without_affecting_other_routes() {
+        let mut manager = Manager::new(Address::new("LOCAL", 0).unwrap());
+        for id in [1, 2] {
+            manager
+                .add(
+                    Interface(id),
+                    Endpoint::Tcp("unused".into()),
+                    &[Port(12)],
+                    Config::default(),
+                )
+                .unwrap();
+        }
+        let sabm = [
+            192, 219, 220, 152, 158, 134, 130, 152, 64, 224, 164, 138, 154, 158, 168, 138, 97, 63,
+            192,
+        ];
+        struct DropAfterSabm(io::Cursor<Vec<u8>>);
+        impl Read for DropAfterSabm {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.0.read(buf)
+            }
+        }
+        impl Write for DropAfterSabm {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut notices = vec![];
+        manager
+            .start(
+                0,
+                Box::new(DropAfterSabm(io::Cursor::new(sabm.to_vec()))),
+                &mut notices,
+            )
+            .unwrap();
+        manager
+            .start(1, Box::<Slow>::default(), &mut notices)
+            .unwrap();
+        let other = manager.route(Interface(2), Port(12)).unwrap();
+        let notices = manager.poll(25).unwrap();
+        assert!(
+            notices
+                .iter()
+                .any(|e| matches!(e, Notice::Lost(Interface(1), ErrorKind::UnexpectedEof)))
+        );
+        assert!(
+            !notices
+                .iter()
+                .any(|e| matches!(e, Notice::Link(Event::Connected(_))))
+        );
+        assert!(
+            notices
+                .iter()
+                .any(|e| matches!(e, Notice::Link(Event::Closed(_))))
+        );
+        assert_eq!(manager.route(Interface(2), Port(12)), Some(other));
+        assert_eq!(manager.adapters[0].retry, 1025);
+    }
+
+    #[test]
+    fn tcp_ua_waiting_at_t1_prevents_retry() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut peer, _) = listener.accept().unwrap();
+        client.set_nonblocking(true).unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        let probe = client.try_clone().unwrap();
+        let mut manager = Manager::new(Address::new("LOCAL", 0).unwrap());
+        manager
+            .add(
+                Interface(1),
+                Endpoint::Tcp("unused".into()),
+                &[Port(0)],
+                Config::default(),
+            )
+            .unwrap();
+        manager.start(0, Box::new(client), &mut vec![]).unwrap();
+        let route = manager.route(Interface(1), Port(0)).unwrap();
+        let remote = Address::new("REMOTE", 0).unwrap();
+        manager.command(|e| e.connect(route, remote)).unwrap();
+        manager.poll(0).unwrap();
+        let mut request = [0; 18];
+        peer.read_exact(&mut request).unwrap();
+        assert_eq!(request[16], 63);
+        let reply = [
+            192, 0, 152, 158, 134, 130, 152, 64, 96, 164, 138, 154, 158, 168, 138, 225, 115, 192,
+        ];
+        peer.write_all(&reply).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            match probe.peek(&mut request) {
+                Ok(18) => break,
+                Ok(_) => (),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => (),
+                Err(e) => panic!("{e}"),
+            }
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(1));
+        }
+        let notices = manager.poll(5000).unwrap();
+        assert!(
+            notices
+                .iter()
+                .any(|e| matches!(e, Notice::Link(Event::Connected(_))))
+        );
+        assert!(
+            !notices
+                .iter()
+                .any(|e| matches!(e, Notice::Link(Event::Tx(..))))
+        );
     }
 }
