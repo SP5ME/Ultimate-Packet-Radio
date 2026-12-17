@@ -114,7 +114,20 @@ pub fn discover(device: Option<&str>) -> io::Result<String> {
     } else {
         cmd.arg("--scan");
     }
-    let mut helper = Helper(cmd.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?);
+    let mut helper = Helper(
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?,
+    );
+    let stderr = helper.0.stderr.take().ok_or_else(lost)?;
+    let diagnostic = thread::Builder::new()
+        .name("ble-diagnostic".into())
+        .spawn(move || {
+            let mut bytes = Vec::new();
+            stderr.take(2048).read_to_end(&mut bytes)?;
+            Ok::<_, io::Error>(String::from_utf8_lossy(&bytes).trim().to_owned())
+        })?;
     let output = helper.0.stdout.take().ok_or_else(lost)?;
     let (tx, rx) = mpsc::sync_channel(1);
     thread::Builder::new()
@@ -127,7 +140,14 @@ pub fn discover(device: Option<&str>) -> io::Result<String> {
     let data = rx
         .recv_timeout(Duration::from_secs(33))
         .map_err(|_| ErrorKind::TimedOut)??;
-    if data.len() > 262144 || !helper.0.wait()?.success() {
+    if data.len() > 262144 {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    if !helper.0.wait()?.success() {
+        let reason = diagnostic.join().map_err(|_| lost())??;
+        if !reason.is_empty() {
+            return Err(io::Error::other(reason));
+        }
         return Err(lost());
     }
     Ok(format!("[{}]", data.lines().collect::<Vec<_>>().join(",")))

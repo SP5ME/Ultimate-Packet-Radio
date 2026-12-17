@@ -7,7 +7,7 @@ Użyj kopii całego profilu, w tym konfiguracji WWW, sekretów, wiadomości i pl
 - [ ] **Station** — uruchom usługę bez GUI. Sprawdź odmowę dostępu bez logowania, zmianę hasła, dostęp przez tunel SSH i wylogowanie.
 - [ ] **Terminal** — uruchom bez Station. Sprawdź autostart, zasobnik, dźwięk, powiadomienie i pełne zakończenie procesu.
 - [ ] **Oba produkty** — przełącz EN/PL, zmień ustawienie i uruchom ponownie. Sprawdź zachowanie profilu, danych i czytelność interfejsu.
-- [ ] **Wybór TNC** — w ustawieniach dodaj interfejs. Dla Serial odśwież listę po podłączeniu USB i wybierz port. Dla BLE wyszukaj i kliknij nazwę, sprawdź automatyczny profil Ferrite lub Nordic UART i tryb KISS urządzenia. Dla innego GATT wybierz parę RX/TX. Dla TCP sprawdź adres i port. Przed zapisem potwierdź brak nadawania, po restarcie sprawdź wybór. Station wykrywa urządzenia serwera.
+- [ ] **Wybór TNC** — w ustawieniach dodaj interfejs. Dla Serial odśwież listę po podłączeniu USB i wybierz port. Dla BLE wyszukaj i wybierz urządzenie z listy, sprawdź automatyczny profil Ferrite lub Nordic UART i tryb KISS urządzenia. Dla innego GATT wybierz parę RX/TX. Dla TCP sprawdź adres i port. Przed zapisem potwierdź brak nadawania, po restarcie sprawdź wybór. Station wykrywa urządzenia serwera.
 - [ ] **Łączność** — na dostępnych TNC sprawdź TCP, Serial/USB i BLE. Wymień tekst w obie strony. Odłącz jeden z dwóch TNC. Druga sesja ma działać, a stara nie może wrócić po ponownym podłączeniu.
 - [ ] **Usługi radiowe** — sprawdź monitor i MHeard, odczytaj wiadomość MailBox, porównaj sumy pliku YAPP i sprawdź trasę oraz beacon w kontrolowanych warunkach.
 - [ ] **Integracje Station** — sprawdź status MQTT i powiadomienie Telegram. Po utracie dostępu do brokera radio powinno nadal działać.

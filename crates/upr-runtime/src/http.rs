@@ -363,6 +363,12 @@ impl Server {
             if let Some(result) = probe(&r.path, &fields) {
                 return match result {
                     Ok(body) => send(stream, 200, "application/json", body.as_bytes()),
+                    Err(error) if r.path.starts_with("/api/ble/") => send(
+                        stream,
+                        503,
+                        "text/plain; charset=utf-8",
+                        error.to_string().as_bytes(),
+                    ),
                     Err(_) => send(stream, 503, "text/plain", b"TNC probe unavailable"),
                 };
             }

@@ -28,6 +28,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: python3 scripts/check-locales.py
       - if: runner.os == 'Linux'
+        run: |
+          python3 -m pip install playwright==1.56.0
+          python3 scripts/test-tnc.py
+      - if: runner.os == 'Linux'
         run: python3 scripts/ble/test_bridge.py
       - if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
