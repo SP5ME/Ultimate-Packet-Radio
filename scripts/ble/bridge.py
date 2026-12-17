@@ -113,7 +113,40 @@ async def bridge(client, p, lost):
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
+async def scan(scanner):
+    """Report advertisements, including unnamed devices. Never connect on scan."""
+    devices = await scanner.discover(timeout=8.0, return_adv=True)
+    return [
+        {"device": device.address, "name": adv.local_name or device.name,
+         "rssi": adv.rssi, "services": sorted(adv.service_uuids)}
+        for device, adv in sorted(devices.values(), key=lambda entry: entry[0].address)
+    ]
+
+
+def inspect_services(client):
+    """List actual characteristic properties without enabling TX or subscribing."""
+    return [
+        {"service": service.uuid, "characteristics": [
+            {"uuid": char.uuid, "properties": sorted(char.properties)}
+            for char in service.characteristics
+        ]}
+        for service in client.services
+    ]
+
+
 async def main():
+    if sys.argv[1:] == ["--scan"]:
+        from bleak import BleakScanner
+        print(json.dumps(await scan(BleakScanner), indent=2))
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "--inspect":
+        from bleak import BleakClient
+        async with asyncio.timeout(35):
+            async with BleakClient(sys.argv[2], timeout=20) as client:
+                print(json.dumps(inspect_services(client), indent=2))
+        return
+    if len(sys.argv) != 2 or sys.argv[1].startswith("--"):
+        raise ValueError("usage: bridge.py --scan | --inspect DEVICE | PROFILE")
     p = profile(sys.argv[1])
     from bleak import BleakClient
 
