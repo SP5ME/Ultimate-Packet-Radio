@@ -1,0 +1,1 @@
+https://github.com/bluez-rs/bluez-async/blob/092ff97df68be96373f4453537a44a8e03ebba22/LICENSE-MIT

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Optional Bleak bridge. Only the helper owns GATT. The engine sees a byte stream.
+//! Native or Bleak helper. Only the helper owns GATT. The engine sees a byte stream.
 use std::{
     io::{self, ErrorKind, Read, Write},
     process::{Child, ChildStdin, ChildStdout, Command, Stdio},
@@ -61,11 +61,26 @@ fn transmit(mut pipe: ChildStdin, input: Receiver<Vec<u8>>) {
 /// Open a new generation. Discovery and subscription are bounded by 35 s.
 /// After startup, callers must handle short writes and WouldBlock.
 pub fn open(profile: &str) -> io::Result<Box<dyn crate::Stream>> {
-    let python = std::env::var_os("UPR_BLE_PYTHON")
-        .unwrap_or_else(|| if cfg!(windows) { "python" } else { "python3" }.into());
+    // Only the operator's process environment may select an executable.
+    // A profile obtained from the radio configuration is data, never a command.
+    let mut command = if let Some(native) = std::env::var_os("UPR_BLE_NATIVE") {
+        if !std::path::Path::new(&native).is_absolute()
+            || !std::path::Path::new(profile).is_absolute()
+        {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        let mut command = Command::new(native);
+        command.arg(profile);
+        command
+    } else {
+        let python = std::env::var_os("UPR_BLE_PYTHON")
+            .unwrap_or_else(|| if cfg!(windows) { "python" } else { "python3" }.into());
+        let mut command = Command::new(python);
+        command.args(["-I", "-u", "-c", BRIDGE, profile]);
+        command
+    };
     let mut helper = Helper(
-        Command::new(python)
-            .args(["-I", "-u", "-c", BRIDGE, profile])
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?,
@@ -83,7 +98,7 @@ pub fn open(profile: &str) -> io::Result<Box<dyn crate::Stream>> {
         _ => {
             return Err(io::Error::new(
                 ErrorKind::NotConnected,
-                "BLE startup failed: check Python, Bleak, profile and permissions",
+                "BLE startup failed: check helper, profile and permissions",
             ));
         }
     }
