@@ -211,6 +211,13 @@ impl Engine {
         let p = &self.peers[self.index(r, remote)?];
         (p.s.state != Idle).then_some(p.id)
     }
+    /// Current sessions for a local operator. Do not expose idle negotiation caches.
+    pub fn peers(&self) -> impl Iterator<Item = (SessionId, Route, Address, Snapshot)> + '_ {
+        self.peers
+            .iter()
+            .filter(|p| p.s.state != Idle)
+            .map(|p| (p.id, p.route, p.remote, p.s))
+    }
     pub fn snapshot(&self, id: SessionId) -> Option<Snapshot> {
         self.peers
             .iter()
