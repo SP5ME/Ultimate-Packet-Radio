@@ -23,7 +23,7 @@
   "stop": "Zatrzymaj łącze TNC",
   "scope": "Wersja testowa · MailBox, YAPP i automatyzacja są niedostępne w tym panelu.",
   "mode": "Tryb",
-  "connectedMode": "Połączenie AX.25",
+  "connectedMode": "Połączenie AX.25 · modulo 8",
   "uiMode": "UI · bez połączenia",
   "cancel": "Anuluj",
   "open": "Otwórz terminal",
@@ -45,10 +45,11 @@
   "resume": "Wznów",
   "tcp": "Adres (host:port)",
   "serial": "Urządzenie szeregowe",
-  "ble": "Punkt końcowy BLE",
+  "ble": "Bezwzględna ścieżka do profilu BLE (.json)",
   "message": "Wiadomość",
   "denied": "Odmowa dostępu. Sprawdź token.",
   "failed": "Błąd żądania. Sprawdź połączenie.",
   "invalid": "Odrzucono polecenie. Sprawdź ustawienia i dane.",
-  "conflict": "Operacja niedostępna w obecnym stanie."
+  "conflict": "Operacja niedostępna w obecnym stanie.",
+  "extendedMode": "Połączenie AX.25 · modulo 128"
 }

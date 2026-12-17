@@ -23,7 +23,7 @@
   "stop": "Stop TNC link",
   "scope": "Preview · MailBox, YAPP and automation are not available in this panel.",
   "mode": "Mode",
-  "connectedMode": "AX.25 connection",
+  "connectedMode": "AX.25 connection · modulo 8",
   "uiMode": "UI · connectionless",
   "cancel": "Cancel",
   "open": "Open terminal",
@@ -45,10 +45,11 @@
   "resume": "Resume",
   "tcp": "Address (host:port)",
   "serial": "Serial device",
-  "ble": "BLE endpoint",
+  "ble": "Absolute path to the BLE profile (.json)",
   "message": "Message",
   "denied": "Access denied. Check the token.",
   "failed": "Request failed. Check the connection.",
   "invalid": "Command rejected. Check your settings and input.",
-  "conflict": "Operation unavailable in the current state."
+  "conflict": "Operation unavailable in the current state.",
+  "extendedMode": "AX.25 connection · modulo 128"
 }

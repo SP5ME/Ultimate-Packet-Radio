@@ -211,7 +211,7 @@ $('connect').onsubmit = async e => {
   if (!call) return;
   const connectionless = $('mode').value === 'ui';
   $('dial').close();
-  if (connectionless || await command({action:'connect', remote:call})) select(call, connectionless);
+  if (connectionless || await command({action:$('mode').value, remote:call})) select(call, connectionless);
 };
 $('send').onsubmit = async e => {
   e.preventDefault();
