@@ -24,7 +24,7 @@ jobs:
           git archive HEAD | tar -xf - -C "$RUNNER_TEMP/src"
           cd "$RUNNER_TEMP/src/apps/desktop"
           mkdir -p .cargo
-          cargo vendor --locked --sync ../../scripts/ble/native/Cargo.toml --versioned-dirs vendor > .cargo/config.toml
+          cargo vendor --locked --sync "$RUNNER_TEMP/src/scripts/ble/native/Cargo.toml" --versioned-dirs vendor > .cargo/config.toml
           cargo metadata --format-version 1 --frozen > /dev/null
           cd "$RUNNER_TEMP"
           tar -czf "$GITHUB_WORKSPACE/terminal-source.tar.gz" src
