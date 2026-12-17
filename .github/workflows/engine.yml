@@ -35,6 +35,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo build --workspace --all-targets --locked
       - run: cargo test --workspace --locked
+      - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/smoke.py target/debug
       - run: cargo run --locked -p upr-engine --example virtual_link
       - run: cargo run --locked -p upr-engine --example virtual_session
       - name: Build owner test packages with corresponding source

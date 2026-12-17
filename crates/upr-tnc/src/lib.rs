@@ -313,7 +313,7 @@ impl Manager {
                         let events = self
                             .engine
                             .receive(route, &bytes)
-                            .map_err(|_| ErrorKind::InvalidData)?;
+                            .unwrap_or_else(|error| vec![Event::Fault(route, None, error)]);
                         out.push(Notice::Rx(route, bytes));
                         self.dispatch(events, out)
                     }

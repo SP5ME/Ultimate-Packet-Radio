@@ -25,3 +25,4 @@ Zacznij od [AGENTS.md](../AGENTS.md), [stanu prac](PROJECT-STATUS.md), [rejestru
 - [Identyfikacja i lokalizacja](BRANDING.md), [budowanie i wydawanie](BUILD-RELEASE.md).
 
 Ustalenia SP5ME i wymagania specyfikacji obowiązują w odpowiednim zakresie. Oceny oznaczone jako zweryfikowane dotyczą podanych wersji i prób. Propozycje wymagają zgody właściciela. Otwarte pytania, ograniczenia i kwestie sprzętowe mają identyfikatory w rejestrze.
+- [Testy właściciela](MANUAL-TESTS.md)
