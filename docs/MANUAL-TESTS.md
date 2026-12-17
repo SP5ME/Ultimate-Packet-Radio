@@ -1,6 +1,17 @@
-# Testy przed migracją
+# Testy użytkowe Station i Terminala
 
 Użyj kopii całego profilu, w tym konfiguracji WWW, sekretów, wiadomości i plików. Zatrzymaj poprzednią aplikację. Nie współdziel działającego profilu. Zacznij bez nadajnika. Sprawdź znak, porty, zgody na połączenia, automatyczne odpowiedzi i beacony przed podłączeniem radia.
+
+## Najważniejsze próby właściciela
+
+- [ ] **Station** — uruchom usługę bez GUI. Sprawdź odmowę dostępu bez logowania, zmianę hasła, dostęp przez tunel SSH i wylogowanie.
+- [ ] **Terminal** — uruchom bez Station. Sprawdź autostart, zasobnik, dźwięk, powiadomienie i pełne zakończenie procesu.
+- [ ] **Oba produkty** — przełącz EN/PL, zmień ustawienie i uruchom ponownie. Sprawdź zachowanie profilu, danych i czytelność interfejsu.
+- [ ] **Łączność** — na dostępnych TNC sprawdź TCP, Serial/USB i BLE. Wymień tekst w obie strony. Odłącz jeden z dwóch TNC. Druga sesja ma działać, a stara nie może wrócić po ponownym podłączeniu.
+- [ ] **Usługi radiowe** — sprawdź monitor i MHeard, odczytaj wiadomość MailBox, porównaj sumy pliku YAPP i sprawdź trasę oraz beacon w kontrolowanych warunkach.
+- [ ] **Integracje Station** — sprawdź status MQTT i powiadomienie Telegram. Po utracie dostępu do brokera radio powinno nadal działać.
+
+W zgłoszeniu podaj produkt, commit lub nazwę pakietu, system, TNC i firmware, kroki, wynik oczekiwany i rzeczywisty. Dołącz tylko istotny fragment logu bez sekretów. Próby bez dostępnego sprzętu oznacz jako niewykonane.
 
 ## Station
 
