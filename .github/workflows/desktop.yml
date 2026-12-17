@@ -24,7 +24,7 @@ jobs:
           git archive HEAD | tar -xf - -C "$RUNNER_TEMP/src"
           cd "$RUNNER_TEMP/src/apps/desktop"
           mkdir -p .cargo
-          cargo vendor --locked --versioned-dirs vendor > .cargo/config.toml
+          cargo vendor --locked --sync ../../scripts/ble/native/Cargo.toml --versioned-dirs vendor > .cargo/config.toml
           cargo metadata --format-version 1 --frozen > /dev/null
           cd "$RUNNER_TEMP"
           tar -czf "$GITHUB_WORKSPACE/terminal-source.tar.gz" src
@@ -68,10 +68,19 @@ jobs:
       - run: cargo fmt -- --check
       - run: node test-bridge.cjs
       - run: cargo fetch --locked
+      - name: Build native KISS BLE sidecar and collect its notices
+        shell: bash
+        run: |
+          cargo build --manifest-path ../../scripts/ble/native/Cargo.toml --locked --release
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          ext="${{ runner.os == 'Windows' && '.exe' || '' }}"
+          mkdir -p binaries
+          cp "../../scripts/ble/native/target/release/upr-ble$ext" "binaries/upr-ble-$host$ext"
+          ${{ runner.os == 'Windows' && 'python' || 'python3' }} notices.py --manifest scripts/ble/native/Cargo.toml --output apps/desktop/target/legal/ble
       - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} notices.py
       - run: npm exec --yes --package=@tauri-apps/cli@2.11.5 -- tauri icon app-icon.png --output icons
       - run: cargo test --release --features custom-protocol --locked
-      - run: npm exec --yes --package=@tauri-apps/cli@2.11.5 -- tauri build --bundles ${{ matrix.format }} --no-sign -- --locked
+      - run: npm exec --yes --package=@tauri-apps/cli@2.11.5 -- tauri build --config ble.conf.json --bundles ${{ matrix.format }} --no-sign -- --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: terminal-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}

@@ -72,6 +72,13 @@ def build(arch, work):
     cmd = ['cargo', 'zigbuild', '--locked', '--offline', '--release', '--target',
            target, '-p', 'upr-station']
     subprocess.run([*cmd, '--target-dir', work / 'target'], cwd=source, check=True)
+    # Use the same offline vendor tree and musl target for the native BLE helper.
+    manifest = 'scripts/ble/native/Cargo.toml'
+    subprocess.run([*cmd[:-2], '--manifest-path', manifest, '--target-dir', work / 'target'],
+                   cwd=source, check=True)
+    subprocess.run([sys.executable, source / 'apps/desktop/notices.py', '--manifest', manifest,
+                    '--target', target, '--output', stage / 'notices/ble'], cwd=source, check=True)
+    shutil.copy2(work / 'target' / target / 'release/upr-ble', stage / 'upr-ble')
     binary = stage / 'upr-station'
     shutil.copy2(work / 'target' / target / 'release' / binary.name, binary)
     with binary.open('rb') as file:

@@ -58,18 +58,92 @@ fn transmit(mut pipe: ChildStdin, input: Receiver<Vec<u8>>) {
     }
 }
 
-/// Open a new generation. Discovery and subscription are bounded by 35 s.
-/// After startup, callers must handle short writes and WouldBlock.
-pub fn open(profile: &str) -> io::Result<Box<dyn crate::Stream>> {
-    // Only the operator's process environment may select an executable.
-    // A profile obtained from the radio configuration is data, never a command.
-    let mut command = if let Some(native) = std::env::var_os("UPR_BLE_NATIVE") {
-        if !std::path::Path::new(&native).is_absolute()
-            || !std::path::Path::new(profile).is_absolute()
-        {
+// Use only the bundled sibling or an explicit absolute override. Never search
+// the current directory or let a radio configuration select an executable.
+fn native() -> io::Result<Command> {
+    let path = match std::env::var_os("UPR_BLE_NATIVE") {
+        Some(path) => std::path::PathBuf::from(path),
+        None => std::env::current_exe()?.with_file_name(if cfg!(windows) {
+            "upr-ble.exe"
+        } else {
+            "upr-ble"
+        }),
+    };
+    if !path.is_absolute() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let command = Command::new(path);
+    #[cfg(windows)]
+    let command = {
+        let mut command = command;
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+        command
+    };
+    Ok(command)
+}
+
+/// A single comma-free field in the existing interface format.
+fn inline(profile: &str) -> Option<String> {
+    let hex = profile.strip_prefix("gatt:")?;
+    if !(2..=8192).contains(&hex.len()) || hex.len() % 2 != 0 || !hex.is_ascii() {
+        return None;
+    }
+    let bytes = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16))
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let data = String::from_utf8(bytes).ok()?;
+    (data.starts_with('{') && data.ends_with('}') && !data.contains('\0')).then_some(data)
+}
+
+pub fn valid_endpoint(profile: &str) -> bool {
+    !profile.chars().any(char::is_control)
+        && (std::path::Path::new(profile).is_absolute() || inline(profile).is_some())
+}
+
+/// Discovery never enters bridge mode. Only read advertisements or GATT metadata.
+pub fn discover(device: Option<&str>) -> io::Result<String> {
+    let mut cmd = native()?;
+    if let Some(id) = device {
+        if id.is_empty() || id.len() > 512 || id.chars().any(char::is_control) {
             return Err(ErrorKind::InvalidInput.into());
         }
-        let mut command = Command::new(native);
+        cmd.args(["--inspect", id]);
+    } else {
+        cmd.arg("--scan");
+    }
+    let mut helper = Helper(cmd.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?);
+    let output = helper.0.stdout.take().ok_or_else(lost)?;
+    let (tx, rx) = mpsc::sync_channel(1);
+    thread::Builder::new()
+        .name("ble-discovery".into())
+        .spawn(move || {
+            let mut data = String::new();
+            let result = output.take(262145).read_to_string(&mut data).map(|_| data);
+            let _ = tx.send(result);
+        })?;
+    let data = rx
+        .recv_timeout(Duration::from_secs(33))
+        .map_err(|_| ErrorKind::TimedOut)??;
+    if data.len() > 262144 || !helper.0.wait()?.success() {
+        return Err(lost());
+    }
+    Ok(format!("[{}]", data.lines().collect::<Vec<_>>().join(",")))
+}
+
+/// Open a new generation. Keep existing file profiles on the original bridge
+/// unless an explicit native override was already configured.
+pub fn open(profile: &str) -> io::Result<Box<dyn crate::Stream>> {
+    let mut command = if let Some(data) = inline(profile) {
+        let mut command = native()?;
+        command.args(["--profile", &data]);
+        command
+    } else if !std::path::Path::new(profile).is_absolute() {
+        return Err(ErrorKind::InvalidInput.into());
+    } else if std::env::var_os("UPR_BLE_NATIVE").is_some() {
+        let mut command = native()?;
         command.arg(profile);
         command
     } else {

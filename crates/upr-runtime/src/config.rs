@@ -752,8 +752,8 @@ pub fn encode(config: &Config) -> String {
 
 fn parse_transport_endpoint(value: &str) -> Result<(TransportKind, String, u32), String> {
     if let Some(path) = value.strip_prefix("ble:") {
-        if !Path::new(path).is_absolute() || path.chars().any(char::is_control) {
-            return Err("Expected absolute BLE profile path".into());
+        if !upr_tnc::ble::valid_endpoint(path) {
+            return Err("Invalid BLE profile".into());
         }
         return Ok((TransportKind::Ble, path.into(), 9600));
     }

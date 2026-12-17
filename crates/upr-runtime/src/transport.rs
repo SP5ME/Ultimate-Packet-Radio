@@ -96,7 +96,7 @@ impl Transport {
     }
 
     pub fn connect_ble(profile: &str) -> io::Result<Self> {
-        if !std::path::Path::new(profile).is_absolute() {
+        if !upr_tnc::ble::valid_endpoint(profile) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         Self::open(Endpoint::Ble(profile.into()))

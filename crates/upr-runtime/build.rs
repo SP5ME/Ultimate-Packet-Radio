@@ -31,6 +31,10 @@ fn main() {
             }
         }
         assert_eq!(selected, None);
+        if name == "app.js" {
+            println!("cargo:rerun-if-changed=web/tnc.js");
+            result = fs::read_to_string("web/tnc.js").unwrap() + "\n" + &result;
+        }
         fs::write(out.join(name), result).unwrap();
     }
 }

@@ -16,7 +16,7 @@ use upr_engine::{
     link::{Config, Engine, Event, Generation, Interface, Port, Route},
 };
 
-mod ble;
+pub mod ble;
 mod serial;
 pub mod services;
 pub trait Stream: Read + Write + Send {}

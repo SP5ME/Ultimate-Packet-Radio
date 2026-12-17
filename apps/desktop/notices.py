@@ -34,10 +34,14 @@ for package in sorted(metadata["packages"], key=lambda p: (p["name"], p["version
         if folder.is_dir():
             files.extend(p for p in folder.rglob("*") if p.is_file())
     extra = root / "apps/desktop/license-supplements" / key
+    if not extra.is_dir():
+        extra = root / "scripts/ble/native/notices" / key
     if not files and extra.is_dir():
         files = [p for p in extra.iterdir() if p.is_file()]
     if not files and package.get("source") is None:
         files = [root / "LICENSE"]
+    if package["name"] == "libdbus-sys" and (source / "vendor/dbus/COPYING").exists():
+        files.extend(source / "vendor/dbus" / name for name in ("COPYING", "AUTHORS"))
     out = destination / key
     out.mkdir(exist_ok=True)
     for file in files:

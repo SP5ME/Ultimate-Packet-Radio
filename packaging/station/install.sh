@@ -53,8 +53,8 @@ else
 fi
 mkdir -p /opt
 mkdir -m 0755 "$app"
-cp upr-station BUILD.txt LICENSE "$app/"
-chmod 0755 "$app/upr-station"
+cp upr-station upr-ble BUILD.txt LICENSE "$app/"
+chmod 0755 "$app/upr-station" "$app/upr-ble"
 cp -R notices licenses "$app/"
 mkdir -m 0700 "$home"
 printf 'bind=127.0.0.1:8080\nauth_enabled=true\n' > "$home/web.conf"

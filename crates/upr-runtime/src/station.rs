@@ -1466,12 +1466,6 @@ impl Station {
                 };
             }
 
-            "serial/ports" => {
-                let ports = Transport::available_serial_ports().map_err(|e| e.to_string())?;
-                return Ok(Reply::json(json::array(
-                    ports.into_iter().map(|port| js(&port)),
-                )));
-            }
             #[cfg(feature = "station")]
             "web/save" => {
                 let old_web = WebConfig::load(&self.web_path)?;

@@ -19,7 +19,7 @@ def snapshot(stage):
     # Export only the Git index. Never copy .git, local settings or target.
     subprocess.run(["git", "checkout-index", "--all", f"--prefix={source.as_posix()}/"],
                    check=True)
-    config = output("cargo", "vendor", "--locked", "--versioned-dirs", "vendor", cwd=source)
+    config = output("cargo", "vendor", "--locked", "--sync", "scripts/ble/native/Cargo.toml", "--versioned-dirs", "vendor", cwd=source)
     if config:
         (source / ".cargo").mkdir(exist_ok=True)
         with (source / ".cargo/config.toml").open("x", encoding="utf-8") as file:

@@ -181,10 +181,13 @@ async fn main() -> Result<()> {
         .next()
         .ok_or("expected --scan, --inspect DEVICE or PATH")?;
     if arg == "--scan" {
-        find(None).await?;
+        timeout(Duration::from_secs(15), find(None)).await??;
         return Ok(());
     }
-    let profile = if arg == "--inspect" {
+    let profile = if arg == "--profile" {
+        let data = args.next().ok_or("missing profile")?;
+        Some(Profile::parse(data.as_bytes())?)
+    } else if arg == "--inspect" {
         None
     } else {
         Some(Profile::parse(std::fs::File::open(arg)?)?)
@@ -207,7 +210,10 @@ async fn main() -> Result<()> {
         for c in device.characteristics() {
             println!(
                 "{}",
-                serde_json::json!({"service":c.service_uuid,"characteristic":c.uuid,"properties":format!("{:?}",c.properties)})
+                serde_json::json!({"service":c.service_uuid,"characteristic":c.uuid,"properties":format!("{:?}",c.properties),
+                "notify":c.properties.intersects(Flags::NOTIFY | Flags::INDICATE),
+                "write":c.properties.contains(Flags::WRITE),
+                "fast":c.properties.contains(Flags::WRITE_WITHOUT_RESPONSE)})
             );
         }
         Ok(())

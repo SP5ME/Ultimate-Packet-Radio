@@ -21,3 +21,7 @@ uuid = { version = "1", features = ["serde"] }
 [profile.release]
 opt-level = "s"
 strip = true
+
+# Static Station builds have no host libdbus development tree.
+[target.'cfg(target_env = "musl")'.dependencies]
+dbus = { version = "0.9", features = ["vendored"] }

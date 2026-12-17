@@ -359,6 +359,13 @@ impl Server {
                 Ok(f) => f,
                 Err(e) => return send(stream, 400, "text/plain", e.as_bytes()),
             };
+            // Run probes on a bounded HTTP worker, never on the radio thread.
+            if let Some(result) = probe(&r.path, &fields) {
+                return match result {
+                    Ok(body) => send(stream, 200, "application/json", body.as_bytes()),
+                    Err(_) => send(stream, 503, "text/plain", b"TNC probe unavailable"),
+                };
+            }
             let (tx, rx) = mpsc::sync_channel(1);
             let request = Request {
                 action: r.path.trim_start_matches("/api/").into(),
@@ -417,6 +424,58 @@ impl Server {
         send(stream, 200, mime, bytes)
     }
 }
+fn probe(path: &str, fields: &HashMap<String, String>) -> Option<io::Result<String>> {
+    static ACTIVE: Mutex<()> = Mutex::new(());
+    let value = fields.get("target").map(String::as_str).unwrap_or_default();
+    if path == "/api/serial/ports" {
+        return Some(
+            crate::transport::Transport::available_serial_ports()
+                .map(|ports| json::array(ports.iter().map(|port| json::string(port)))),
+        );
+    }
+    if !matches!(path, "/api/ble/scan" | "/api/ble/inspect" | "/api/tcp/test") {
+        return None;
+    }
+    let Ok(_guard) = ACTIVE.try_lock() else {
+        return Some(Err(io::ErrorKind::WouldBlock.into()));
+    };
+    Some(match path {
+        "/api/ble/scan" => upr_tnc::ble::discover(None),
+        "/api/ble/inspect" => upr_tnc::ble::discover(Some(value)),
+        _ => test_tcp(value).map(|_| "{}".into()),
+    })
+}
+
+fn test_tcp(endpoint: &str) -> io::Result<()> {
+    use std::net::ToSocketAddrs;
+    if endpoint.len() > 320 || endpoint.chars().any(char::is_whitespace) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let deadline = Instant::now() + Duration::from_secs(4);
+    for addr in endpoint.to_socket_addrs()?.take(4) {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        if TcpStream::connect_timeout(&addr, remaining.min(Duration::from_secs(2))).is_ok() {
+            return Ok(());
+        }
+    }
+    Err(io::ErrorKind::NotConnected.into())
+}
+
+#[cfg(test)]
+#[test]
+fn tcp_probe_sends_no_data() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    test_tcp(&listener.local_addr().unwrap().to_string()).unwrap();
+    let (mut socket, _) = listener.accept().unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    assert_eq!(socket.read(&mut [0; 1]).unwrap(), 0);
+}
+
 fn constant_eq(a: &str, b: &str) -> bool {
     let mut diff = a.len() ^ b.len();
     for (i, byte) in b.bytes().enumerate() {
