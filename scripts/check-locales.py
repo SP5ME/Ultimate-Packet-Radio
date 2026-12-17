@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 from string import Formatter
 
-UI = Path(__file__).resolve().parents[1] / "ui"
+UI = Path(__file__).resolve().parents[1] / "crates/upr-runtime/web/lang"
 
 
 def unique(pairs):
@@ -13,7 +13,7 @@ def unique(pairs):
     for key, value in pairs:
         if key in result:
             raise ValueError(f"duplicate key: {key}")
-        if not re.fullmatch(r"[a-z][a-zA-Z0-9.]*", key):
+        if not re.fullmatch(r"[a-z][a-zA-Z0-9_.]*", key):
             raise ValueError(f"invalid key: {key}")
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"empty or invalid value: {key}")
@@ -50,7 +50,7 @@ for file in UI.glob("*.json"):
             raise SystemExit(f"{file}: missing/extra key or different placeholders: {key}")
 if not {"en", "pl"} <= languages:
     raise SystemExit("English and Polish required")
-for file in [*UI.glob("*.html"), *UI.glob("*.js")]:
+for file in [*UI.parent.glob("*.html"), *UI.parent.glob("*.js")]:
     for key in re.findall(r"""(?:data-i18n=|\bt\()["']([^"']+)["']""", file.read_text(encoding="utf-8")):
         if key not in base:
             raise SystemExit(f"{file}: missing translation: {key}")

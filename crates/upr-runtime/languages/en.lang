@@ -567,3 +567,14 @@ Enter: read | N: new | R: reply | D: delete | Arrows/Tab: select | Esc: close	En
 Enter/F2: connect | Arrows/Tab: select | PgUp/PgDn: page | R: refresh	Enter connect | Arrows/Tab select | PgUp/PgDn page | R refresh | Esc
 Esc: close | Arrows/Tab: scroll | PgUp/PgDn: page	Esc: close | Arrows/Tab scroll | PgUp/PgDn page
 Esc/F9: close | Arrows/Tab: scroll | PgUp/PgDn: page	Esc/F9 close | Arrows/Tab scroll | PgUp/PgDn page
+desktop.open	Open
+desktop.quit	Quit
+desktop.data	Data directory
+desktop.help	Offline help
+desktop.help_text	Set your callsign and TNC in Settings. Closing the window keeps the radio running when the tray is available. Select Quit in the tray to stop the radio. Keep a backup of your data directory before importing profiles.
+desktop.dnd	Do not disturb
+desktop.startup_error	Startup error
+desktop.closing	Shutting down…
+desktop.failed	The local engine stopped. Check desktop.log and restart the application.
+desktop.no_tray	System tray unavailable. Quit the application?
+desktop.keep	Keep open

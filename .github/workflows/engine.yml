@@ -35,23 +35,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo build --workspace --all-targets --locked
       - run: cargo test --workspace --locked
+      - run: cargo test --locked -p upr-runtime --no-default-features
+      - run: cargo build --locked -p upr-runtime --no-default-features --example radio_host
       - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/smoke.py target/debug
       - run: cargo run --locked -p upr-engine --example virtual_link
       - run: cargo run --locked -p upr-engine --example virtual_session
-      - name: Build owner test packages with corresponding source
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/package.py
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: upr-terminal-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
-          path: target/owner/upr-terminal/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-      - if: runner.os == 'Linux'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: upr-station-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
-          path: target/owner/upr-station/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14

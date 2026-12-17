@@ -567,3 +567,14 @@ Enter: read | N: new | R: reply | D: delete | Arrows/Tab: select | Esc: close	En
 Enter/F2: connect | Arrows/Tab: select | PgUp/PgDn: page | R: refresh	Enter/F2 połącz | Strzałki/Tab wybór | PgUp/PgDn strona | R odśwież
 Esc: close | Arrows/Tab: scroll | PgUp/PgDn: page	Esc: zamknij | Strzałki/Tab przewijaj | PgUp/PgDn strona
 Esc/F9: close | Arrows/Tab: scroll | PgUp/PgDn: page	Esc/F9 zamknij | Strzałki/Tab przewijaj | PgUp/PgDn strona
+desktop.open	Otwórz
+desktop.quit	Zakończ
+desktop.data	Katalog danych
+desktop.help	Instrukcja offline
+desktop.help_text	Ustaw znak i TNC w ustawieniach. Gdy zasobnik jest dostępny, zamknięcie okna pozostawia radio aktywne. Aby zatrzymać radio, wybierz Zakończ w zasobniku. Przed importem profili wykonaj kopię katalogu danych.
+desktop.dnd	Nie przeszkadzać
+desktop.startup_error	Błąd uruchomienia
+desktop.closing	Kończenie pracy…
+desktop.failed	Lokalny silnik zakończył pracę. Sprawdź desktop.log i uruchom aplikację ponownie.
+desktop.no_tray	Zasobnik jest niedostępny. Zakończyć pracę aplikacji?
+desktop.keep	Pozostaw otwarte

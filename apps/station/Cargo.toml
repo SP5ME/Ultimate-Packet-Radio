@@ -7,4 +7,4 @@ license.workspace = true
 publish = false
 
 [dependencies]
-upr-console = { path = "../../crates/upr-console" }
+ultimatepr = { package="upr-runtime", path="../../crates/upr-runtime" }

@@ -47,6 +47,10 @@ def notices(source, dest):
                 ("license", "licence", "notice", "copying", "copyright", "authors")
             ):
                 shutil.copy2(file, directory)
+        # rumqttc publishes its Apache-2.0 declaration but omits the text in 0.24.
+        if name == "rumqttc-0.24.0" and package["license"] == "Apache-2.0":
+            shutil.copy2(source / "licenses/Apache-2.0.txt", directory)
+            (directory / "AUTHORS").write_text("\n".join(package["authors"]), encoding="utf-8")
         if not any(directory.iterdir()) or not package["license"]:
             sys.exit(f"Review missing license for {name}")
         lines.append(f'{name}\t{package["license"]}\t{package["source"]}')
@@ -89,7 +93,6 @@ def main():
         stage.mkdir()
         source = snapshot(stage)
         notices(source, stage / "notices")
-        package(stage, source, "upr-terminal", commit, compiler)
         if sys.platform == "linux":
             package(stage, source, "upr-station", commit, compiler)
 
