@@ -7,7 +7,14 @@
 //! are discarded when the queue is full.
 use crate::web_config::WebConfig;
 use rumqttc::{Client, LastWill, MqttOptions, QoS, Transport};
-use std::{sync::mpsc, thread, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
+};
 
 pub struct Message {
     pub topic: String,
@@ -15,14 +22,9 @@ pub struct Message {
     pub retain: bool,
 }
 
-enum Command {
-    Snapshot(Vec<Message>),
-    Stop,
-}
-
 pub struct Publisher {
-    sender: mpsc::SyncSender<Command>,
-    thread: Option<thread::JoinHandle<()>>,
+    client: Client,
+    stopped: Arc<AtomicBool>,
 }
 
 impl Publisher {
@@ -54,50 +56,51 @@ impl Publisher {
             true,
         ));
         let (client, mut connection) = Client::new(options, 16);
-        let (sender, receiver) = mpsc::sync_channel(2);
-        let network = thread::Builder::new()
-            .name("ultimatepr-mqtt".into())
+        let stopped = Arc::new(AtomicBool::new(false));
+        let stop = stopped.clone();
+        thread::Builder::new()
+            .name("upr-mqtt-eventloop".into())
             .spawn(move || {
-                for command in receiver {
-                    match command {
-                        Command::Snapshot(messages) => {
-                            for message in messages {
-                                let _ = client.publish(
-                                    message.topic,
-                                    QoS::AtLeastOnce,
-                                    message.retain,
-                                    message.payload,
-                                );
-                            }
+                for event in connection.iter() {
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                    if event.is_err() {
+                        // Back off even when the OS immediately rejects the connection.
+                        thread::sleep(Duration::from_secs(2));
+                        if stop.load(Ordering::Acquire) {
+                            break;
                         }
-                        Command::Stop => break,
                     }
                 }
             })
-            .map_err(|e| format!("Nie można uruchomić klienta MQTT: {e}"))?;
-        thread::Builder::new()
-            .name("ultimatepr-mqtt-eventloop".into())
-            .spawn(move || for _ in connection.iter() {})
-            .map_err(|e| format!("Nie można uruchomić pętli MQTT: {e}"))?;
-        Ok(Some(Self {
-            sender,
-            thread: Some(network),
-        }))
+            .map_err(|e| format!("Cannot start MQTT event loop: {e}"))?;
+        Ok(Some(Self { client, stopped }))
     }
 
     pub fn publish(&self, messages: Vec<Message>) {
-        if self.sender.try_send(Command::Snapshot(messages)).is_err() {
-            // A newer status snapshot supersedes an older one.
+        // rumqttc already owns a bounded queue. Never wait for broker progress
+        // in the radio loop or join a blocked publishing worker at shutdown.
+        for message in messages {
+            if self
+                .client
+                .try_publish(
+                    message.topic,
+                    QoS::AtLeastOnce,
+                    message.retain,
+                    message.payload,
+                )
+                .is_err()
+            {
+                break;
+            }
         }
     }
 }
 
 impl Drop for Publisher {
     fn drop(&mut self) {
-        let _ = self.sender.try_send(Command::Stop);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        self.stopped.store(true, Ordering::Release);
     }
 }
 
@@ -118,4 +121,36 @@ fn parse_broker(value: &str, tls: bool) -> Result<(String, u16, bool), String> {
         return Err("Nieprawidłowy adres brokera MQTT".into());
     }
     Ok((host.to_owned(), port, scheme_tls || tls))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stalled_broker_does_not_block_radio_shutdown() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let config = WebConfig {
+            mqtt_enabled: true,
+            mqtt_tls: false,
+            mqtt_broker: listener.local_addr().unwrap().to_string(),
+            ..Default::default()
+        };
+        let (done, wait) = std::sync::mpsc::channel();
+        let worker = thread::spawn(move || {
+            let publisher = Publisher::start(&config, String::new(), "TEST".into())
+                .unwrap()
+                .unwrap();
+            for _ in 0..64 {
+                publisher.publish(vec![Message {
+                    topic: "test/status".into(),
+                    payload: "online".into(),
+                    retain: true,
+                }]);
+            }
+            drop(publisher);
+            done.send(()).unwrap();
+        });
+        wait.recv_timeout(Duration::from_secs(5)).unwrap();
+        worker.join().unwrap();
+    }
 }
