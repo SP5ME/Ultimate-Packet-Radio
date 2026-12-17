@@ -1,0 +1,10 @@
+{
+  "device": "REPLACE_WITH_DEVICE_ADDRESS_OR_UUID",
+  "service": "0000ffe0-0000-1000-8000-00805f9b34fb",
+  "rx": "0000ffe1-0000-1000-8000-00805f9b34fb",
+  "tx": "0000ffe1-0000-1000-8000-00805f9b34fb",
+  "response": false,
+  "pair": false,
+  "chunk": 20,
+  "interval_ms": 25
+}
