@@ -39,6 +39,8 @@ function isNordic({rx,tx}){
   return rx.service===uuid(1) && rx.characteristic===uuid(3) && tx.characteristic===uuid(2);
 }
 function syncInterfaceTransport(card){card.tnc?.sync();}
+let stopActiveScan=null;
+window.addEventListener('pagehide',()=>stopActiveScan?.());
 function setupTnc(card,transport,endpoint,devices){
   const label=endpoint.closest('label'),caption=label.querySelector('span');
   const baud=card.querySelector('.if-baud').closest('label');
@@ -52,11 +54,13 @@ function setupTnc(card,transport,endpoint,devices){
   card.querySelector('.form-grid').after(panel);
   const saved={tcp:'',serial:'',ble:''};
   let mode=transport.value, generation=0, selected='', found=[], message='', detail='';
+  let session=null;
   saved[mode]=endpoint.value;
   function say(key,error=''){
     message=key;
     detail=error;
     status.textContent=[key && tncText(key),error].filter(Boolean).join(' ');
+    if(key==='scanning'||key==='stopped')status.textContent+=' · '+tncText('count')+' '+found.length;
   }
   function showDevice(){
     const current=selected||readGatt(endpoint.value)?.device||endpoint.value;
@@ -149,26 +153,77 @@ function setupTnc(card,transport,endpoint,devices){
     }
   }
   function inspect(device){
+    const stopped=stopScan();
     advanced.replaceChildren();
     advanced.hidden=true;
     endpoint.value='';
     selected=device.device;
     return run('reading',async()=>{
+      await stopped;
+      if(mode!=='ble'||!card.isConnected)return ()=>{};
       const chars=await request('ble/inspect',{body:{target:device.device}});
       return ()=>configure(device,chars);
     });
   }
-  function scan(){
+  function scanButton(){
+    action.textContent=tncText(session?'stopScan':'scan');
+    action.setAttribute('aria-pressed',String(!!session));
+  }
+  function stopScan(){
+    if(!session)return;
+    const active=session;
+    session=null;
+    stopActiveScan=null;
+    clearTimeout(active.timer);
+    scanButton();
+    say('stopped');
+    return request('ble/scan',{body:{operation:'stop',target:active.id}}).catch(error=>{
+      if(!session && mode==='ble' && message==='stopped')say('bleFailed',error.message);
+    });
+  }
+  function updateDevices(results){
+    // Keep existing options in place while the native dropdown is open.
+    for(const device of results){
+      const previous=found.find(d=>d.device===device.device);
+      if(previous && (!device.name||previous.name===device.name))continue;
+      if(previous)previous.name=device.name;
+      else if(found.length<512)found.push(device);
+      else continue;
+      const label=(device.name||tncText('unnamed'))+' · '+device.device;
+      const option=Array.from(devices.options).find(o=>o.value===device.device);
+      if(option)option.text=label;
+      else devices.add(new Option(label,device.device));
+    }
+    if(found.length)devices.options[0].text=tncText('choose');
+    say('scanning');
+  }
+  async function scan(){
+    if(session)return stopScan();
+    const previous=stopActiveScan?.();
+    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+    const active={id};
+    session=active;
+    stopActiveScan=stopScan;
     found=[];
     showDevice();
-    return run('searching',async()=>{
-      const results=await request('ble/scan');
-      return ()=>{
-        found=results;
-        showDevice();
-        say(found.length?'choose':'empty');
-      };
-    }).then(()=>{if(mode==='ble' && found.length)devices.focus();});
+    scanButton();
+    say('scanning');
+    async function poll(operation){
+      if(session!==active)return;
+      if(!card.isConnected||card.closest('[hidden]'))return stopScan();
+      try{
+        const results=await request('ble/scan',{body:{operation,target:id}});
+        if(session!==active)return;
+        updateDevices(results);
+        active.timer=setTimeout(()=>poll('poll'),1000);
+      }catch(error){
+        if(session!==active)return;
+        stopScan();
+        say('bleFailed',error.message);
+      }
+    }
+    if(previous)await previous;
+    return poll('start');
   }
   function refresh(){
     run('searching',async()=>{
@@ -195,6 +250,7 @@ function setupTnc(card,transport,endpoint,devices){
   function sync(){
     const changed=mode!==transport.value;
     if(changed){
+      stopScan();
       generation++;
       saved[mode]=endpoint.value;
       mode=transport.value;
@@ -218,7 +274,11 @@ function setupTnc(card,transport,endpoint,devices){
     action.onclick={tcp:test,serial:refresh,ble:scan}[mode];
     say(message,detail);
     panel.querySelectorAll('[data-tnc-key]').forEach(e=>localize(e,e.dataset.tncKey));
-    if(mode==='ble')showDevice();
+    if(mode==='ble'){
+      scanButton();
+      showDevice();
+      if(!message)say('stopped');
+    }else action.removeAttribute('aria-pressed');
     if(mode==='serial' && (changed||!devices.options.length))refresh();
   }
   endpoint.oninput=()=>{generation++;action.disabled=false;say('');};

@@ -75,6 +75,40 @@ impl Profile {
         Ok((rx, tx))
     }
 }
+// One watcher for the whole UI session. Each host heartbeat requests a
+// snapshot. End even if the browser disappears without sending Stop.
+async fn watch() -> Result<()> {
+    let adapter = Manager::new()
+        .await?
+        .adapters()
+        .await?
+        .into_iter()
+        .next()
+        .ok_or("no Bluetooth adapter")?;
+    adapter.start_scan(ScanFilter::default()).await?;
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    std::thread::spawn(move || {
+        let mut input = std::io::stdin().lock();
+        while input.read_exact(&mut [0]).is_ok() && tx.blocking_send(()).is_ok() {}
+    });
+    while let Ok(Some(())) = timeout(Duration::from_secs(8), rx.recv()).await {
+        let mut devices = Vec::new();
+        for dev in adapter.peripherals().await?.into_iter().take(512) {
+            let name = dev
+                .properties()
+                .await
+                .ok()
+                .flatten()
+                .and_then(|p| p.local_name);
+            devices.push(serde_json::json!({"device":dev.id().to_string(),"name":name}));
+        }
+        println!("{}", serde_json::Value::Array(devices));
+        std::io::stdout().flush()?;
+    }
+    adapter.stop_scan().await?;
+    Ok(())
+}
+
 async fn find(target: Option<&str>) -> Result<Option<Device>> {
     let adapter = Manager::new()
         .await?
@@ -83,6 +117,11 @@ async fn find(target: Option<&str>) -> Result<Option<Device>> {
         .into_iter()
         .next()
         .ok_or("no Bluetooth adapter")?;
+    // A selected Windows address need not advertise again within eight seconds.
+    #[cfg(windows)]
+    if let Some(address) = target.and_then(|id| id.parse::<btleplug::api::BDAddr>().ok()) {
+        return Ok(Some(adapter.add_peripheral(&address.into()).await?));
+    }
     adapter.start_scan(ScanFilter::default()).await?;
     sleep(Duration::from_secs(8)).await;
     adapter.stop_scan().await?;
@@ -180,6 +219,12 @@ async fn main() -> Result<()> {
     let arg = args
         .next()
         .ok_or("expected --scan, --inspect DEVICE or PATH")?;
+    if arg == "--watch" {
+        if let Err(error) = watch().await {
+            println!("!{}", error.to_string().replace(['\r', '\n'], " "));
+        }
+        return Ok(());
+    }
     if arg == "--scan" {
         timeout(Duration::from_secs(15), find(None)).await??;
         return Ok(());

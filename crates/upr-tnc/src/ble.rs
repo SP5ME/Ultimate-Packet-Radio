@@ -103,6 +103,62 @@ pub fn valid_endpoint(profile: &str) -> bool {
         && (std::path::Path::new(profile).is_absolute() || inline(profile).is_some())
 }
 
+/// Keep a single native watcher alive between authenticated UI polls.
+/// The helper also exits on stdin EOF or after eight seconds without polls.
+pub struct Scanner {
+    helper: Helper,
+    snapshots: Receiver<io::Result<String>>,
+}
+
+impl Scanner {
+    pub fn start() -> io::Result<Self> {
+        use io::{BufRead, BufReader};
+        let mut helper = Helper(
+            native()?
+                .arg("--watch")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()?,
+        );
+        let mut output = BufReader::new(helper.0.stdout.take().ok_or_else(lost)?);
+        let (tx, snapshots) = mpsc::sync_channel(1);
+        thread::Builder::new()
+            .name("ble-watch".into())
+            .spawn(move || {
+                loop {
+                    let mut line = String::new();
+                    let result = output.by_ref().take(262145).read_line(&mut line);
+                    if !matches!(result, Ok(1..=262144)) {
+                        let _ = tx.send(Err(io::Error::other(
+                            "BLE scanner stopped or exceeded result limit",
+                        )));
+                        break;
+                    }
+                    if let Some(reason) = line.strip_prefix('!') {
+                        let _ = tx.send(Err(io::Error::other(reason.trim().to_owned())));
+                        break;
+                    }
+                    if tx.send(Ok(line)).is_err() {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self { helper, snapshots })
+    }
+
+    pub fn poll(&mut self) -> io::Result<String> {
+        self.helper
+            .0
+            .stdin
+            .as_mut()
+            .ok_or_else(lost)?
+            .write_all(b"?")?;
+        self.snapshots
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|_| ErrorKind::TimedOut)?
+    }
+}
+
 /// Discovery never enters bridge mode. Only read advertisements or GATT metadata.
 pub fn discover(device: Option<&str>) -> io::Result<String> {
     let mut cmd = native()?;

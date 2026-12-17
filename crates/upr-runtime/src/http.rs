@@ -439,17 +439,63 @@ fn probe(path: &str, fields: &HashMap<String, String>) -> Option<io::Result<Stri
                 .map(|ports| json::array(ports.iter().map(|port| json::string(port)))),
         );
     }
-    if !matches!(path, "/api/ble/scan" | "/api/ble/inspect" | "/api/tcp/test") {
+    if path == "/api/ble/scan" {
+        return Some(scan_ble(
+            value,
+            fields
+                .get("operation")
+                .map(String::as_str)
+                .unwrap_or_default(),
+        ));
+    }
+    if !matches!(path, "/api/ble/inspect" | "/api/tcp/test") {
         return None;
     }
     let Ok(_guard) = ACTIVE.try_lock() else {
         return Some(Err(io::ErrorKind::WouldBlock.into()));
     };
     Some(match path {
-        "/api/ble/scan" => upr_tnc::ble::discover(None),
         "/api/ble/inspect" => upr_tnc::ble::discover(Some(value)),
         _ => test_tcp(value).map(|_| "{}".into()),
     })
+}
+
+fn scan_ble(owner: &str, operation: &str) -> io::Result<String> {
+    use upr_tnc::ble::Scanner;
+    static WATCH: Mutex<Option<(String, Scanner, Instant)>> = Mutex::new(None);
+    if owner.len() != 32 || !owner.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut slot = WATCH
+        .lock()
+        .map_err(|_| io::Error::other("BLE scanner unavailable"))?;
+    if slot
+        .as_ref()
+        .is_some_and(|(_, _, last)| last.elapsed() > Duration::from_secs(7))
+    {
+        *slot = None;
+    }
+    if operation == "stop" {
+        if slot.as_ref().is_some_and(|(id, _, _)| id == owner) {
+            *slot = None;
+        }
+        return Ok("[]".into());
+    }
+    if operation == "start" && slot.is_none() {
+        *slot = Some((owner.to_owned(), Scanner::start()?, Instant::now()));
+    }
+    let (id, scanner, last) = slot
+        .as_mut()
+        .ok_or_else(|| io::Error::other("BLE scan expired"))?;
+    if id != owner {
+        return Err(io::ErrorKind::WouldBlock.into());
+    }
+    let result = scanner.poll();
+    *last = Instant::now();
+    if result.is_err() {
+        *slot = None;
+    }
+    result
 }
 
 fn test_tcp(endpoint: &str) -> io::Result<()> {

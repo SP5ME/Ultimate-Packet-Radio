@@ -296,6 +296,7 @@ function collapseSettingsSections(){
   document.querySelectorAll('#view-settings details').forEach(details=>{details.open=false;});
 }
 function showView(view){
+  if(view!=='settings')stopActiveScan?.();
   closeHelpPopover();
   if(view==='mail'&&!bool(state.snapshot?.mailboxEnabled))view='terminal';
   if(state.view==='settings'||view==='settings')collapseSettingsSections();
