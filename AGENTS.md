@@ -64,3 +64,5 @@ Priorytetem jest szybkie uruchomienie obu aplikacji na wspólnym UPR Engine z za
 - Przed użyciem kodu, testów lub zasobów sprawdź poprawność, pochodzenie, prawa i zgodność warunków z GPL-3.0-only. Zachowaj autorstwo, licencje i wymagane noty. Nie modyfikuj repozytoriów źródłowych.
 - Wykorzystuj istniejące testy po sprawdzeniu ich oczekiwań. Przy zmianach toru radiowego uruchamiaj niezależne wektory i regresje COMP-001–006. Nie przenoś błędnych zachowań AX.25.
 - Pisz od podstaw, gdy brakuje odpowiedniej implementacji lub adaptację wyklucza konkretna przeszkoda. Zapisz powód. Po migracji odnotuj źródło, SHA, zakres zmian, wynik kontroli praw, testy i pozostałe różnice względem poprzednika.
+
+SP5ME [potwierdził prawa](docs/LICENSING.md) do adaptacji własnych źródeł, testów, UI, tłumaczeń i grafik z obu produktów na GPL-3.0-only. Nie pytaj o te prawa ponownie. Nadal weryfikuj pochodzenie każdego importu i warunki materiałów zewnętrznych.
