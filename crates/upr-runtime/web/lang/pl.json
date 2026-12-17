@@ -60,5 +60,11 @@
   "tnc.bleError": "Podaj ścieżkę bezwzględną profilu BLE bez przecinków.",
   "panel.online": "Panel połączony",
   "panel.connecting": "Łączenie z panelem…",
-  "panel.clear": "Wyczyść"
+  "panel.clear": "Wyczyść",
+  "tx.pending": "Oczekujące",
+  "tx.queued": "KISS w kolejce",
+  "tx.written": "Zapisane KISS",
+  "tx.ack": "Potwierdzone ramki I",
+  "tx.invalid": "Błędy KISS",
+  "tx.hint": "Przyjęte przez strumień lub most BLE. Nie potwierdza nadania w eter."
 }

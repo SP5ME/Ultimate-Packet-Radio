@@ -312,7 +312,12 @@ function showView(view){
   if($('subtitle'))$('subtitle').textContent=names[view][2];
   window.scrollTo({top:0,left:0,behavior:'auto'});
   document.documentElement.scrollTop=0;document.body.scrollTop=0;
-  if(view==='settings')guard(async()=>{await loadSettings();if(state.view==='settings')collapseSettingsSections();});
+  if(view==='settings')guard(async()=>{
+    const form=document.querySelector('.settings-form');
+    if(form.inert)return;
+    form.inert=true;
+    try{await loadSettings();}finally{form.inert=false;}
+  });
   if(view==='files')guard(loadFiles);
   if(view==='diagnostics')guard(loadDiagnostics);
 }
@@ -326,7 +331,40 @@ document.addEventListener('click',event=>{const button=event.target.closest?.('[
 for(let i=0;i<8;i++){const b=button('',()=>selectSession(i),'session-tab');b.id=`tab-${i}`;b.role='tab';$('session-tabs').append(b);}
 function selectSession(id){state.drafts[state.selected]=$('message').value;state.selected=id;$('message').value=state.drafts[id];state.historyKey='';if(state.snapshot)render(state.snapshot);$('message').focus();}
 function rows(container,items){container.replaceChildren(...items);}
-function renderInterfacesTable(container,items){if(!container)return;const key=JSON.stringify(items||[]);if(container.dataset.renderKey===key)return;const wrap=node('div','table-wrap');const table=node('table','interfaces-table');const head=node('thead');const header=node('tr');['Nazwa','Opis','Adres / urządzenie','Status','Błąd'].forEach(label=>header.append(node('th','',label)));head.append(header);const body=node('tbody');(items||[]).forEach(item=>{const row=node('tr');const status=item.enabled===false?['interface-disabled','WYŁĄCZONY']:item.online?['online','● ONLINE']:['offline','○ OFFLINE'];row.append(node('td','interface-name-cell',item.name||'—'),node('td','',item.description||'—'),node('td','interface-endpoint-cell',item.endpoint||'—'),node('td',`interface-status ${status[0]}`,status[1]),node('td',item.error?'interface-error':'',item.error||'—'));body.append(row);});if(!items?.length){const row=node('tr');const cell=node('td','quiet-empty','Brak skonfigurowanych interfejsów.');cell.colSpan=5;row.append(cell);body.append(row);}table.append(head,body);wrap.append(table);container.replaceChildren(wrap);container.dataset.renderKey=key;}
+function renderInterfacesTable(container,items){
+  if(!container)return;
+  const c=state.catalog;
+  const key=JSON.stringify([state.language,items]);
+  if(container.dataset.renderKey===key)return;
+  const wrap=node('div','table-wrap'),table=node('table','interfaces-table');
+  const head=node('thead'),header=node('tr');
+  ['Nazwa','Opis','Adres / urządzenie','Status',c['tx.queued'],c['tx.written'],c['tx.invalid'],'Błąd']
+    .forEach(label=>header.append(node('th','',label)));
+  header.children[5].title=c['tx.hint'];
+  head.append(header);
+  const body=node('tbody');
+  for(const item of items||[]){
+    const row=node('tr');
+    const status=item.enabled===false?['interface-disabled',state.language==='pl'?'WYŁĄCZONY':'DISABLED']:item.online?['online','● ONLINE']:['offline','○ OFFLINE'];
+    row.append(node('td','interface-name-cell',item.name||'—'),
+      node('td','',item.description||'—'),
+      node('td','interface-endpoint-cell',item.endpoint||'—'),
+      node('td',`interface-status ${status[0]}`,status[1]),
+      ...[item.queuedFrames,item.writtenFrames,item.invalidFrames].map(n=>node('td','',item.online?n:'—')),
+      node('td',item.error?'interface-error':'',item.error||'—'));
+    body.append(row);
+  }
+  if(!items?.length){
+    const row=node('tr'),cell=node('td','quiet-empty','Brak skonfigurowanych interfejsów.');
+    cell.colSpan=header.children.length;
+    row.append(cell);
+    body.append(row);
+  }
+  table.append(head,body);
+  wrap.append(table);
+  container.replaceChildren(wrap);
+  container.dataset.renderKey=key;
+}
 function syncMailboxView(snapshot){
   const enabled=bool(snapshot?.mailboxEnabled),view=$('view-mail'),nav=document.querySelector('[data-view="mail"]');
   if(nav)nav.hidden=!enabled;
@@ -351,7 +389,7 @@ function render(s){
   const session=s.sessions[state.selected];
   s.sessions.forEach((v,i)=>{const b=$(`tab-${i}`);const last=v.history.at(-1)?.id||0;if(i===state.selected)state.seen[i]=last;const key=JSON.stringify({call:v.call,state:v.state,last,selected:i===state.selected,seen:state.seen[i]});if(b.dataset.renderKey!==key){b.classList.toggle('active',i===state.selected);b.classList.toggle('unread',i!==state.selected&&last>state.seen[i]);b.setAttribute('aria-selected',String(i===state.selected));b.replaceChildren(node('span','session-label','Sesja '+(i+1)),node('small','session-peer',v.call||'wolna'));b.title=v.call?`${v.call} · ${v.state}`:'Wolna sesja';b.dataset.renderKey=key;}});
   $('peer').textContent=session.call||'Brak połączenia';$('peer-state').textContent={Idle:'Wybierz stację, aby rozpocząć',Connected:'Połączono',Connecting:'Łączenie…',Negotiating:'Negocjacja AX.25…',Disconnecting:'Rozłączanie…'}[session.state]||session.state;$('session-dot').className='dot'+(session.state==='Connected'?' green':'');
-  $('disconnect').hidden=session.state==='Idle';$('message').disabled=session.state!=='Connected'||!!session.transfer;$('send-button').disabled=$('message').disabled;$('upload-button').disabled=$('message').disabled||!bool(s.yappEnabled);$('queue').textContent=`Kolejka TX: ${session.queued} B`;
+  $('disconnect').hidden=session.state==='Idle';$('message').disabled=session.state!=='Connected'||!!session.transfer;$('send-button').disabled=$('message').disabled;$('upload-button').disabled=$('message').disabled||!bool(s.yappEnabled);$('queue').textContent=`${state.catalog['tx.pending']}: ${session.queued} B · ${state.catalog['tx.ack']}: ${session.txAcked}`;
   const key=JSON.stringify(session.history)+`|${state.language}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,session.history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' ')));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','','Gotowy na nową łączność'),node('p','','Połącz się ze stacją lub poczekaj na połączenie przychodzące.'));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
   $('transfer').hidden=!session.transfer;if(session.transfer){const t=session.transfer;const items=[node('span','',t.confirm?'Oczekiwanie na zgodę na odbiór YAPP':`${t.sending?'↑':'↓'} ${t.name||'YAPP'} · ${t.done} / ${t.size} B`)];if(t.confirm){items.push(button('Przyjmij',()=>request('yapp/accept',{body:{session:state.selected,accept:true}})),button('Odrzuć',()=>request('yapp/accept',{body:{session:state.selected,accept:false}})));}else{const p=node('progress');p.max=t.size||1;p.value=t.done;items.push(p,button('Anuluj',()=>request('yapp/cancel',{body:{session:state.selected}})));}rows($('transfer'),items);}
   renderBroadcastInterfaces(s.interfaces);renderInterfacesTable($('interfaces'),s.interfaces);
@@ -728,7 +766,7 @@ function collapseTemplateSettings(application){
   card.dataset.settingsCollapseReady='true';
 }
 function settingsTabItems(){const form=document.querySelector('.settings-form');if(!form)return[];const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch']};const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25'];const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];const byKey=key=>sections.find(element=>element.dataset.settingsKey===key);const items=order.map(type=>{const element=byKey(type);if(!element)return null;const [key,fallback]=labels[type];return {element,key,fallback,section:true};}).filter(Boolean);const web=byKey('web'),application=byKey('application');if(web||application)items.push({element:[web,application].filter(Boolean),key:'settings.application_web',fallback:'Aplikacja i WWW',section:true});return items;}
-function ensureSettingsTabs(force=false){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();let tabs=$('settings-tabs');if(tabs&&!force&&tabs.children.length===items.length)return;if(tabs)tabs.remove();tabs=node('div','settings-tabs');tabs.id='settings-tabs';items.forEach((item,index)=>{const b=node('button','settings-tab');b.type='button';b.dataset.index=index;b.append(svgIcon(settingsTabIcons[item.key.replace(/^settings\./,'').replace('application_web','application')]||'cog-outline'),node('span','settings-tab-label',state.catalog[item.key]||item.fallback));b.onclick=()=>selectSettingsTab(index);tabs.append(b);});const anchor=Array.isArray(items[0]?.element)?items[0].element[0]:items[0]?.element;anchor?.before(tabs);selectSettingsTab(Math.min(Number(tabs.dataset.selected||0),items.length-1));}
+function ensureSettingsTabs(force=false){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();let tabs=$('settings-tabs');if(tabs&&!force&&tabs.children.length===items.length)return;const previous=Number(tabs?.dataset.selected||0);if(tabs)tabs.remove();tabs=node('div','settings-tabs');tabs.id='settings-tabs';items.forEach((item,index)=>{const b=node('button','settings-tab');b.type='button';b.dataset.index=index;b.append(svgIcon(settingsTabIcons[item.key.replace(/^settings\./,'').replace('application_web','application')]||'cog-outline'),node('span','settings-tab-label',state.catalog[item.key]||item.fallback));b.onclick=()=>selectSettingsTab(index);tabs.append(b);});const anchor=Array.isArray(items[0]?.element)?items[0].element[0]:items[0]?.element;anchor?.before(tabs);selectSettingsTab(Math.min(previous,items.length-1));}
 function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs)tabs.dataset.selected=selected;form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector('.actions')?.toggleAttribute('hidden',!isSection);form.querySelector('.advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
 function refreshSettingsTabs(){settingsTabItems().forEach((item,index)=>{const button=document.querySelector(`.settings-tab[data-index="${index}"]`);const label=button?.querySelector('.settings-tab-label');if(label)label.textContent=state.catalog[item.key]||item.fallback;});}
 function fixSettingsHeadings(){const keys={station:'settings.station',web:'settings.web',application:'settings.application',interfaces:'settings.interfaces',ax25:'settings.ax25',messages:'settings.messages',beacon:'settings.beacon',mailbox:'settings.mailbox',yapp:'settings.yapp'};ensureSettingsTabs();document.querySelectorAll('.settings-form .form-section[data-settings-key] h3').forEach(heading=>{const key=keys[heading.closest('.form-section').dataset.settingsKey];if(key&&state.catalog[key])heading.textContent=state.catalog[key];});refreshSettingsTabs();decorateSettingsSections();collapseApplicationSettings(document.querySelector('.settings-form .form-section[data-settings-key="application"]'));document.querySelectorAll('#interface-forms > .interface-form').forEach(syncInterfaceTransport);refreshInterfaceToggles();bindAllCardHelp();}

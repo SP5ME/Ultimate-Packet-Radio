@@ -60,5 +60,11 @@
   "tnc.bleError": "Enter an absolute BLE profile path without commas.",
   "panel.online": "Panel connected",
   "panel.connecting": "Connecting to panel…",
-  "panel.clear": "Clear"
+  "panel.clear": "Clear",
+  "tx.pending": "Pending",
+  "tx.queued": "Queued KISS",
+  "tx.written": "Written KISS",
+  "tx.ack": "I frames acknowledged",
+  "tx.invalid": "Invalid KISS",
+  "tx.hint": "Accepted by the stream or BLE helper. This does not confirm transmission over the air."
 }

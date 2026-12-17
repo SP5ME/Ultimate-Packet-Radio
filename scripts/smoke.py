@@ -94,45 +94,70 @@ def received(state, remote, text):
 
 def smoke(directory):
     with ExitStack() as stack:
-        listener = stack.enter_context(socket.socket())
-        listener.bind((HOST, 0))
-        listener.listen(2)
-        listener.settimeout(TIMEOUT)
+        listeners = []
+        for _ in range(2):
+            listener = stack.enter_context(socket.socket())
+            listener.bind((HOST, 0))
+            listener.listen(2)
+            listener.settimeout(TIMEOUT)
+            listeners.append(listener)
         station = stack.enter_context(launch(directory, "station"))
         terminal = stack.enter_context(launch(directory, "terminal"))
-        peers = []
+        peers = {}
         for app, call in [(station, "LOCAL"), (terminal, "REMOTE")]:
-            config = (f"callsign={call}\ninterface_VHF={HOST}:{listener.getsockname()[1]},0,0,true,Radio\n"
+            config = (f"callsign={call}\n"
+                      f"interface_VHF={HOST}:{listeners[0].getsockname()[1]},0,0,true,Radio\n"
+                      f"interface_UHF={HOST}:{listeners[1].getsockname()[1]},12,1,true,Radio2\n"
                       "welcome_enabled=false\ngoodbye_enabled=false\n")
             app.request(action="config/save", text=config)
-            peer = stack.enter_context(listener.accept()[0])
-            peer.settimeout(TIMEOUT)
-            peers.append(peer)
+            for listener in listeners:
+                peer = stack.enter_context(listener.accept()[0])
+                peer.settimeout(TIMEOUT)
+                if app is station:
+                    peers[listener] = peer
+                else:
+                    other = peers.pop(listener)
+                    peers[peer] = other
+                    peers[other] = peer
 
         def until(stage, ready):
             # Forward raw socket chunks only. Never synthesize AX.25 responses.
             deadline = time.monotonic() + TIMEOUT
             while time.monotonic() < deadline:
-                readable, _, _ = select.select(peers, [], [], 0.025)
+                readable, _, _ = select.select(list(peers), [], [], 0.025)
                 for source in readable:
                     data = source.recv(8192)
                     if not data:
                         raise ConnectionError(f"KISS socket closed during {stage}")
-                    peers[1 - peers.index(source)].sendall(data)
+                    peers[source].sendall(data)
                 if ready(station.request(), terminal.request()):
                     return
             raise TimeoutError(stage)
 
-        until("online", lambda a, b: all(s["interfaces"] and s["interfaces"][0]["online"] for s in (a,b)))
+        until("online", lambda a, b: all(len(s["interfaces"]) == 2 and all(i["online"] for i in s["interfaces"]) for s in (a,b)))
         station.request(action="connect", call="REMOTE", interface=0, session=0)
         until("connect", lambda a, b: connected(a, "REMOTE") and connected(b, "LOCAL"))
         station.request(action="send", session=0, text="station to terminal")
         until("terminal receive", lambda a, b: received(b, "LOCAL", "station to terminal"))
         terminal.request(action="send", session=0, text="terminal to station")
         until("station receive", lambda a, b: received(a, "REMOTE", "terminal to station"))
+        until("AX.25 acknowledgment", lambda a, b: all(
+            s["sessions"][0]["txAcked"] >= 1 and s["interfaces"][0]["writtenFrames"] > 0
+            for s in (a, b)))
+        station.request(action="connect", call="REMOTE", interface=1, session=1)
+        until("second TNC", lambda a, b: all(
+            s["sessions"][1]["state"] == "Connected" and s["sessions"][1]["interface"] == 1
+            for s in (a, b)))
         terminal.request(action="disconnect", session=0)
+        until("isolated disconnect", lambda a, b: all(
+            s["sessions"][0]["state"] == "Idle" and s["sessions"][1]["state"] == "Connected"
+            for s in (a, b)))
+        station.request(action="send", session=1, text="second channel")
+        until("isolated data", lambda a, b: received(b, "LOCAL", "second channel")
+              and a["sessions"][1]["txAcked"] >= 1)
+        terminal.request(action="disconnect", session=1)
         until("disconnect", lambda a, b: all(s["state"] == "Idle" for s in a["sessions"] + b["sessions"]))
-    print("Station <-> Terminal: KISS TCP connect, two-way messages and disconnect passed")
+    print("Station <-> Terminal: two TNCs, parallel sessions, bidirectional data, ACK and disconnect passed")
 
 
 if __name__ == "__main__":

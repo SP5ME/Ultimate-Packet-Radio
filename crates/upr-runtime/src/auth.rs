@@ -209,6 +209,40 @@ fn digest(salt: &str, value: &str) -> String {
 mod tests {
     use super::Auth;
     #[test]
+    fn legacy_accounts_migrate_without_reenabling_public_credentials() {
+        let root = crate::test_temp_dir("account-upgrade");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("operator.account");
+        let previous = |password| {
+            let hash = super::digest("old-salt", password);
+            std::fs::write(
+                &path,
+                format!("username=admin\nsalt=old-salt\npassword={hash}\nforce_change=false\n"),
+            )
+            .unwrap();
+        };
+        previous("existing private password");
+        let mut auth = Auth::load(path.clone()).unwrap();
+        assert!(auth.login("admin", "incorrect").is_none());
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("$argon2"));
+        let (token, forced) = auth.login("admin", "existing private password").unwrap();
+        assert!(!forced);
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("$argon2id$")
+        );
+        auth.sessions
+            .insert(token.clone(), std::time::Instant::now());
+        assert!(!auth.valid_session(&token));
+        previous("packet");
+        let mut auth = Auth::load(path.clone()).unwrap();
+        assert!(auth.login("admin", "packet").is_none());
+        let initial = std::fs::read_to_string(path.with_extension("initial")).unwrap();
+        assert!(auth.login("admin", &initial).unwrap().1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn creates_and_logs_in() {
         let path = std::path::PathBuf::from(format!("target/auth-{}.conf", std::process::id()));
         let _ = std::fs::remove_file(&path);
