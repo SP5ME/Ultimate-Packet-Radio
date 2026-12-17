@@ -1,0 +1,17 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright 2026 UltimatePR Station contributors. Isolated UPR service.
+name="upr-station"
+description="UPR Station packet radio server"
+directory="/var/lib/upr-station"
+command="/opt/upr-station/upr-station"
+command_user="upr-station:upr-station"
+command_args="--config station.conf --web-config web.conf"
+umask=0077
+supervisor="supervise-daemon"
+respawn_delay=2
+
+depend() {
+    need net
+    after firewall
+}

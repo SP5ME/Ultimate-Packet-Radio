@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright 2026 UltimatePR Station contributors. Isolated UPR service.
+[Unit]
+Description=UPR Station packet radio server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=upr-station
+Group=upr-station
+WorkingDirectory=/var/lib/upr-station
+ExecStart=/opt/upr-station/upr-station --config station.conf --web-config web.conf
+UMask=0077
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/upr-station
+
+[Install]
+WantedBy=multi-user.target
