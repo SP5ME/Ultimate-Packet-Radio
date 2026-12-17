@@ -1097,7 +1097,11 @@ function organizeApplicationSettings(){
   const template=messages?.querySelector('#template-select')?.closest('.panel');
   if(template&&messages)messages.append(template);
   collapseTemplateSettings(messages);
+@@station
   notifications.dataset.settingsGroupsReady='true';
+@@terminal
+  application.dataset.settingsGroupsReady='true';
+@@end
   form.dataset.applicationWebSplit='true';
 }
 

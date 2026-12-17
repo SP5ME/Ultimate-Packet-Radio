@@ -605,6 +605,11 @@ mod product_tests {
             assert!(!asset.contains("@@station"));
             assert!(!asset.contains("@@terminal"));
         }
+        // The desktop places its notification controls in Application.
+        assert_eq!(
+            js.contains("notifications.dataset.settingsGroupsReady"),
+            cfg!(feature = "station")
+        );
         assert!(!js.contains("request('update/"));
         assert!(!html.contains("<style>"));
         assert!(js.contains("ble:${endpoint}"));

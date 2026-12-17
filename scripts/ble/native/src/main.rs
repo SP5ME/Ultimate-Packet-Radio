@@ -221,15 +221,20 @@ mod tests {
     const SAMPLE: &str = include_str!("../../example.json");
     #[test]
     fn bounded_profiles() {
-        for value in [
-            SAMPLE.replace("20,", "0,"),
-            SAMPLE.replace("20,", "513,"),
-            SAMPLE.replace("false", "true"),
-            SAMPLE.replace("25\n", "1001\n"),
-            format!("{SAMPLE}{}", " ".repeat(4096)),
+        for (field, invalid) in [
+            ("chunk", serde_json::json!(0)),
+            ("chunk", serde_json::json!(513)),
+            ("pair", serde_json::json!(true)),
+            ("interval_ms", serde_json::json!(1001)),
         ] {
-            assert!(Profile::parse(value.as_bytes()).is_err());
+            let mut profile: serde_json::Value = serde_json::from_str(SAMPLE).unwrap();
+            profile[field] = invalid;
+            assert!(Profile::parse(profile.to_string().as_bytes()).is_err());
         }
+        let oversized = format!("{SAMPLE}{}", " ".repeat(4096));
+        assert!(Profile::parse(oversized.as_bytes()).is_err());
+        let crlf = SAMPLE.lines().collect::<Vec<_>>().join("\r\n");
+        assert!(Profile::parse(crlf.as_bytes()).is_ok());
     }
     #[test]
     fn mtu_and_profile_both_limit_fragments() {
