@@ -1,6 +1,6 @@
 # Lokalizacja wszystkich produktów UPR
 
-REQ-UI-01 obowiązuje w interfejsie WWW, pulpicie, menu natywnych, powiadomieniach i komunikatach dla operatora. Kontrola A–C wykazała istniejące PL/EN i testy fallback w S/T i18n.rs, lecz źródłowy tekst angielski pełni rolę klucza. T desktop/src/main.rs L309–313 zawiera polskie literały. To luki względem obecnego wymagania. Wymagania niżej są docelowe. Nie dodano kodu ani workflow.
+REQ-UI-01 obowiązuje w interfejsie WWW, pulpicie, menu natywnych, powiadomieniach i komunikatach dla operatora. Kontrola A–C wykazała istniejące PL/EN i testy fallback w S/T i18n.rs, lecz źródłowy tekst angielski pełni rolę klucza. T desktop/src/main.rs L309–313 zawiera polskie literały. To luki względem obecnego wymagania. Wymagania niżej są docelowe. Panel próbny współdzieli ui/en.json i ui/pl.json, domyślnie EN. scripts/check-locales.py w CI kontroluje klucze i parametry. Przy losowym porcie preferencja języka w localStorage może nie przetrwać restartu. Katalogi są osadzone w aplikacjach. Dodanie języka wymaga również rejestracji w panelu i serwerze.
 
 ID | Reguła | Kryterium odbioru
 ---|---|---

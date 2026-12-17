@@ -169,6 +169,7 @@ impl Console {
                 value[key] = v.clone()
             }
             value["status"] = json!(r.status);
+            value["beacon"] = json!(r.beacon.is_some());
             value["heard"]=Value::Array(r.heard.entries(now).map(|e|json!({"call":label(e.source),"count":e.frames,"age":now.saturating_sub(e.last_ms)/1000})).collect());
             value["sessions"] = Value::Array(
                 r.manager
@@ -228,6 +229,9 @@ impl Console {
         let text = input["text"].as_str().unwrap_or("");
         let id = r.manager.engine().session(route, remote);
         if op == "beacon" {
+            if r.beacon.is_some() {
+                return Err(409);
+            }
             let interval = input["seconds"]
                 .as_u64()
                 .filter(|n| (30..=86400).contains(n))

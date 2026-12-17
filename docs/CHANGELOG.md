@@ -1,5 +1,9 @@
 # Historia zmian
 
+## Modernizacja — pakiety testowe, bez wydania
+
+Station i Terminal współdzielą obsługę radia, panel EN/PL, monitor, MHeard, połączenia, ramki UI i cykliczny beacon. Dodano zarządzanie KISS TCP, Serial/USB i mostem BLE. [Próby właściciela](MANUAL-TESTS.md).
+
 ## Etap 2, 2026-12-16 — bez wydania
 
 Dodano link::Engine, kontekst błędów, kierunkowe limity, XID, C6, testy COMP i przykład virtual_session. CI uruchamia oba przykłady i anuluje zastąpione przebiegi. [Granice profilu](PROTOCOL-COMPLIANCE.md).

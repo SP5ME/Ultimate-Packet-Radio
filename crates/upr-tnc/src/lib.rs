@@ -335,3 +335,72 @@ impl Manager {
         Ok(out)
     }
 }
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct Slow {
+        output: Arc<Mutex<Vec<u8>>>,
+        blocked: bool,
+    }
+    impl Read for Slow {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(ErrorKind::WouldBlock.into())
+        }
+    }
+    impl Write for Slow {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            self.blocked = !self.blocked;
+            if !self.blocked {
+                return Err(ErrorKind::WouldBlock.into());
+            }
+            self.output.lock().unwrap().push(data[0]);
+            Ok(1)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    fn packet(bytes: Vec<u8>) -> Packet {
+        Packet {
+            port: 0,
+            command: Command::Data(bytes),
+        }
+    }
+    #[test]
+    fn short_writes_preserve_escape_and_frame_order() {
+        let device = Slow::default();
+        let output = device.output.clone();
+        let mut c = Connection::new(Box::new(device));
+        c.enqueue(packet(vec![0xc0])).unwrap();
+        c.enqueue(packet(vec![1])).unwrap();
+        for left in (0..9).rev() {
+            c.flush().unwrap();
+            assert_eq!(c.bytes, left);
+        }
+        assert!(c.queue.is_empty());
+        assert_eq!(
+            *output.lock().unwrap(),
+            [0xc0, 0, 0xdb, 0xdc, 0xc0, 0xc0, 0, 1, 0xc0]
+        );
+    }
+
+    #[test]
+    fn bound_frames_and_encoded_bytes_independently() {
+        for (size, count) in [(1, 512), (1024, MAX_TX / 2051)] {
+            let mut c = Connection::new(Box::<Slow>::default());
+            for _ in 0..count {
+                c.enqueue(packet(vec![0xdb; size])).unwrap();
+            }
+            assert_eq!(
+                c.enqueue(packet(vec![0xdb; size])).unwrap_err().kind(),
+                ErrorKind::OutOfMemory
+            );
+            assert_eq!(c.bytes, count * (size * 2 + 3));
+            assert_eq!(c.queue.len(), count);
+        }
+    }
+}

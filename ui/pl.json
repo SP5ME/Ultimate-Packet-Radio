@@ -51,5 +51,10 @@
   "failed": "Błąd żądania. Sprawdź połączenie.",
   "invalid": "Odrzucono polecenie. Sprawdź ustawienia i dane.",
   "conflict": "Operacja niedostępna w obecnym stanie.",
-  "extendedMode": "Połączenie AX.25 · modulo 128"
+  "extendedMode": "Połączenie AX.25 · modulo 128",
+  "beaconTitle": "Cykliczny beacon UI",
+  "interval": "Odstęp (sekundy)",
+  "enableBeacon": "Rozpocznij cykliczne nadawanie",
+  "stopBeacon": "Zatrzymaj beacon",
+  "activeBeacon": "Beacon działa również po zamknięciu karty"
 }

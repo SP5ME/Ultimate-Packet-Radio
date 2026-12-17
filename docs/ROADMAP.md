@@ -1,5 +1,7 @@
 # Rozwój UPR i migracja aplikacji
 
+**Stan migracji.** Kroki 1 i 2 mają działającą ścieżkę KISS TCP między dwoma procesami. Krok 3 obejmuje obecnie MHeard i beacon w panelu oraz część mechanizmów pozostałych usług w bibliotece. Do odbioru pozostają [braki funkcjonalne i sprzęt](MANUAL-TESTS.md). Pakiety Actions służą wyłącznie testom właściciela.
+
 1. **Zakończono dokumentację A–D.** SP5ME zatwierdził [kierunki](REGISTER.md), w tym wariant B. Weryfikować prawa przed każdym importem i prowadzić VERIFY-001 równolegle z jednoznacznymi elementami protokołów.
 2. **[Pierwsze zadanie programistyczne](FIRST-TASK.md).** Scalone w PR #2. Workspace, GitHub Actions, kodeki, niezależne wektory i działający przykład wirtualnego łącza.
 3. **Maszyny stanów.** Etap 2 wdraża [profil AX.25](AX25-PROFILE.md) z kontrolowanym czasem. [Zakres prób](TESTING.md) ogranicza deklaracje zgodności.

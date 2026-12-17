@@ -51,5 +51,10 @@
   "failed": "Request failed. Check the connection.",
   "invalid": "Command rejected. Check your settings and input.",
   "conflict": "Operation unavailable in the current state.",
-  "extendedMode": "AX.25 connection · modulo 128"
+  "extendedMode": "AX.25 connection · modulo 128",
+  "beaconTitle": "Periodic UI beacon",
+  "interval": "Interval (seconds)",
+  "enableBeacon": "Start periodic transmissions",
+  "stopBeacon": "Stop beacon",
+  "activeBeacon": "Beacon active even with this tab closed"
 }

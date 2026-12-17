@@ -9,3 +9,5 @@ Pobierz artefakt z zakładki Actions, rozpakuj ZIP, sprawdź SHA-256 archiwum we
 5. Zamknięcie karty pozostawia proces i radio aktywne. Zatrzymaj TNC i zakończ program przez Ctrl+C. Do startu bez obsługi służy --config z nazwą pliku JSON, np. `{"call":"TEST-1","kind":"tcp","endpoint":"127.0.0.1:8001","port":0}` wyłącznie w symulacji.
 
 Panel obsługuje jeden TNC i port na proces. Wersja lokalna nie zastępuje jeszcze zdalnej administracji Station ani natywnego pulpitu Terminala. Pełny MailBox, transfery YAPP, retransmisja przez digipeater w aplikacji, instalatory i pełna zgodność wyglądu pozostają do migracji. Sprawdzenie na fizycznych TNC, BLE i SBC pozostaje otwarte.
+
+W symulacji można dodatkowo uruchomić beacon w ustawieniach po połączeniu TNC. Podaj adresata, tekst 1–256 bajtów UTF-8 i okres 30–86400 sekund. Pierwszej ramki UI oczekuj po pełnym okresie. Zatrzymaj beacon osobnym przyciskiem. Zamknięcie karty nie zatrzymuje nadawania. Utrata TNC wyłącza beacon.

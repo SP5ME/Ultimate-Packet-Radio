@@ -1,4 +1,10 @@
-# Etap 2 — silnik AX.25
+# Modernizacja Station i Terminala
+
+[PR #4](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/4) opiera się na PR #3 i zachowuje 01d3213. [Potwierdzenie praw SP5ME](LICENSING.md) obejmuje własne komponenty obu aplikacji. Uruchamialne wersje próbne współdzielą upr-console i upr-tnc, bez zależności silnika od GUI. Panel przeglądarkowy pozwala przetestować sesje przed docelowym wyborem GUI. DEC-008 pozostaje otwarta.
+
+[Uruchamianie i zakres migracji](MANUAL-TESTS.md) · [Pakiety Actions](BUILD-RELEASE.md) · [Weryfikacja](TESTING.md). Pełna zgodność protokołów i równoważność produktów pozostają niepotwierdzone.
+
+## Etap 2 — silnik AX.25
 
 PR #2 scalony w bd7417f. Na gałęzi feature/ax25-link-engine powstały sesje C4, XID C5 i segmentacja C6. Uruchom `cargo run --locked -p upr-engine --example virtual_session` w korzeniu repozytorium. [API i ograniczenia](API.md), [wyniki](TESTING.md), [COMP](PROTOCOL-COMPLIANCE.md), [pomiary](RESOURCE-REQUIREMENTS.md). GPL-3.0-only, bez nowych zależności.
 

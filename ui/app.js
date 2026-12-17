@@ -75,6 +75,10 @@ function render() {
   $('call').textContent = data.call || '—';
   $('route').textContent = [data.kind.toUpperCase(), data.endpoint, data.port].join(' · ');
   $('count').textContent = data.heard.length;
+  $('setup').querySelector('button').disabled = pending || data.status !== 'off';
+  $('enableBeacon').disabled = pending || !online || !!data.beacon;
+  $('stopBeacon').disabled = pending || !data.beacon;
+  $('activeBeacon').hidden = !data.beacon;
   $('new').disabled = !online || pending;
   $('stop').disabled = data.status === 'off' || pending;
   const session = !ui && data.sessions.find(s => s.remote === remote);
@@ -178,7 +182,7 @@ async function command(payload) {
 }
 
 // Radio actions require an explicit button press, never implicit form submission.
-for (const id of ['setup', 'connect', 'send']) {
+for (const id of ['setup', 'connect', 'send', 'beacon']) {
   $(id).onkeydown = event => {
     if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
   };
@@ -203,11 +207,17 @@ $('setup').onsubmit = async e => {
   if (await command({action:'configure', call:$('local').value.trim().toUpperCase(),
       kind:$('kind').value, endpoint:$('endpoint').value.trim(), port, baud})) show('terminal');
 };
+$('beacon').onsubmit = e => {
+  e.preventDefault();
+  command({action:'beacon', remote:$('destination').value.trim().toUpperCase(),
+    text:$('announcement').value, seconds:$('seconds').valueAsNumber});
+};
+$('stopBeacon').onclick = () => command({action:'stopBeacon'});
 $('stop').onclick = () => command({action:'stop'});
 $('disconnect').onclick = () => command({action:'disconnect', remote});
 $('connect').onsubmit = async e => {
   e.preventDefault();
-  const call = $('remote').value.trim().toUpperCase();
+  const call = $('remote').value.trim().toUpperCase().replace(/-00?$/, '').replace(/-0([1-9])$/, '-$1');
   if (!call) return;
   const connectionless = $('mode').value === 'ui';
   $('dial').close();

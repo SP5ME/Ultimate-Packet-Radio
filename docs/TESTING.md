@@ -1,5 +1,11 @@
 # Weryfikacja
 
+## Aplikacje
+
+[Próba dwóch procesów](../scripts/smoke.py) łączy dwa klienty TCP przez lokalny przekaźnik KISS. Sprawdza zestawienie sesji, obie wiadomości i zakończenie. W upr-tnc testy obejmują port 12, utratę połączenia, izolację generacji, krótkie zapisy, WouldBlock, obie granice kolejki i pseudoterminal Linux. Testy Python symulują GATT.
+
+Lokalnie na Linux w Chromium uruchomiono Station, przełączono panel na PL, ustawiono testowy TCP i beacon do TEST-2 z interwałem 30 s. Odebrano TestBeacon na gnieździe i potwierdzono wyłączenie w panelu. Brak prób RF. [Powtórzenie prób](MANUAL-TESTS.md).
+
 ## Etap 2 — 2026-12-16
 
 Wykonać kontrole z [workflow](../.github/workflows/engine.yml). Lokalnie 53 testy bez pominięć, w tym [kontekst](../crates/upr-engine/tests/context.rs), [COMP](../crates/upr-engine/tests/comp.rs), [C4/C5 i limity](../crates/upr-engine/tests/link.rs) oraz [pełne sesje](../crates/upr-engine/tests/virtual_session.rs). Wirtualny KISS przenosi m.in. 256 B w pięciu segmentach po XID z N1=64, odpowiedź OK i DISC/UA. Próby strat, powtórzeń, zawijania i czasu bez opóźnień systemowych.

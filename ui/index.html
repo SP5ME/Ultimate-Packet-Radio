@@ -82,6 +82,17 @@
         <button type="button" id="stop" data-i18n="stop"></button>
       </div>
     </form>
+    <form id="beacon">
+      <h2 data-i18n="beaconTitle"></h2>
+      <label><span data-i18n="callsign"></span><input id="destination" maxlength="9" required></label>
+      <label><span data-i18n="message"></span><input id="announcement" maxlength="256" required></label>
+      <label><span data-i18n="interval"></span><input id="seconds" type="number" min="30" max="86400" value="600" required></label>
+      <div class="bar">
+        <button id="enableBeacon" data-i18n="enableBeacon"></button>
+        <button type="button" id="stopBeacon" data-i18n="stopBeacon"></button>
+      </div>
+      <p id="activeBeacon" role="status" hidden data-i18n="activeBeacon"></p>
+    </form>
   </section>
   <footer data-i18n="scope"></footer>
 </main>

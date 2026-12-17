@@ -51,7 +51,7 @@ th,td {padding:12px;border-bottom:var(--edge)}
 dialog {width:390px;margin:auto;padding:22px;color:inherit;overflow:auto}
 dialog::backdrop {background:#101f1988}
 dialog h2 {padding:0 0 16px}
-#setup {padding:4px 20px 24px;max-width:600px}
+#setup, #beacon {padding:4px 20px 24px;max-width:600px}
 form label {display:grid;gap:5px;margin:16px 0;font-size:13px}
 @media(max-width:1050px){
   aside {position:static;width:auto;padding:12px 4vw;flex-direction:row;align-items:center;gap:10px;flex-wrap:wrap}
