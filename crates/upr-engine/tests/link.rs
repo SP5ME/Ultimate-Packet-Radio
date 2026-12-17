@@ -568,3 +568,34 @@ fn digipeaters_survive_retries_and_invalid_paths_do_not_allocate_peers() {
     via.extend([0, 240, 42]);
     assert_eq!(tails(&e.send(id, 240, &[42]).unwrap()), [via]);
 }
+
+#[test]
+fn sabme_refusal_is_distinct_from_v20_fallback() {
+    for reply in [0x1f, 0x97, 0x3f] {
+        let mut e = engine(Config::default());
+        let attempt = e.connect_mode(R, addr("B"), Modulo::Extended).unwrap();
+        assert_eq!(tails(&attempt), [vec![0x7f]]);
+        let id = e.session(R, addr("B")).unwrap();
+        match reply {
+            0x1f => {
+                assert_eq!(rx(&mut e, false, &[reply]), [Event::Closed(id)]);
+                assert!(e.tick(5000).unwrap().is_empty());
+                continue;
+            }
+            0x97 => {
+                assert_eq!(
+                    tails(&rx(&mut e, false, &[reply, 0x7f, 0, 1])),
+                    [vec![0x3f]]
+                );
+            }
+            _ => {
+                assert_eq!(tails(&rx(&mut e, true, &[reply])), [vec![0x73]]);
+            }
+        }
+        let s = e.snapshot(id).unwrap();
+        assert_eq!((s.state, s.rx.modulo), (State::Connecting, Modulo::Eight));
+        assert_eq!(tails(&e.tick(5000).unwrap()), [vec![0x3f]]);
+        assert_eq!(rx(&mut e, false, &[0x73]), [Event::Connected(id)]);
+        assert_eq!(e.negotiate(id), Err(Error::State));
+    }
+}

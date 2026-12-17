@@ -187,6 +187,17 @@ impl Peer {
                 }
             }
             Xid(data) => self.xid(now, f.role, pf, data),
+            // R C4.6b: crossed basic setup accepts the remote mode but still
+            // awaits UA. FRMR restarts establishment in the older profile.
+            // By contrast C4.6a DM(F=1) is a refusal, not a downgrade request.
+            Sabm if self.s.state == Connecting && self.s.rx.modulo == Modulo::Extended => {
+                self.tx(Response, pf, Ua);
+                self.use_v20();
+            }
+            Frmr(_) if self.s.state == Connecting && self.s.rx.modulo == Modulo::Extended => {
+                self.use_v20();
+                self.establish(now);
+            }
             Sabm | Sabme => {
                 if f.body != self.setup() || self.s.state == Closing {
                     self.tx(Response, pf, Dm);
@@ -254,18 +265,22 @@ impl Peer {
         }
     }
 
+    fn use_v20(&mut self) {
+        self.select_mode(Modulo::Eight);
+        self.cfg.revision = Revision::V20;
+        self.cfg.ui_segment = false;
+        self.ui.reset();
+        self.s.rx.n1 = self.s.rx.n1.min(256);
+        self.cfg.params.n1 = self.s.rx.n1;
+        self.s.rx.srej = false;
+        self.s.rx.segment = false;
+        self.s.tx = Self::initial_tx(self.s.rx, self.tx_limit);
+    }
+
     fn negotiation_failed(&mut self, now: u64, error: Error) {
         self.fault(error);
         if self.s.state == Negotiating {
-            self.select_mode(Modulo::Eight);
-            self.cfg.revision = Revision::V20;
-            self.cfg.ui_segment = false;
-            self.ui.reset();
-            self.s.rx.n1 = self.s.rx.n1.min(256);
-            self.cfg.params.n1 = self.s.rx.n1;
-            self.s.rx.srej = false;
-            self.s.rx.segment = false;
-            self.s.tx = Self::initial_tx(self.s.rx, self.tx_limit);
+            self.use_v20();
             self.establish(now)
         } else {
             self.flush(now)
