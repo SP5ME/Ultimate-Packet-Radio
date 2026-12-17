@@ -13,6 +13,7 @@ impl Peer {
         });
     }
     pub(super) fn clear_link(&mut self) {
+        self.s.tx_acked = 0;
         self.s.va = 0;
         self.s.vs = 0;
         self.s.vr = 0;
@@ -259,11 +260,12 @@ impl Peer {
             self.select_mode(Modulo::Eight);
             self.cfg.revision = Revision::V20;
             self.cfg.ui_segment = false;
+            self.ui.reset();
             self.s.rx.n1 = self.s.rx.n1.min(256);
             self.cfg.params.n1 = self.s.rx.n1;
             self.s.rx.srej = false;
             self.s.rx.segment = false;
-            self.s.tx = Self::initial_tx(self.s.rx);
+            self.s.tx = Self::initial_tx(self.s.rx, self.tx_limit);
             self.establish(now)
         } else {
             self.flush(now)
@@ -287,14 +289,15 @@ impl Peer {
             if mode == Modulo::Eight {
                 rx.k = rx.k.min(7)
             }
-            result = next.receive(role, pf, data, rx, Self::initial_tx(rx));
+            result = next.receive(role, pf, data, rx, Self::initial_tx(rx, self.tx_limit));
             if result.is_ok() {
                 self.select_mode(mode)
             }
         }
         match result {
             Err(e) => self.fault(Error::Negotiation(e)),
-            Ok((tx, answer)) => {
+            Ok((mut tx, answer)) => {
+                tx.n1 = tx.n1.min(self.tx_limit);
                 // Never renumber or resize an I already transmitted, or change a C6
                 // sequence in flight. Reject an incompatible offer at this boundary.
                 if self.flight.len() > usize::from(tx.k)
@@ -369,6 +372,7 @@ impl Peer {
             self.establish(now);
             return false;
         }
+        self.s.tx_acked = self.s.tx_acked.saturating_add(count as u64);
         self.flight.drain(..count);
         self.s.va = nr;
         if self.s.state == Connected && (count > 0 || self.flight.is_empty()) {
@@ -546,7 +550,7 @@ impl Peer {
         }
         if self.cache_until.is_some_and(|t| t <= now) {
             self.cache_until = None;
-            self.s.tx = Self::initial_tx(self.s.rx);
+            self.s.tx = Self::initial_tx(self.s.rx, self.tx_limit);
         }
         match self.c5.tick(now) {
             Ok(Some(x)) => self.tx(Command, true, Xid(&x)),

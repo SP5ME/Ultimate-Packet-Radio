@@ -434,3 +434,137 @@ fn v20_rejects_illegal_disc_information_and_july_profile_keeps_poll_role() {
     assert_eq!(tails(&ui), [vec![17]]);
     assert_eq!(e.snapshot(id).unwrap().vr, 0);
 }
+
+#[test]
+fn shared_payload_budget_is_atomic_and_released_by_detach() {
+    let cfg = Config {
+        queue: 128,
+        ..Config::default()
+    };
+    let (mut e, id) = open(cfg);
+    let second = Route {
+        interface: Interface(1),
+        ..R
+    };
+    e.attach(second, cfg).unwrap();
+    e.receive(second, &wire(true, &[63])).unwrap();
+    let other = e.session(second, addr("B")).unwrap();
+    rx(&mut e, false, &[5]);
+    e.receive(second, &wire(false, &[5])).unwrap();
+    let unit = [1; 65536];
+    let mut accepted = 0;
+    loop {
+        let session = if accepted % 2 == 0 { id } else { other };
+        let before = e.snapshot(session).unwrap();
+        match e.send(session, 240, &unit) {
+            Ok(out) => {
+                assert!(out.is_empty());
+                accepted += 1;
+            }
+            Err(Error::Full) => {
+                assert_eq!(before, e.snapshot(session).unwrap());
+                break;
+            }
+            err => panic!("{err:?}"),
+        }
+        assert!(e.payload_charge() <= PAYLOAD_BUDGET);
+    }
+    assert!(accepted > 0 && accepted < cfg.queue);
+    assert_eq!(e.send(other, 240, &unit), Err(Error::Full));
+    e.detach(R).unwrap();
+    assert!(e.send(other, 240, &unit).unwrap().is_empty());
+    e.detach(second).unwrap();
+    assert_eq!(e.payload_charge(), 0);
+}
+
+#[test]
+fn read_ack_at_t1_precedes_retry_and_duplicate_rr_does_not_count_twice() {
+    let (mut e, id) = open(Config::default());
+    e.set_time(50).unwrap();
+    rx(&mut e, false, &[5]);
+    assert!(e.send(id, 240, b"abc").unwrap().is_empty());
+    let pending = e.snapshot(id).unwrap();
+    assert_eq!(
+        (pending.tx_pending, pending.tx_buffered, pending.tx_acked),
+        (1, 3, 0)
+    );
+    assert_eq!(tails(&rx(&mut e, false, &[1])), [vec![0, 240, 97, 98, 99]]);
+    assert_eq!(e.snapshot(id).unwrap().tx_acked, 0);
+    e.set_time(5050).unwrap();
+    assert_eq!(e.set_time(5049), Err(Error::Clock));
+    rx(&mut e, false, &[0x21]);
+    assert!(e.tick(5050).unwrap().is_empty());
+    rx(&mut e, false, &[0x21]);
+    let acknowledged = e.snapshot(id).unwrap();
+    assert_eq!(
+        (
+            acknowledged.tx_pending,
+            acknowledged.tx_buffered,
+            acknowledged.tx_acked
+        ),
+        (0, 0, 1)
+    );
+    e.send(id, 240, b"more").unwrap();
+    assert_eq!(tails(&e.tick(10050).unwrap()), [vec![0x11]]);
+    assert_eq!(
+        tails(&rx(&mut e, false, &[0x31])),
+        [vec![2, 240, 109, 111, 114, 101]]
+    );
+    assert_eq!(e.snapshot(id).unwrap().tx_acked, 1);
+    rx(&mut e, false, &[0x41]);
+    assert_eq!(e.snapshot(id).unwrap().tx_acked, 2);
+    rx(&mut e, true, &[63]);
+    assert_eq!(e.snapshot(id).unwrap().tx_acked, 0);
+}
+
+#[test]
+fn local_paclen_clamps_post_xid_tx_without_narrowing_rx() {
+    let mut e = engine(Config::default());
+    assert_eq!(e.set_tx_limit(R, 0), Err(Error::Configuration));
+    e.set_tx_limit(R, 2).unwrap();
+    rx(&mut e, true, &[63]);
+    let id = e.session(R, addr("B")).unwrap();
+    assert_eq!(e.set_tx_limit(R, 3), Err(Error::State));
+    let xid = [0xbf, 0x82, 0x80, 0, 7, 6, 2, 8, 0, 8, 1, 1];
+    rx(&mut e, true, &xid);
+    let s = e.snapshot(id).unwrap();
+    assert_eq!((s.tx.n1, s.rx.n1), (2, 256));
+    assert_eq!(
+        tails(&e.send(id, 240, b"abc").unwrap()),
+        [vec![0, 240, 97, 98]]
+    );
+    assert_eq!(e.snapshot(id).unwrap().tx_buffered, 3);
+    assert_eq!(tails(&rx(&mut e, false, &[0x21])), [vec![2, 240, 99]]);
+    assert_eq!(e.snapshot(id).unwrap().tx_buffered, 1);
+}
+
+#[test]
+fn digipeaters_survive_retries_and_invalid_paths_do_not_allocate_peers() {
+    use upr_engine::ax25::Hop;
+    let mut e = engine(Config::default());
+    let h = Hop {
+        address: addr("D"),
+        repeated: false,
+    };
+    for path in [
+        vec![Hop {
+            repeated: true,
+            ..h
+        }],
+        vec![h; 9],
+    ] {
+        assert_eq!(
+            e.connect_via(R, addr("B"), Modulo::Eight, path),
+            Err(Error::Configuration)
+        );
+        assert_eq!(e.payload_charge(), 0);
+    }
+    let initial = e.connect_via(R, addr("B"), Modulo::Eight, vec![h]).unwrap();
+    let mut via = vec![136, 64, 64, 64, 64, 64, 97];
+    assert_eq!(tails(&initial), [[&via[..], &[63]].concat()]);
+    assert_eq!(e.tick(5000).unwrap(), initial);
+    rx(&mut e, false, &[0x73]);
+    let id = e.session(R, addr("B")).unwrap();
+    via.extend([0, 240, 42]);
+    assert_eq!(tails(&e.send(id, 240, &[42]).unwrap()), [via]);
+}

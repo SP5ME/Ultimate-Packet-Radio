@@ -47,6 +47,13 @@ pub struct Snapshot {
     pub tx: Params,
     pub rx: Params,
     pub retries: u8,
+    /// Number of I frames cumulatively acknowledged since link establishment/reset.
+    /// This does not count transport writes, duplicate acknowledgements or retries.
+    pub tx_acked: u64,
+    /// Outstanding frames, pending fragments and not-yet-split application units.
+    pub tx_pending: usize,
+    /// Information octets queued or unacknowledged, including emitted C6 headers.
+    pub tx_buffered: usize,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
@@ -111,10 +118,16 @@ pub enum Event {
 type ResultSet = Result<Vec<Event>, Error>;
 const MAX_ROUTES: usize = 32;
 const MAX_PEERS: usize = 32;
+/// Per-engine ceiling on retained payload across all sessions, including queues,
+/// retransmission, C6 reassembly and SREJ gaps. Metadata has separate count bounds
+/// (32 peers, 128 queue entries, 127 outstanding I frames and 128 fragments each).
+/// Caller-owned event batches and device buffers are outside this allowance.
+pub const PAYLOAD_BUDGET: usize = 8 * 1024 * 1024;
 const MAX_FRAME: usize = 8300;
 const UI_LIMIT: u16 = 256;
 
 struct Binding {
+    tx_limit: u16,
     route: Route,
     config: Option<Config>,
 }
@@ -156,6 +169,7 @@ impl Engine {
             p.segment = false;
         }
         let binding = Binding {
+            tx_limit: u16::MAX,
             route,
             config: Some(config),
         };
@@ -202,6 +216,27 @@ impl Engine {
             .and_then(|b| b.config)
             .ok_or(Error::Stale)
     }
+    /// Bound outgoing I information independently from our advertised RX N1.
+    /// Set on an attached route before creating any peer context.
+    pub fn set_tx_limit(&mut self, r: Route, paclen: u16) -> Result<(), Error> {
+        if paclen == 0 {
+            return Err(Error::Configuration);
+        }
+        if self.peers.iter().any(|p| p.route == r) {
+            return Err(Error::State);
+        }
+        let b = self
+            .routes
+            .iter_mut()
+            .find(|b| b.route == r && b.config.is_some())
+            .ok_or(Error::Stale)?;
+        b.tx_limit = paclen;
+        Ok(())
+    }
+    /// Current conservative charge, including headroom reserved for inbound frames.
+    pub fn payload_charge(&self) -> usize {
+        self.peers.iter().map(Peer::charge).sum()
+    }
     fn index(&self, r: Route, remote: Address) -> Option<usize> {
         self.peers
             .iter()
@@ -216,16 +251,21 @@ impl Engine {
         self.peers
             .iter()
             .filter(|p| p.s.state != Idle)
-            .map(|p| (p.id, p.route, p.remote, p.s))
+            .map(|p| (p.id, p.route, p.remote, p.snapshot()))
     }
     pub fn snapshot(&self, id: SessionId) -> Option<Snapshot> {
         self.peers
             .iter()
             .find(|p| p.id == id && p.s.state != Idle)
-            .map(|p| p.s)
+            .map(Peer::snapshot)
     }
     fn create(&mut self, r: Route, remote: Address) -> Result<Peer, Error> {
-        let cfg = self.config(r)?;
+        let binding = self
+            .routes
+            .iter()
+            .find(|b| b.route == r)
+            .ok_or(Error::Stale)?;
+        let cfg = binding.config.ok_or(Error::Stale)?;
         if remote.ssid > 15 || remote == self.local {
             return Err(Error::Configuration);
         }
@@ -236,6 +276,7 @@ impl Engine {
             remote,
             SessionId(self.next),
             cfg,
+            binding.tx_limit,
             self.now,
         ))
     }
@@ -247,6 +288,9 @@ impl Engine {
             return Err(Error::Full);
         }
         let p = self.create(r, remote)?;
+        if p.charge() > PAYLOAD_BUDGET - self.payload_charge() {
+            return Err(Error::Full);
+        }
         self.peers.push(p);
         Ok(self.peers.len() - 1)
     }
@@ -263,6 +307,28 @@ impl Engine {
     }
     /// Select numbering per peer, without changing another session on the same port.
     pub fn connect_mode(&mut self, r: Route, remote: Address, mode: Modulo) -> ResultSet {
+        self.connect_via(r, remote, mode, vec![])
+    }
+    fn validate_path(&self, r: Route, path: &[ax25::Hop]) -> Result<(), Error> {
+        let max = if self.config(r)?.revision == Revision::July1998 {
+            2
+        } else {
+            8
+        };
+        if path.len() > max || path.iter().any(|hop| hop.repeated || hop.address.ssid > 15) {
+            return Err(Error::Configuration);
+        }
+        Ok(())
+    }
+    /// Keep the route for retries, data and disconnect. H bits start clear.
+    pub fn connect_via(
+        &mut self,
+        r: Route,
+        remote: Address,
+        mode: Modulo,
+        path: Vec<ax25::Hop>,
+    ) -> ResultSet {
+        self.validate_path(r, &path)?;
         if mode == Modulo::Extended && self.config(r)?.revision == Revision::V20 {
             return Err(Error::Configuration);
         }
@@ -271,6 +337,7 @@ impl Engine {
         if p.s.state != Idle {
             return Err(Error::State);
         }
+        p.path = path.into_boxed_slice().into_vec();
         p.select_mode(mode);
         p.establish(self.now);
         Ok(self.finish(i))
@@ -278,6 +345,15 @@ impl Engine {
     /// R §6.3.2 alternative to post-UA negotiate(). On refusal or TM201
     /// exhaustion, attempt a basic connection with conservative v2.0 limits.
     pub fn connect_negotiated(&mut self, r: Route, remote: Address) -> ResultSet {
+        self.connect_negotiated_via(r, remote, vec![])
+    }
+    pub fn connect_negotiated_via(
+        &mut self,
+        r: Route,
+        remote: Address,
+        path: Vec<ax25::Hop>,
+    ) -> ResultSet {
+        self.validate_path(r, &path)?;
         let cfg = self.config(r)?;
         if cfg.revision == Revision::V20 {
             return Err(Error::Configuration);
@@ -287,6 +363,7 @@ impl Engine {
         if p.s.state != Idle {
             return Err(Error::State);
         }
+        p.path = path.into_boxed_slice().into_vec();
         p.select_mode(cfg.params.modulo);
         let x = p.c5.start(self.now, p.s.rx).map_err(Error::Negotiation)?;
         p.s.state = Negotiating;
@@ -393,6 +470,7 @@ impl Engine {
         Ok(std::mem::take(&mut p.out))
     }
     pub fn send(&mut self, id: SessionId, pid: u8, info: &[u8]) -> ResultSet {
+        let available = PAYLOAD_BUDGET - self.payload_charge();
         let now = self.now;
         let p = self.active(id)?;
         if !p.up() {
@@ -404,12 +482,27 @@ impl Engine {
         if info.len() > p.cfg.max_message || matches!(pid, 8 | 255) {
             return Err(Error::Size);
         }
+        if info.len() + C6_OVERHEAD > available {
+            return Err(Error::Full);
+        }
         p.queue.push_back((pid, info.to_vec(), 0));
         p.flush(now);
         Ok(std::mem::take(&mut p.out))
     }
     pub fn ui(&mut self, r: Route, remote: Address, pid: u8, info: &[u8]) -> ResultSet {
+        self.ui_via(r, remote, pid, info, vec![])
+    }
+    pub fn ui_via(
+        &mut self,
+        r: Route,
+        remote: Address,
+        pid: u8,
+        info: &[u8],
+        path: Vec<ax25::Hop>,
+    ) -> ResultSet {
+        self.validate_path(r, &path)?;
         let mut p = self.create(r, remote)?;
+        p.path = path;
         if info.len() > p.cfg.max_message
             || (!p.cfg.ui_segment && info.len() > usize::from(UI_LIMIT))
         {
@@ -428,12 +521,18 @@ impl Engine {
         p.tx(Command, true, Test(info));
         Ok(p.out)
     }
-    /// Expire each due timer once. No catch-up bursts after a suspended host.
-    pub fn tick(&mut self, now: u64) -> ResultSet {
+    /// Timestamp an input batch before processing available TNC bytes. Call
+    /// tick(now) afterwards so an ACK read at T1 takes precedence over a retry.
+    pub fn set_time(&mut self, now: u64) -> Result<(), Error> {
         if now < self.now {
             return Err(Error::Clock);
         }
         self.now = now;
+        Ok(())
+    }
+    /// Expire each due timer once. No catch-up bursts after a suspended host.
+    pub fn tick(&mut self, now: u64) -> ResultSet {
+        self.set_time(now)?;
         let mut events = vec![];
         for p in &mut self.peers {
             p.tick(now);
@@ -444,7 +543,11 @@ impl Engine {
     }
 }
 
+// C6 has at most 128 fragments with one sequence octet each, plus original PID.
+const C6_OVERHEAD: usize = 129;
+
 struct Peer {
+    tx_limit: u16,
     route: Route,
     local: Address,
     remote: Address,
@@ -467,6 +570,35 @@ struct Peer {
     out: Vec<Event>,
 }
 impl Peer {
+    fn snapshot(&self) -> Snapshot {
+        let tx_buffered = self
+            .queue
+            .iter()
+            .map(|(_, b, offset)| b.len() - offset)
+            .sum::<usize>()
+            + self
+                .parts
+                .iter()
+                .chain(&self.flight)
+                .map(|(_, b)| b.len())
+                .sum::<usize>();
+        Snapshot {
+            tx_pending: self.queue.len() + self.parts.len() + self.flight.len(),
+            tx_buffered,
+            ..self.s
+        }
+    }
+    fn charge(&self) -> usize {
+        // Reserve both independent RX assemblies when enabled. The F0 cursor
+        // can retain one partially consumed allocation at the queue head.
+        let cfg = self.cfg;
+        let buffers = 1 + usize::from(cfg.params.segment) + usize::from(cfg.ui_segment);
+        let gaps = usize::from(cfg.params.k.min(64) - 1) * usize::from(cfg.params.n1);
+        buffers * cfg.max_message
+            + gaps
+            + self.snapshot().tx_buffered
+            + C6_OVERHEAD * self.queue.len()
+    }
     fn select_mode(&mut self, mode: Modulo) {
         if self.s.rx.modulo != mode {
             let mut rx = self.cfg.params;
@@ -475,13 +607,13 @@ impl Peer {
                 rx.k = rx.k.min(7)
             }
             self.s.rx = rx;
-            self.s.tx = Self::initial_tx(rx);
+            self.s.tx = Self::initial_tx(rx, self.tx_limit);
             self.cache_until = None;
         }
     }
-    fn initial_tx(rx: Params) -> Params {
+    fn initial_tx(rx: Params, tx_limit: u16) -> Params {
         Params {
-            n1: 256.min(rx.n1),
+            n1: 256.min(rx.n1).min(tx_limit),
             k: rx.k.min(4),
             srej: false,
             segment: false,
@@ -494,12 +626,14 @@ impl Peer {
         remote: Address,
         id: SessionId,
         cfg: Config,
+        tx_limit: u16,
         now: u64,
     ) -> Self {
         let rx = cfg.params;
-        let tx = Self::initial_tx(rx);
+        let tx = Self::initial_tx(rx, tx_limit);
         let make = || Reassembler::new(cfg.max_message, cfg.tr210);
         Self {
+            tx_limit,
             route,
             local,
             remote,
@@ -513,6 +647,9 @@ impl Peer {
                 vr: 0,
                 peer_busy: false,
                 retries: 0,
+                tx_acked: 0,
+                tx_pending: 0,
+                tx_buffered: 0,
                 tx,
                 rx,
             },
