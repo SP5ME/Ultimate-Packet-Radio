@@ -1,5 +1,14 @@
 # Historia zmian
 
+## Unreleased
+
+### Changed / Zmieniono
+
+- **Station** ([#8](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/8)) — Instalator z README pobiera najnowszy stabilny pakiet dla danej architektury i pomija wydania testowe.
+  The installer linked in the README fetches the latest stable package for the detected architecture and skips prereleases.
+- **Shared** — Linki w README prowadzą do pakietów z wydania oznaczonego jako Latest na GitHubie.
+  README download links now follow the release marked Latest on GitHub.
+
 ## v0.1.5
 
 Pierwsze wspólne wydanie Terminala i Station. Dodano instalator Station przez curl z weryfikacją SHA-256, uzupełniono tłumaczenia Monitora i opublikowano instrukcje instalacji PL/EN.
