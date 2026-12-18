@@ -15,7 +15,7 @@ Adapted from SP5ME/UPR-Station 99365aeca9a0a94be0e50dbadae3c7c69b7e7ae1, deploy/
 
 ## curl
 
-[Instalacja / Installation](../../README.md#pobieranie-i-pierwsze-uruchomienie) · Debian, Ubuntu, Raspberry Pi OS (systemd), Alpine (OpenRC, root or doas). ARMv6 is unsupported.
+[Instalacja / Installation](../../README.md#station-linux) · Debian, Ubuntu, Raspberry Pi OS (systemd), Alpine (OpenRC, root or doas). ARMv6 is unsupported.
 
 Aby sprawdzić skrypt przed uruchomieniem, pobierz go w prywatnym katalogu. / To inspect the script before running it, download it into a private directory.
 
