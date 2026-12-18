@@ -11,7 +11,9 @@ Ultimate Packet Radio to rodzina aplikacji packet radio dla krótkofalowców. W 
 
 ## Pobieranie i pierwsze uruchomienie
 
-[Pobierz Terminal lub Station z GitHub Releases](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5-dev.1) bez logowania. To wydanie testowe. Terminal ma instalatory EXE, DEB i DMG.
+**[Pobierz UPR Terminal na Windows x64 (EXE)](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/terminal-0.1.5-dev.1-766cf05/UPR-Terminal-766cf05-setup.exe)** · `766cf05`
+
+Wersja testowa z poprawkami Monitora EN/PL. Instalator jest niepodpisany. [Station, Linux, macOS — wcześniejsza kompilacja](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5-dev.1)
 
 ### Station na Linux i Raspberry Pi — instalacja przez curl
 
@@ -50,7 +52,9 @@ Ultimate Packet Radio is a suite of amateur packet radio applications. This repo
 
 ### Download and setup
 
-[Download Terminal or Station from GitHub Releases](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5-dev.1) without signing in. This preview includes EXE, DEB and DMG installers for Terminal.
+**[Download UPR Terminal for Windows x64 (EXE)](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/terminal-0.1.5-dev.1-766cf05/UPR-Terminal-766cf05-setup.exe)** · `766cf05`
+
+Preview with Monitor EN/PL fixes. The installer is unsigned. [Station, Linux, macOS — previous build](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5-dev.1)
 
 #### Station on Linux and Raspberry Pi — install with curl
 
