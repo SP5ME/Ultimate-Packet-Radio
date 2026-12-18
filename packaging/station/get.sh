@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
-# Public bootstrap for the pinned Station preview. Keep main last for curl | sh.
+# Public bootstrap for the latest published Station package. Keep main last for curl | sh.
 set -eu
 
 fail() { echo "UPR: $*" >&2; exit 1; }
@@ -21,6 +21,36 @@ admin() {
     fi
 }
 
+# GitHub's /latest excludes previews and can point at a Terminal-only build.
+latest_station() {
+    command -v jq >/dev/null || fail "Install jq first (Debian: sudo apt install jq)"
+    repo=SP5ME/Ultimate-Packet-Radio
+    page=1
+    while :; do
+        curl -q --proto '=https' -fsSL --retry 2 \
+            "https://api.github.com/repos/$repo/releases?per_page=100&page=$page" \
+            -o "$work/page-$page.json"
+        count=$(jq -e 'if type=="array" then length else error("Invalid release list") end' "$work/page-$page.json")
+        [ "$count" -eq 100 ] || break
+        page=$((page+1))
+    done
+    jq -es --arg name "upr-station-$arch.tar.gz" '
+        [ .[][] | select(.draft == false and .published_at != null)
+          | . as $release | .assets[] | select(.name == $name)
+          | {date:$release.published_at, id:$release.id, tag:$release.tag_name, state, digest}
+        ] | max_by([.date,.id])
+        | if . == null then error("No Station package for " + $name)
+          elif .state != "uploaded" or
+               ((.digest // "") | test("^sha256:[0-9a-f]{64}$") | not) or
+               (.tag | test("^[A-Za-z0-9][A-Za-z0-9._+-]*$") | not)
+          then error("Invalid Station package metadata")
+          else . end
+    ' "$work"/page-*.json > "$work/selected"
+    tag=$(jq -er .tag "$work/selected")
+    sha=$(jq -er '.digest[7:]' "$work/selected")
+    base="https://github.com/$repo/releases/download/$tag"
+}
+
 main() {
     mode=${1:---install}
     case "$mode" in
@@ -36,9 +66,7 @@ main() {
         arch=$(apk --print-arch)
     fi
     case "$arch" in
-        x86_64) sha=9031e74487ff7cd2730da922644fad726edd3390fac1cea87aae186a0ebf0365 ;;
-        aarch64) sha=95bf0b901c62d5ab8f521c1bdb5eac5ee40cd9de505db7d406a33ccbd8c6721e ;;
-        armv7) sha=7987ed0576c46af9213d9c7bb7be79ab1a751ac0388a873a6e31246e3f09ed33 ;;
+        x86_64|armv7|aarch64) ;;
         *) fail "Unsupported CPU" ;;
     esac
     app=/opt/upr-station
@@ -71,10 +99,10 @@ main() {
         esac
     fi
 
-    base=https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5-dev.1
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
-    echo "UPR Station · $arch · v0.1.5-dev.1"
+    latest_station
+    echo "UPR Station · $arch · $tag"
     curl -q --proto '=https' -fsSL --retry 2 "$base/upr-station-$arch.tar.gz" -o "$work/package"
     echo "$sha  $work/package" | sha256sum -c -
     [ "$mode" != --check ] || return 0
