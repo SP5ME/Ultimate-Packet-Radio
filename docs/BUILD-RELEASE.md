@@ -33,3 +33,7 @@ Przed pierwszą dystrybucją binarną wdrożyć poniższe kontrole dla każdej w
 ## Pakiety testowe
 
 [Engine](../.github/workflows/engine.yml) sprawdza kod i dwie sesje w wariantach Station oraz Terminal. [Station Linux](../.github/workflows/station.yml) buduje statyczne archiwa z instalatorem, źródłami, notami i sumami dla trzech architektur. [Terminal desktop](../.github/workflows/desktop.yml) buduje DEB, NSIS i DMG. Zachowaj oddzielne archiwum terminal-source z tym samym SHA co instalator. W PR jest to SHA próbnego scalenia. Artefakty są tymczasowe (14 dni). Nie używać ich jako trwałego kanału udostępniania źródeł. [Instalacja i weryfikacja](MANUAL-TESTS.md).
+
+## Linki pobierania w README
+
+Przed oznaczeniem wydania jako **Latest** sprawdź komplet sześciu pakietów pod stałymi nazwami z README, źródła i `SHA256SUMS`. Wydania pojedynczego produktu nie oznaczaj jako Latest, bo pozostałe linki zwrócą 404. Po publikacji sprawdź pobieranie przez `releases/latest/download/` oraz `sh packaging/station/get.sh --check`. Instalator z `main` wybiera według daty publikacji najnowsze stabilne wydanie z pakietem Station dla danej architektury.

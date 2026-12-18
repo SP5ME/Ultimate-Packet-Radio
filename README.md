@@ -6,7 +6,7 @@ Ultimate Packet Radio to rodzina aplikacji packet radio dla krótkofalowców. W 
 
 ## Pobieranie
 
-**Wydanie v0.1.5** · Pobieranie bez konta GitHub · [Źródła i sumy SHA-256][releases]
+**Najnowsze stabilne wydanie** · Pobieranie bez konta GitHub · [Źródła i sumy SHA-256][releases]
 
 | Aplikacja | System | Pobierz |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Terminal łączy się bezpośrednio z TNC. Station może pracować bez monitora 
 
 1. Pobierz `UPR-Terminal-Windows-x64-setup.exe`. To instalator dla bieżącego użytkownika Windows x64. Terminal działa samodzielnie, bez serwera Station.
 2. Przy aktualizacji otwórz folder danych z menu ikony Terminala obok zegara, zakończ aplikację z tego menu i skopiuj folder w bezpieczne miejsce.
-3. Instalator jest niepodpisany. W folderze pobierania otwórz PowerShell i wpisz `Get-FileHash .\UPR-Terminal-Windows-x64-setup.exe -Algorithm SHA256`. Porównaj wynik z [SHA256SUMS](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/SHA256SUMS). Jeśli suma się różni, nie uruchamiaj pliku.
+3. Instalator jest niepodpisany. W folderze pobierania otwórz PowerShell i wpisz `Get-FileHash .\UPR-Terminal-Windows-x64-setup.exe -Algorithm SHA256`. Porównaj wynik z [SHA256SUMS](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/latest/download/SHA256SUMS). Jeśli suma się różni, nie uruchamiaj pliku.
 4. Uruchom EXE, przejdź przez kreator i otwórz **UPR Terminal** z menu Start. Jeśli instalator poprosi o Microsoft Edge WebView2 Runtime, zainstaluj ten składnik.
 5. W **Settings** wybierz **Language → Polski**, wpisz swój znak i zapisz ustawienia. Sprawdź automatyczne nadawanie przed podłączeniem radia. W ustawieniach interfejsów TNC wybierz TCP, Serial/USB lub BLE. Dla BLE włącz skanowanie, wybierz radio z listy i zapisz ustawienia.
 
@@ -34,10 +34,10 @@ Pakiety do instalacji ręcznej · [x86_64][x86_64] · [ARM64][aarch64] · [ARMv7
 Na świeżym Debianie, Ubuntu lub Raspberry Pi OS z systemd wklej poniższe polecenie na komputerze stacji. Wymaga `curl`, `jq`, certyfikatów CA i uprawnień `sudo` lub roota. Brakujące narzędzia zainstalujesz przez `sudo apt install curl jq ca-certificates`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/09be069be88d91e78bd5fc0328b9565516629410/packaging/station/get.sh | sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/packaging/station/get.sh | sh
 ```
 
-[Skrypt](packaging/station/get.sh) dobiera x86_64, ARM64 lub ARMv7, pobiera najnowszy opublikowany pakiet Station dla tej architektury (także testowy), sprawdza jego SHA-256 według GitHub API i uruchamia usługę z autostartem. Istniejącej instalacji nie nadpisuje. Przed podłączeniem radia sprawdź ustawienia nadawania.
+[Skrypt](packaging/station/get.sh) dobiera x86_64, ARM64 lub ARMv7, pobiera najnowszy stabilny pakiet Station dla tej architektury, sprawdza jego SHA-256 według GitHub API i uruchamia usługę z autostartem. Istniejącej instalacji nie nadpisuje. Przed podłączeniem radia sprawdź ustawienia nadawania.
 
 1. Na stacji odczytaj hasło początkowe poleceniem `sudo cat /var/lib/upr-station/operator.initial`.
 2. Gdy stacja działa na innym urządzeniu, na swoim komputerze otwórz tunel `ssh -N -L 8080:127.0.0.1:8080 użytkownik@adres-stacji`. Podstaw własny login i adres. Zostaw sesję otwartą.
@@ -65,7 +65,7 @@ Ultimate Packet Radio is a suite of amateur packet radio applications. This repo
 
 ### Downloads
 
-**Release v0.1.5** · No GitHub account required · [Sources and SHA-256 checksums][releases]
+**Latest stable release** · No GitHub account required · [Sources and SHA-256 checksums][releases]
 
 | Application | Platform | Download |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ Terminal connects directly to a TNC. Station runs headless. Both applications wo
 
 1. Download `UPR-Terminal-Windows-x64-setup.exe`. It installs for the current Windows x64 user. Terminal runs independently of Station.
 2. If upgrading, open the data folder from the Terminal tray menu, quit Terminal from that menu and back up the folder.
-3. The installer is unsigned. Open PowerShell in the download folder and run `Get-FileHash .\UPR-Terminal-Windows-x64-setup.exe -Algorithm SHA256`. Compare the result with [SHA256SUMS](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/SHA256SUMS). Stop if the hash differs.
+3. The installer is unsigned. Open PowerShell in the download folder and run `Get-FileHash .\UPR-Terminal-Windows-x64-setup.exe -Algorithm SHA256`. Compare the result with [SHA256SUMS](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/latest/download/SHA256SUMS). Stop if the hash differs.
 4. Run the EXE, follow the wizard and launch **UPR Terminal** from Start. Install Microsoft Edge WebView2 Runtime if prompted.
 5. In **Settings**, choose your language, enter your callsign and save. Check automatic transmissions before connecting a radio. Select TCP, Serial/USB or BLE in the TNC interface settings. For BLE, start scanning, select the radio and save.
 
@@ -93,10 +93,10 @@ Manual installation packages · [x86_64][x86_64] · [ARM64][aarch64] · [ARMv7 h
 On a fresh Debian, Ubuntu or Raspberry Pi OS system with systemd, run this on the station host. Requires curl, jq, CA certificates and sudo or root. Install missing tools with `sudo apt install curl jq ca-certificates`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/09be069be88d91e78bd5fc0328b9565516629410/packaging/station/get.sh | sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/packaging/station/get.sh | sh
 ```
 
-The [installer](packaging/station/get.sh) selects x86_64, ARM64 or ARMv7, downloads the most recently published Station package for that architecture (including previews), verifies its SHA-256 against the GitHub API and starts the service at boot and immediately. It refuses to overwrite an existing installation. Check transmit settings before connecting a radio.
+The [installer](packaging/station/get.sh) selects x86_64, ARM64 or ARMv7, downloads the latest stable Station package for that architecture, verifies its SHA-256 against the GitHub API and starts the service at boot and immediately. It refuses to overwrite an existing installation. Check transmit settings before connecting a radio.
 
 1. Read the initial password on the host with `sudo cat /var/lib/upr-station/operator.initial`.
 2. For a remote station, run `ssh -N -L 8080:127.0.0.1:8080 user@station-host` on your computer with your SSH login and hostname. Keep this session open.
@@ -118,12 +118,12 @@ Enable **TNC Proxy · KISS TCP** on an individual interface to share its TNC wit
 
 See the [desktop documentation](apps/desktop/README.md) and [licensing notes](docs/LICENSING.md). UPR-owned code in the new generation is licensed under [GPL-3.0-only](LICENSE).
 
-[releases]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5
+[releases]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/latest
 [issues]: https://github.com/SP5ME/Ultimate-Packet-Radio/issues/new/choose
 [ci]: https://github.com/SP5ME/Ultimate-Packet-Radio/actions
-[exe]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/UPR-Terminal-Windows-x64-setup.exe
-[deb]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/upr-terminal-linux-amd64.deb
-[dmg]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/UPR-Terminal-macOS-arm64.dmg
-[x86_64]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/upr-station-x86_64.tar.gz
-[aarch64]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/upr-station-aarch64.tar.gz
-[armv7]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/upr-station-armv7.tar.gz
+[exe]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/latest/download/UPR-Terminal-Windows-x64-setup.exe
+[deb]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/latest/download/upr-terminal-linux-amd64.deb
+[dmg]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/latest/download/UPR-Terminal-macOS-arm64.dmg
+[x86_64]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/latest/download/upr-station-x86_64.tar.gz
+[aarch64]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/latest/download/upr-station-aarch64.tar.gz
+[armv7]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/latest/download/upr-station-armv7.tar.gz
