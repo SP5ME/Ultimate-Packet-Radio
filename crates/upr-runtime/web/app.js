@@ -234,7 +234,15 @@ function renderNotificationSounds(snapshot){
   const count=pending.reduce((max,item)=>Math.max(max,Number(item.count)||0),0);
   if(count>0)playNotificationSound(count);
 }
-function renderNotifications(snapshot){renderNotificationSounds(snapshot);const list=$('notification-list'),center=$('notification-center'),latest=$('notification-latest'),toggle=$('notification-toggle');if(!list||!center)return;const items=(snapshot.notifications||[]).filter(item=>Number(item.id)>state.notificationDismissed);const emptyLabel=state.language==='pl'?'Brak nowych powiadomień':'No new notifications';const key=JSON.stringify(items);center.hidden=false;center.classList.toggle('is-expanded',!!state.notificationExpanded);if(toggle)toggle.setAttribute('aria-expanded',String(!!state.notificationExpanded));const newest=items.at(-1);if(latest){latest.className=`notification-latest${notificationIsError(newest)?' is-error':''}`;latest.textContent=newest?`${newest.title} · ${newest.body} · ${notificationTime(newest)}`:emptyLabel;}if(list.dataset.renderKey!==key){rows(list,items.length?items.slice(-8).reverse().map(item=>{const row=node('article',`notification-item${notificationIsError(item)?' is-error':''}`);row.append(node('strong','',item.title),node('p','',item.body),node('small','',notificationTime(item)));return row;}):[node('div','notification-empty',`${emptyLabel}.`)]);list.dataset.renderKey=key;} }
+function notificationCopy(text){
+  if(state.language!=='en')return text;
+  return ({
+    'Uruchomienie aplikacji':'Application started',
+    'UPR Terminal jest gotowy do pracy':'UPR Terminal is ready',
+    'UPR Station jest gotowa do pracy':'UPR Station is ready'
+  })[text]||text;
+}
+function renderNotifications(snapshot){renderNotificationSounds(snapshot);const list=$('notification-list'),center=$('notification-center'),latest=$('notification-latest'),toggle=$('notification-toggle');if(!list||!center)return;const items=(snapshot.notifications||[]).filter(item=>Number(item.id)>state.notificationDismissed);const emptyLabel=state.language==='pl'?'Brak nowych powiadomień':'No new notifications';const key=JSON.stringify([state.language,items]);center.hidden=false;center.classList.toggle('is-expanded',!!state.notificationExpanded);if(toggle)toggle.setAttribute('aria-expanded',String(!!state.notificationExpanded));const newest=items.at(-1);if(latest){latest.className=`notification-latest${notificationIsError(newest)?' is-error':''}`;latest.textContent=newest?`${notificationCopy(newest.title)} · ${notificationCopy(newest.body)} · ${notificationTime(newest)}`:emptyLabel;}if(list.dataset.renderKey!==key){rows(list,items.length?items.slice(-8).reverse().map(item=>{const row=node('article',`notification-item${notificationIsError(item)?' is-error':''}`);row.append(node('strong','',notificationCopy(item.title)),node('p','',notificationCopy(item.body)),node('small','',notificationTime(item)));return row;}):[node('div','notification-empty',`${emptyLabel}.`)]);list.dataset.renderKey=key;} }
 $('notification-toggle')?.addEventListener('click',()=>{state.notificationExpanded=!state.notificationExpanded;if(state.snapshot)renderNotifications(state.snapshot);});
 $('notification-clear')?.addEventListener('click',()=>{state.notificationDismissed=Number(state.snapshot?.notifications?.at(-1)?.id||0);state.notificationExpanded=false;if(state.snapshot)renderNotifications(state.snapshot);});
 $('presence-bar-select')?.addEventListener('change',event=>setPresenceMode(event.target.value));
@@ -381,10 +389,12 @@ function syncMailboxView(snapshot){
     view.hidden=false;
   }
 }
-function formatHeardAge(seconds){const age=Math.max(0,Number(seconds)||0);return age<60?`${age}s temu`:`${Math.floor(age/60)} min temu`;}
-function formatHeardAgeLabels(){document.querySelectorAll('#heard-preview .heard-item>small').forEach(item=>{if(/^\d+s temu$/.test(item.textContent)||/^\d+ min temu$/.test(item.textContent)){const seconds=item.textContent.includes('min')?Number.parseInt(item.textContent,10)*60:Number.parseInt(item.textContent,10);item.textContent=formatHeardAge(seconds);}});document.querySelectorAll('#heard-table tr').forEach(row=>{const cell=row.children[3];if(!cell)return;const text=cell.textContent.trim();if(/^\d+s$/.test(text)||/^\d+ min$/.test(text)){const seconds=text.includes('min')?Number.parseInt(text,10)*60:Number.parseInt(text,10);cell.textContent=formatHeardAge(seconds).replace(' temu','');}});}
+function formatHeardAge(seconds, relative=true){
+  const age=Math.max(0,Number(seconds)||0);
+  const duration=age<60?`${age}s`:`${Math.floor(age/60)} min`;
+  return relative?`${duration} ${state.catalog['session.ago']||'ago'}`:duration;
+}
 function render(s){
-  requestAnimationFrame(formatHeardAgeLabels);
   if(state.language)setTimeout(translateDom,0);
   const hasActive=s.sessions.some(session=>session.state!=='Idle')||Number(s.mailboxSessions||0)>0;
   if($('config-save')){$('config-save').disabled=false;$('config-save').title=hasActive?'Zmiana ustawień wymagających przebudowy konfiguracji wyświetli prośbę o rozłączenie':'';}
@@ -392,10 +402,25 @@ function render(s){
   const online=s.interfaces.filter(i=>i.online).length,active=s.sessions.filter(i=>i.state!=='Idle').length;
   $('tnc-stat').replaceChildren(document.createTextNode(`${online} `),node('em','',`/ ${s.interfaces.length}`));$('tnc-caption').textContent=online?'Połączone z TNC':'Brak połączenia z TNC';$('session-stat').replaceChildren(document.createTextNode(`${active} `),node('em','','/ 8'));$('rx-stat').textContent=s.rx;$('tx-stat').textContent=s.tx;$('uptime').textContent=`Czas pracy: ${Math.floor(s.uptime/3600)}h ${Math.floor(s.uptime/60)%60}m`;
   const session=s.sessions[state.selected];
-  s.sessions.forEach((v,i)=>{const b=$(`tab-${i}`);const last=v.history.at(-1)?.id||0;if(i===state.selected)state.seen[i]=last;const key=JSON.stringify({call:v.call,state:v.state,last,selected:i===state.selected,seen:state.seen[i]});if(b.dataset.renderKey!==key){b.classList.toggle('active',i===state.selected);b.classList.toggle('unread',i!==state.selected&&last>state.seen[i]);b.setAttribute('aria-selected',String(i===state.selected));b.replaceChildren(node('span','session-label','Sesja '+(i+1)),node('small','session-peer',v.call||'wolna'));b.title=v.call?`${v.call} · ${v.state}`:'Wolna sesja';b.dataset.renderKey=key;}});
-  $('peer').textContent=session.call||'Brak połączenia';$('peer-state').textContent={Idle:'Wybierz stację, aby rozpocząć',Connected:'Połączono',Connecting:'Łączenie…',Negotiating:'Negocjacja AX.25…',Disconnecting:'Rozłączanie…'}[session.state]||session.state;$('session-dot').className='dot'+(session.state==='Connected'?' green':'');
+  const sessionText=(key,fallback)=>state.catalog['session.'+key]||fallback;
+  s.sessions.forEach((v,i)=>{
+    const button=$(`tab-${i}`);
+    const last=v.history.at(-1)?.id||0;
+    if(i===state.selected)state.seen[i]=last;
+    const key=JSON.stringify([v.call,v.state,last,i===state.selected,state.seen[i],state.language]);
+    if(button.dataset.renderKey===key)return;
+    button.classList.toggle('active',i===state.selected);
+    button.classList.toggle('unread',i!==state.selected&&last>state.seen[i]);
+    button.setAttribute('aria-selected',String(i===state.selected));
+    button.replaceChildren(node('span','session-label',sessionText('label','Session')+' '+(i+1)),
+      node('small','session-peer',v.call||sessionText('free','free')));
+    button.title=v.call?`${v.call} · ${sessionText(v.state,v.state)}`:sessionText('freeTitle','Free session');
+    button.dataset.renderKey=key;
+  });
+  $('peer').textContent=session.call||sessionText('noPeer','No connection');
+  $('peer-state').textContent=sessionText(session.state,session.state);$('session-dot').className='dot'+(session.state==='Connected'?' green':'');
   $('disconnect').hidden=session.state==='Idle';$('message').disabled=session.state!=='Connected'||!!session.transfer;$('send-button').disabled=$('message').disabled;$('upload-button').disabled=$('message').disabled||!bool(s.yappEnabled);$('queue').textContent=`${state.catalog['tx.pending']}: ${session.queued} B · ${state.catalog['tx.ack']}: ${session.txAcked}`;
-  const key=JSON.stringify(session.history)+`|${state.language}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,session.history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' ')));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','','Gotowy na nową łączność'),node('p','','Połącz się ze stacją lub poczekaj na połączenie przychodzące.'));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
+  const key=JSON.stringify(session.history)+`|${state.language}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,session.history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' ')));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','',sessionText('ready','Ready to connect')),node('p','',sessionText('hint','Connect to a station or wait for an incoming connection.')));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
   $('transfer').hidden=!session.transfer;if(session.transfer){const t=session.transfer;const items=[node('span','',t.confirm?'Oczekiwanie na zgodę na odbiór YAPP':`${t.sending?'↑':'↓'} ${t.name||'YAPP'} · ${t.done} / ${t.size} B`)];if(t.confirm){items.push(button('Przyjmij',()=>request('yapp/accept',{body:{session:state.selected,accept:true}})),button('Odrzuć',()=>request('yapp/accept',{body:{session:state.selected,accept:false}})));}else{const p=node('progress');p.max=t.size||1;p.value=t.done;items.push(p,button('Anuluj',()=>request('yapp/cancel',{body:{session:state.selected}})));}rows($('transfer'),items);}
   renderBroadcastInterfaces(s.interfaces);renderInterfacesTable($('interfaces'),s.interfaces);
   $('heard-count').textContent=s.heard.length;$('mail-count').textContent=s.mail.filter(m=>!m.read).length;
@@ -443,7 +468,7 @@ function renderHeard(snapshot){
     const setExpanded=expanded=>{detail.hidden=!expanded;toggle.textContent=`${expanded?'▾':'▸'} ${entry.call}`;toggle.setAttribute('aria-expanded',String(expanded));if(expanded)heardExpanded.add(entryKey);else heardExpanded.delete(entryKey);};
     setExpanded(heardExpanded.has(entryKey));toggle.onclick=()=>setExpanded(detail.hidden);station.append(toggle);
     tr.onclick=event=>{if(!event.target.closest('button'))setExpanded(detail.hidden);};
-    tr.append(station,node('td',available?'':'interface-error',available?iface.name:(pl?'TNC niedostępny':'TNC unavailable')),node('td','',entry.frames),node('td','',formatHeardAge(entry.age).replace(' temu','').replace(' ago','')),node('td','',entry.destination));
+    tr.append(station,node('td',available?'':'interface-error',available?iface.name:(pl?'TNC niedostępny':'TNC unavailable')),node('td','',entry.frames),node('td','',formatHeardAge(entry.age,false)),node('td','',entry.destination));
     const routeCell=node('td','heard-return-route');
     if(route)route.split(' ').forEach((call,i)=>routeCell.append(node('span','',`${i?'→ ':''}${call}`),document.createTextNode(' ')));
     else routeCell.textContent=pl?'Bezpośrednio':'Direct';
