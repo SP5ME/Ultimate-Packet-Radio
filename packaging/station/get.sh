@@ -25,9 +25,15 @@ admin() {
 latest_station() {
     command -v jq >/dev/null || fail "Install jq first (Debian: sudo apt install jq)"
     repo=SP5ME/Ultimate-Packet-Radio
+    # Hosted runners share unauthenticated API limits. Never pass this
+    # header to package downloads or follow redirects on the API call.
+    set --
+    if [ -n "${UPR_API_HEADERS:-}" ]; then
+        set -- -H "@$UPR_API_HEADERS"
+    fi
     page=1
     while :; do
-        curl -q --proto '=https' -fsSL --retry 2 \
+        curl -q --proto '=https' -fsS --retry 2 "$@" \
             "https://api.github.com/repos/$repo/releases?per_page=100&page=$page" \
             -o "$work/page-$page.json"
         count=$(jq -e 'if type=="array" then length else error("Invalid release list") end' "$work/page-$page.json")

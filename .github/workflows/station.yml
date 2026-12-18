@@ -20,6 +20,9 @@ jobs:
           persist-credentials: false
       - name: Install public preview, verify service and preserve operator data
         run: |
+          export UPR_API_HEADERS="$RUNNER_TEMP/github-headers"
+          (umask 077; printf 'Authorization: Bearer %s\n' "${{ github.token }}" > "$UPR_API_HEADERS")
+          trap 'rm -f "$UPR_API_HEADERS"' EXIT
           script=packaging/station/get.sh
           sh < "$script"
           systemctl is-enabled upr-station
