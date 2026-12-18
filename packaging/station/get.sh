@@ -41,11 +41,11 @@ latest_station() {
         page=$((page+1))
     done
     jq -es --arg name "upr-station-$arch.tar.gz" '
-        [ .[][] | select(.draft == false and .published_at != null)
+        [ .[][] | select(.draft == false and .prerelease == false and .published_at != null)
           | . as $release | .assets[] | select(.name == $name)
           | {date:$release.published_at, id:$release.id, tag:$release.tag_name, state, digest}
         ] | max_by([.date,.id])
-        | if . == null then error("No Station package for " + $name)
+        | if . == null then error("No stable Station package for " + $name)
           elif .state != "uploaded" or
                ((.digest // "") | test("^sha256:[0-9a-f]{64}$") | not) or
                (.tag | test("^[A-Za-z0-9][A-Za-z0-9._+-]*$") | not)

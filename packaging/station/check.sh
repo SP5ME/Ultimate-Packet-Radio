@@ -30,19 +30,31 @@ case "$url" in
         hash=$(printf package | sha256sum | cut -d' ' -f1)
         jq -n --arg name "$name" --arg digest "sha256:$hash" '
             def item($date;$tag;$file):
-                {published_at:$date,tag_name:$tag,draft:false,
+                {published_at:$date,tag_name:$tag,draft:false,prerelease:false,
                  assets:[{name:$file,state:"uploaded",digest:$digest}]};
             [item("2026-03-01";"terminal";"installer.exe"),
              item("2026-02-01";"preview";$name) + {prerelease:true},
              item("2026-04-01";"draft";$name) + {draft:true},
-             item("2026-01-01";"old";$name)]
+             item("2026-01-01";"stable";$name),
+             item("2025-12-01";"old";$name)]
+            | if env.PREVIEW_ONLY == "1" then map(select(.prerelease)) else . end
         ' > "$2"
         ;;
-    */download/preview/*) printf '%s' "$PAYLOAD" > "$2" ;;
+    */download/stable/*) printf '%s' "$PAYLOAD" > "$2" ;;
     *) exit 1 ;;
 esac
 MOCK
 chmod +x "$sandbox/curl"
 export PATH="$sandbox:$PATH"
 PAYLOAD=package sh get.sh --check
+if PREVIEW_ONLY=1 PAYLOAD=package sh get.sh --check; then exit 1; fi
 if PAYLOAD=bad sh get.sh --check; then exit 1; fi
+
+# Keep installation instructions independent of release tags and commit IDs.
+for doc in ../../README.md README.md; do
+    grep -Fq 'raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/packaging/station/get.sh' "$doc"
+    if grep -Eq 'releases/(download|tag)/|Ultimate-Packet-Radio/[a-f0-9]{40}/packaging/station/get.sh' "$doc"; then
+        echo "Version-specific download link in $doc" >&2
+        exit 1
+    fi
+done
