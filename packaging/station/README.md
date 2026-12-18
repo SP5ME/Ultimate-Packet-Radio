@@ -20,7 +20,7 @@ Adapted from SP5ME/UPR-Station 99365aeca9a0a94be0e50dbadae3c7c69b7e7ae1, deploy/
 Aby sprawdzić skrypt przed uruchomieniem, pobierz go w prywatnym katalogu. / To inspect the script before running it, download it into a private directory.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/772dfa335452f0db0d45ec253b53642827adf937/packaging/station/get.sh -o get.sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/09be069be88d91e78bd5fc0328b9565516629410/packaging/station/get.sh -o get.sh
 less get.sh
 sh get.sh --check
 ```
