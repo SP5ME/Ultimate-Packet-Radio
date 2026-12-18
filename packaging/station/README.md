@@ -12,3 +12,30 @@ For migration, stop both generations, preserve independent backups of the entire
 The archive contains corresponding sources in source/, license texts, notices, the Git SHA and rebuild command in BUILD.txt. Keep them together. Building requires the Rust toolchain from rust-toolchain.toml with the corresponding target plus the tools in packaging/station/build-tools.txt on Linux x86_64. Running the service does not require the build tools. Optional BLE may need additional software.
 
 Adapted from SP5ME/UPR-Station 99365aeca9a0a94be0e50dbadae3c7c69b7e7ae1, deploy/server, deploy/alpine, scripts/package-server.py and .github/workflows/release.yml. The owner authorized GPL-3.0-only for UPR code. The original license notice is in licenses/UPR-Legacy-Apache-2.0.txt. The new installer uses separate paths and identities and omits the previous generation's download, update and publishing functions.
+
+## curl
+
+[Instalacja / Installation](../../README.md#pobieranie-i-pierwsze-uruchomienie) · Debian, Ubuntu, Raspberry Pi OS (systemd), Alpine (OpenRC, root or doas). ARMv6 is unsupported.
+
+Aby sprawdzić skrypt przed uruchomieniem, pobierz go w prywatnym katalogu. / To inspect the script before running it, download it into a private directory.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/7022632ab57dcfd04c0b96de7dbecf4ce3e43d98/packaging/station/get.sh -o get.sh
+less get.sh
+sh get.sh --check
+```
+
+| Polecenie / Command | Działanie / Effect |
+|---|---|
+| `sh get.sh --check` | Pobiera i sprawdza pakiet bez instalacji. / Download and verify only. |
+| `sh get.sh` | Nowa instalacja i autostart. / Fresh install and autostart. |
+| `sh get.sh --update` | Zastępuje binaria wersją przypisaną do skryptu. / Apply the build pinned in this script. |
+| `sh get.sh --uninstall` | Zatrzymuje i usuwa usługę oraz katalog programu. / Stop and remove the service and program directory. |
+
+**PL** Opcje zarządzania dotyczą instalacji przez ten skrypt. Przed aktualizacją zrób kopię danych i pobierz skrypt dla wybranej wersji. Ten skrypt zawsze wskazuje v0.1.5-dev.1, więc użycie go na nowszej instalacji może ją cofnąć. Po zmianie binariów wykonaj `sudo systemctl restart upr-station` lub `doas rc-service upr-station restart`. Skrypt wypisze ścieżkę poprzednich binariów. Usunięcie zachowuje konto, dane w `/var/lib/upr-station` i wcześniejsze kopie. Zachowane konto i dane blokują ponowną świeżą instalację. Nie usuwaj ich bez kopii zapasowej.
+
+**EN** Management options apply to installations made by this bootstrap. Back up data and fetch the script for the desired version before updating. This script always targets v0.1.5-dev.1 and can downgrade newer installations. Restart with `sudo systemctl restart upr-station` or `doas rc-service upr-station restart` after replacement. The script prints the previous binaries' path. Removal preserves the service account, data in `/var/lib/upr-station` and previous backups. Retained accounts and data prevent a fresh reinstall. Back them up before manual migration.
+
+**Serial/USB, BLE** Na Debianie sprawdź grupę urządzenia przez `ls -l /dev/ttyUSB0`. Jeśli jest to `dialout`, można wykonać `sudo usermod -aG dialout upr-station` i zrestartować usługę. Daje to dostęp do wszystkich portów tej grupy. BLE wymaga działającego BlueZ i odpowiednich praw do D-Bus. Sprawdź `bluetoothctl list` oraz `sudo journalctl -u upr-station -n 50`. Instalator nie zmienia polityki dostępu.
+
+On Debian inspect the actual device with `ls -l /dev/ttyUSB0`. If its group is `dialout`, optionally run `sudo usermod -aG dialout upr-station` and restart the service. This grants access to all ports in that group. BLE requires BlueZ and appropriate D-Bus permissions. Check `bluetoothctl list` and `sudo journalctl -u upr-station -n 50`. The installer leaves device policies unchanged.

@@ -11,7 +11,23 @@ Ultimate Packet Radio to rodzina aplikacji packet radio dla krótkofalowców. W 
 
 ## Pobieranie i pierwsze uruchomienie
 
-Otwórz ostatni udany przebieg odpowiedniego workflow dla wersji, którą chcesz sprawdzić. W sekcji **Artifacts** pobierz pakiet pasujący do systemu i architektury. GitHub udostępnia artefakty czasowo jako archiwa ZIP i może wymagać zalogowania. W Windows wypakuj ZIP i uruchom `*-setup.exe`. To kompilacje do testów, których stan opisuje [status projektu](docs/PROJECT-STATUS.md).
+[Pobierz Terminal lub Station z GitHub Releases](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5-dev.1) bez logowania. To wydanie testowe. Terminal ma instalatory EXE, DEB i DMG.
+
+### Station na Linux i Raspberry Pi — instalacja przez curl
+
+Na świeżym Debianie, Ubuntu lub Raspberry Pi OS z systemd wklej poniższe polecenie na komputerze stacji. Wymaga `curl`, certyfikatów CA i uprawnień `sudo` lub roota. Nie wymaga GUI ani kompilacji.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/7022632ab57dcfd04c0b96de7dbecf4ce3e43d98/packaging/station/get.sh | sh
+```
+
+[Skrypt](packaging/station/get.sh) dobiera x86_64, ARM64 lub ARMv7, sprawdza SHA-256 pakietu z wydania v0.1.5-dev.1 i uruchamia usługę z autostartem. Istniejącej instalacji nie nadpisuje. Przed podłączeniem radia sprawdź ustawienia nadawania.
+
+1. Na stacji odczytaj hasło początkowe poleceniem `sudo cat /var/lib/upr-station/operator.initial`.
+2. Gdy stacja działa na innym urządzeniu, na swoim komputerze otwórz tunel `ssh -N -L 8080:127.0.0.1:8080 użytkownik@adres-stacji`. Podstaw własny login i adres. Zostaw sesję otwartą.
+3. Otwórz [panel lokalny](http://127.0.0.1:8080), zaloguj się jako `admin` i zmień hasło. Panel nasłuchuje tylko lokalnie.
+
+[Sprawdzenie pakietu, uprawnienia TNC, aktualizacja i usuwanie](packaging/station/README.md#curl)
 
 W ustawieniach wpisz własny znak wywoławczy i skonfiguruj interfejs TNC. Aplikacje obsługują KISS przez TCP/IP, Serial/USB i BLE oraz pozwalają korzystać z wielu interfejsów i sesji AX.25. Angielski jest językiem domyślnym, a polski można wybrać w ustawieniach.
 
@@ -34,7 +50,23 @@ Ultimate Packet Radio is a suite of amateur packet radio applications. This repo
 
 ### Download and setup
 
-Open the latest successful workflow run for the version you want to test. Under **Artifacts**, download the package for your operating system and architecture. GitHub serves artifacts as ZIP archives for a limited time and may require sign-in. On Windows, extract the ZIP and run `*-setup.exe`. These are test builds. See the [project status](docs/PROJECT-STATUS.md) for current validation results.
+[Download Terminal or Station from GitHub Releases](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5-dev.1) without signing in. This preview includes EXE, DEB and DMG installers for Terminal.
+
+#### Station on Linux and Raspberry Pi — install with curl
+
+On a fresh Debian, Ubuntu or Raspberry Pi OS system with systemd, run this on the station host. Requires curl, CA certificates and sudo or root. No desktop or compiler is required.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/7022632ab57dcfd04c0b96de7dbecf4ce3e43d98/packaging/station/get.sh | sh
+```
+
+The [installer](packaging/station/get.sh) selects x86_64, ARM64 or ARMv7, verifies the v0.1.5-dev.1 package against a pinned SHA-256 digest and starts the service at boot and immediately. It refuses to overwrite an existing installation. Check transmit settings before connecting a radio.
+
+1. Read the initial password on the host with `sudo cat /var/lib/upr-station/operator.initial`.
+2. For a remote station, run `ssh -N -L 8080:127.0.0.1:8080 user@station-host` on your computer with your SSH login and hostname. Keep this session open.
+3. Open the [local panel](http://127.0.0.1:8080), sign in as `admin` and change the password. The panel listens on loopback only.
+
+[Verification, TNC permissions, updates and removal](packaging/station/README.md#curl)
 
 In settings, enter your callsign and configure a TNC interface. Both applications support KISS over TCP/IP, serial/USB and BLE, with multiple TNC interfaces and AX.25 sessions. English is the default language. Polish is available in settings.
 
