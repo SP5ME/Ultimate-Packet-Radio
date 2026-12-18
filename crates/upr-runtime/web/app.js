@@ -36,7 +36,7 @@ function localizeNotificationRows(){
     }
   });
 }
-async function loadLanguage(code){const selected=/^[a-z]{2}(?:-[a-z]{2})?$/.test(code||'')?code:'en';let catalog;try{catalog=await fetch(`/lang/${selected}.json`).then(r=>r.ok?r.json():Promise.reject());}catch{catalog=selected==='en'?{}:await fetch('/lang/en.json').then(r=>r.json());}closeHelpPopover();state.language=selected;document.documentElement.lang=selected;state.catalog=catalog;applyCatalog();localizeNotificationRows();
+async function loadLanguage(code){const selected=/^[a-z]{2}(?:-[a-z]{2})?$/.test(code||'')?code:'en';let catalog;try{catalog=await fetch(`/lang/${selected}.json`).then(r=>r.ok?r.json():Promise.reject());}catch{catalog=selected==='en'?{}:await fetch('/lang/en.json').then(r=>r.json());}closeHelpPopover();state.language=selected;document.documentElement.lang=selected;state.catalog=catalog;applyCatalog();localizeNotificationRows();normalizeNotificationLabels();
  document.querySelectorAll('[data-upr-text]').forEach(item=>{item.textContent=catalog[item.dataset.uprText]||item.textContent;});
  document.querySelectorAll('#interface-forms .interface-form').forEach(syncInterfaceTransport);if(typeof fixSettingsHeadings==='function')fixSettingsHeadings();if(state.snapshot)render(state.snapshot);}
 function setText(selector,text){const el=document.querySelector(selector);if(el)el.textContent=text;}
@@ -90,6 +90,16 @@ Object.assign(staticTranslations, {
   "Rozłączenie TNC": "TNC disconnected",
   "Błąd krytyczny stacji": "Critical station error",
   "Panel połączony": "Panel connected"
+});
+Object.assign(staticTranslations, {
+  'Prędkość portu (baud)': 'Port speed (baud)',
+  'Ścieżka beaconu (opcjonalnie)': 'Beacon path (optional)',
+  'Zapisz szablon': 'Save template',
+  'Limit plików YAPP': 'YAPP file limit',
+  'Automatycznie usuwaj najstarsze pliki po osiągnięciu limitu': 'Automatically delete the oldest files when the limit is reached',
+
+  'Nowa wiadomość': 'New message',
+  'Zapisz w MailBox': 'Save to MailBox'
 });
 function translateDom(){const reverse=Object.fromEntries(Object.entries(staticTranslations).map(([pl,en])=>[en,pl]));const map=state.language==='pl'?reverse:staticTranslations;const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);nodes.forEach(n=>{
  if(n.parentElement.closest('textarea,pre,tbody,#history,.monitor-body,#notification-center,#peer,#read-dialog,#notification-list,#notification-latest,#error,.interface-title,.message,.session,.toast'))return;
@@ -460,7 +470,7 @@ function render(s){
   if($('config-save')){$('config-save').disabled=false;$('config-save').title=hasActive?'Zmiana ustawień wymagających przebudowy konfiguracji wyświetli prośbę o rozłączenie':'';}
   state.snapshot=s;syncMailboxView(s);renderNotifications(s);if(!state.configText&&$('config-text')?.value)state.configText=$('config-text').value;$('callsign').textContent=s.callsign||'NIE USTAWIONO';$('brand-callsign').textContent=s.callsign||'—';$('operator').textContent=s.operator||'Operator stacji';$('setup-note').hidden=!!s.callsign;
   const online=s.interfaces.filter(i=>i.online).length,active=s.sessions.filter(i=>i.state!=='Idle').length;
-  $('tnc-stat').replaceChildren(document.createTextNode(`${online} `),node('em','',`/ ${s.interfaces.length}`));$('tnc-caption').textContent=online?'Połączone z TNC':'Brak połączenia z TNC';$('session-stat').replaceChildren(document.createTextNode(`${active} `),node('em','','/ 8'));$('rx-stat').textContent=s.rx;$('tx-stat').textContent=s.tx;$('uptime').textContent=`Czas pracy: ${Math.floor(s.uptime/3600)}h ${Math.floor(s.uptime/60)%60}m`;
+  $('tnc-stat').replaceChildren(document.createTextNode(`${online} `),node('em','',`/ ${s.interfaces.length}`));$('tnc-caption').textContent=online?'Połączone z TNC':'Brak połączenia z TNC';$('session-stat').replaceChildren(document.createTextNode(`${active} `),node('em','','/ 8'));$('rx-stat').textContent=s.rx;$('tx-stat').textContent=s.tx;$('uptime').textContent=`${state.catalog["diagnostics.uptime"]}: ${Math.floor(s.uptime/3600)}h ${Math.floor(s.uptime/60)%60}m`;
   const session=s.sessions[state.selected];
   const sessionText=(key,fallback)=>state.catalog['session.'+key]||fallback;
   s.sessions.forEach((v,i)=>{
@@ -627,8 +637,9 @@ function renderMail(snapshot){
     if(from&&!sender.includes(from))return false;if(to&&!recipient.includes(to))return false;if(subject&&!title.includes(subject))return false;
     if(read==='unread'&&message.read)return false;if(read==='read'&&!message.read)return false;return true;
   });
-  const table=$('mail-table');if(!table)return;const renderKey=JSON.stringify({messages,folder,search,from,to,subject,read});
-  if(table.dataset.renderKey!==renderKey){rows(table,visible.length?visible.map(message=>{const row=node('tr',message.read?'':'unread');row.append(node('td','',message.read?'':'•'),node('td','',message.from||'—'),node('td','',message.to||'—'));const title=node('td');title.append(button(message.subject||'(bez tematu)',()=>readMail(message.id)));row.append(title,node('td','',message.kind||'—'),node('td','',message.time?new Date(Number(message.time)*1000).toLocaleString():''));const actions=node('td');actions.append(button('Podgląd',()=>readMail(message.id)),button('Usuń',async()=>{if(confirm(`Usunąć wiadomość #${message.id}?`)){await request('mail/delete',{body:{id:message.id}});if(state.snapshot)render(state.snapshot);}}));row.append(actions);return row;}):[Object.assign(node('tr'),{innerHTML:'<td colspan="7" class="quiet-empty">Brak wiadomości dla wybranych filtrów.</td>'})]);table.dataset.renderKey=renderKey;}
+  const table=$('mail-table');if(!table)return;const renderKey=JSON.stringify({language:state.language,messages,folder,search,from,to,subject,read});
+  if(table.dataset.renderKey!==renderKey){rows(table,visible.length?visible.map(message=>{const row=node('tr',message.read?'':'unread');row.append(node('td','',message.read?'':'•'),node('td','',message.from||'—'),node('td','',message.to||'—'));const title=node('td');title.append(button(message.subject||'(bez tematu)',()=>readMail(message.id)));row.append(title,node('td','',message.kind||'—'),node('td','',message.time?new Date(Number(message.time)*1000).toLocaleString():''));const actions=node('td');actions.append(button('Podgląd',()=>readMail(message.id)),button('Usuń',async()=>{if(confirm(`Usunąć wiadomość #${message.id}?`)){await request('mail/delete',{body:{id:message.id}});if(state.snapshot)render(state.snapshot);}}));row.append(actions);return row;}):[Object.assign(node('tr'),{innerHTML:'<td colspan="7" class="quiet-empty"></td>'})]);if(!visible.length)table.querySelector('.quiet-empty').textContent=state.catalog['mail.filteredEmpty'];
+    table.dataset.renderKey=renderKey;}
   if(!$('mail-table').dataset.bound){$('mail-table').dataset.bound='1';document.querySelectorAll('#view-mail [data-mail-folder]').forEach(button=>button.onclick=()=>{state.mailFolder=button.dataset.mailFolder;if(state.snapshot)renderMail(state.snapshot);});['mail-search','mail-filter-from','mail-filter-to','mail-filter-subject','mail-filter-read'].forEach(id=>$(id)?.addEventListener('input',()=>state.snapshot&&renderMail(state.snapshot)));$('mail-filter-clear')?.addEventListener('click',()=>{['mail-search','mail-filter-from','mail-filter-to','mail-filter-subject'].forEach(id=>field(id,''));if($('mail-filter-read'))$('mail-filter-read').value='all';if(state.snapshot)renderMail(state.snapshot);});$('mail-new')?.addEventListener('click',()=>{$('mail-form')?.reset();$('mail-dialog')?.showModal();});}
 }
 
@@ -906,7 +917,7 @@ const sendHeartbeat=()=>{if(document.visibilityState==='visible')request('presen
 document.addEventListener('visibilitychange',sendHeartbeat);
 heartbeatTimer=setInterval(sendHeartbeat,30000);
 request('config/details').then(details=>loadLanguage(details.language)).catch(()=>loadLanguage('en'));
-function ensureDiagnostics(){if($('view-diagnostics'))return;const nav=node('button','nav');nav.dataset.view='diagnostics';nav.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#pulse"></use></svg> Diagnostyka';nav.addEventListener('click',()=>showView('diagnostics'));document.querySelector('nav').append(nav);const view=node('section','view');view.id='view-diagnostics';view.hidden=true;const panel=node('section','panel');panel.innerHTML='<div class="panel-head"><h2>Diagnostyka stacji</h2><button id="diagnostics-refresh" class="button secondary small" type="button">Odśwież</button></div><div class="panel-content"><div id="diagnostics-body" class="monitor-body">Ładowanie…</div></div>';view.append(panel);document.querySelector('main').append(view);$('diagnostics-refresh').onclick=()=>guard(loadDiagnostics);}
+function ensureDiagnostics(){if($('view-diagnostics'))return;const nav=node('button','nav');nav.dataset.view='diagnostics';nav.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#pulse"></use></svg> Diagnostyka';nav.addEventListener('click',()=>showView('diagnostics'));document.querySelector('nav').append(nav);const view=node('section','view');view.id='view-diagnostics';view.hidden=true;const panel=node('section','panel');panel.innerHTML='<div class="panel-head"><h2>Diagnostyka stacji</h2><button id="diagnostics-refresh" class="button secondary small" type="button">Odśwież</button></div><div class="panel-content"><div id="diagnostics-body" class="monitor-body"><span data-upr-text="diag.loading">Ładowanie…</span></div></div>';view.append(panel);document.querySelector('main').append(view);$('diagnostics-refresh').onclick=()=>guard(loadDiagnostics);}
 async function loadDiagnostics(){ensureDiagnostics();const [s,w,b]=await Promise.all([request('state',{method:'GET'}),request('web/details'),request('build-info',{method:'GET'})]);const c=state.catalog;const values=[`${c['diagnostics.version']}: ${b.version}`,`${c['diagnostics.call']}: ${s.callsign||c['diagnostics.unset']}`,`${c['diagnostics.uptime']}: ${s.uptime}s`,`RX / TX: ${s.rx} / ${s.tx}`,`${c['diagnostics.sessions']}: ${s.sessions.filter(x=>x.state!=='Idle').length} / ${s.sessions.length}`,`${c['diagnostics.interfaces']}: ${s.interfaces.filter(x=>x.online).length} online / ${s.interfaces.length}`,`${c['diagnostics.webFile']}: ${w.path}`,`${c['diagnostics.bind']}: ${w.bind}`,`${c['diagnostics.token']}: ${w.tokenFile||c['diagnostics.local']}`];rows($('diagnostics-body'),values.map(x=>node('div','',x)));
   const entries=await request('diagnostics/ax25');
   const body=$('diagnostics-body');

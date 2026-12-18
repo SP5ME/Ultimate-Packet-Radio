@@ -1,4 +1,6 @@
 {
+  "diag.loading": "Loading…",
+  "mail.filteredEmpty": "No messages match the selected filters.",
   "composer.enter": "sends the message",
   "files.empty": "No files received yet",
   "event.incoming_connection": "New incoming connection",

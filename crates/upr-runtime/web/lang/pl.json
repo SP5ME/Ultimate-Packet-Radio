@@ -1,4 +1,6 @@
 {
+  "diag.loading": "Ładowanie…",
+  "mail.filteredEmpty": "Brak wiadomości dla wybranych filtrów.",
   "composer.enter": "wysyła wiadomość",
   "files.empty": "Nie odebrano jeszcze żadnych plików",
   "event.incoming_connection": "Nowe połączenie przychodzące",
