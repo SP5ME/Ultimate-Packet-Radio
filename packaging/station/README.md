@@ -1,4 +1,4 @@
-# UPR Station — Linux test package
+# UPR Station — Linux package
 
 Select **Station Linux** in Actions, then choose x86_64, aarch64 (ARM64) or armv7 (32-bit hard-float including Raspberry Pi OS on ARMv7 or newer). ARMv6 is unsupported. Static musl binaries have no desktop requirement. No radio hardware has been certified.
 

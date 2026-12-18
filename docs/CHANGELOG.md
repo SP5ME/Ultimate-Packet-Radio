@@ -1,5 +1,9 @@
 # Historia zmian
 
+## v0.1.5
+
+Pierwsze wspólne wydanie Terminala i Station. Dodano instalator Station przez curl z weryfikacją SHA-256, uzupełniono tłumaczenia Monitora i opublikowano instrukcje instalacji PL/EN.
+
 ## Modernizacja — pakiety testowe, bez wydania
 
 Station i Terminal współdzielą obsługę radia, panel EN/PL, monitor, MHeard, połączenia, ramki UI i cykliczny beacon. Dodano zarządzanie KISS TCP, Serial/USB i mostem BLE. [Próby właściciela](MANUAL-TESTS.md).

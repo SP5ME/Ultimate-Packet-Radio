@@ -1,6 +1,6 @@
 # Stabilizacja Station i Terminala
 
-[PR #5](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/5) scalony jako `fa59662`. [Wydania testowe](https://github.com/SP5ME/Ultimate-Packet-Radio/releases) obejmują Station dla trzech architektur i Terminal dla trzech systemów. Poprawki Monitora `766cf05` opublikowano osobno dla Windows. [Instalator Station i README](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/6) · [Monitor EN/PL](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/7).
+Wspólne wydanie v0.1.5 obejmuje [instalator Station i README](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/6) oraz [poprawki Monitora EN/PL](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/7). Oba PR scalono do main. [Pakiety i źródła](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5).
 
 **Następny krok** — [próby właściciela](MANUAL-TESTS.md). Po zgłoszeniu odtwórz błąd na wskazanej wersji, dodaj regresję i popraw tylko właściwy komponent. Bez dużej przebudowy, scalania i wydania.
 

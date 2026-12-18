@@ -6,11 +6,11 @@ Ultimate Packet Radio to rodzina aplikacji packet radio dla krótkofalowców. W 
 
 ## Pobieranie
 
-**Wydania testowe** · Pobieranie bez konta GitHub · [Źródła i sumy SHA-256][releases]
+**Wydanie v0.1.5** · Pobieranie bez konta GitHub · [Źródła i sumy SHA-256][releases]
 
 | Aplikacja | System | Pobierz |
 | --- | --- | --- |
-| **Terminal** · aplikacja operatora | Windows x64 | [Instalator EXE][exe] · poprawki Monitora `766cf05` |
+| **Terminal** · aplikacja operatora | Windows x64 | [Instalator EXE][exe] |
 | Terminal | Debian / Ubuntu x86_64 | [Pakiet DEB][deb] |
 | Terminal | macOS Apple Silicon | [Obraz DMG][dmg] |
 | **Station** · serwer z panelem WWW | Linux i Raspberry Pi | [Instalacja przez curl](#station-linux) |
@@ -19,9 +19,9 @@ Terminal łączy się bezpośrednio z TNC. Station może pracować bez monitora 
 
 ### Terminal — instalacja w Windows x64
 
-1. Pobierz `UPR-Terminal-766cf05-setup.exe`. To instalator dla bieżącego użytkownika Windows x64. Terminal działa samodzielnie, bez serwera Station.
-2. Przy aktualizacji otwórz folder danych z menu ikony Terminala obok zegara, zakończ aplikację z tego menu i skopiuj folder w bezpieczne miejsce. Obie kompilacje mogą pokazywać wersję `0.1.5-dev.1`. Sprawdź oznaczenie `766cf05` w nazwie instalatora.
-3. Instalator jest niepodpisany. W folderze pobierania otwórz PowerShell i wpisz `Get-FileHash .\UPR-Terminal-766cf05-setup.exe -Algorithm SHA256`. Porównaj wynik z [SHA256SUMS](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/terminal-0.1.5-dev.1-766cf05/SHA256SUMS). Jeśli suma się różni, nie uruchamiaj pliku.
+1. Pobierz `UPR-Terminal-Windows-x64-setup.exe`. To instalator dla bieżącego użytkownika Windows x64. Terminal działa samodzielnie, bez serwera Station.
+2. Przy aktualizacji otwórz folder danych z menu ikony Terminala obok zegara, zakończ aplikację z tego menu i skopiuj folder w bezpieczne miejsce.
+3. Instalator jest niepodpisany. W folderze pobierania otwórz PowerShell i wpisz `Get-FileHash .\UPR-Terminal-Windows-x64-setup.exe -Algorithm SHA256`. Porównaj wynik z [SHA256SUMS](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/SHA256SUMS). Jeśli suma się różni, nie uruchamiaj pliku.
 4. Uruchom EXE, przejdź przez kreator i otwórz **UPR Terminal** z menu Start. Jeśli instalator poprosi o Microsoft Edge WebView2 Runtime, zainstaluj ten składnik.
 5. W **Settings** wybierz **Language → Polski**, wpisz swój znak i zapisz ustawienia. Sprawdź automatyczne nadawanie przed podłączeniem radia. W ustawieniach interfejsów TNC wybierz TCP, Serial/USB lub BLE. Dla BLE włącz skanowanie, wybierz radio z listy i zapisz ustawienia.
 
@@ -65,11 +65,11 @@ Ultimate Packet Radio is a suite of amateur packet radio applications. This repo
 
 ### Downloads
 
-**Preview builds** · No GitHub account required · [Sources and SHA-256 checksums][releases]
+**Release v0.1.5** · No GitHub account required · [Sources and SHA-256 checksums][releases]
 
 | Application | Platform | Download |
 | --- | --- | --- |
-| **Terminal** · desktop client | Windows x64 | [EXE installer][exe] · Monitor fixes `766cf05` |
+| **Terminal** · desktop client | Windows x64 | [EXE installer][exe] |
 | Terminal | Debian / Ubuntu x86_64 | [DEB package][deb] |
 | Terminal | macOS Apple Silicon | [DMG image][dmg] |
 | **Station** · web-managed server | Linux and Raspberry Pi | [Install with curl](#station-linux-en) |
@@ -78,9 +78,9 @@ Terminal connects directly to a TNC. Station runs headless. Both applications wo
 
 #### Terminal — Windows x64 installation
 
-1. Download `UPR-Terminal-766cf05-setup.exe`. It installs for the current Windows x64 user. Terminal runs independently of Station.
-2. If upgrading, open the data folder from the Terminal tray menu, quit Terminal from that menu and back up the folder. Both builds may display `0.1.5-dev.1`. Check for `766cf05` in the installer filename.
-3. The installer is unsigned. Open PowerShell in the download folder and run `Get-FileHash .\UPR-Terminal-766cf05-setup.exe -Algorithm SHA256`. Compare the result with [SHA256SUMS](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/terminal-0.1.5-dev.1-766cf05/SHA256SUMS). Stop if the hash differs.
+1. Download `UPR-Terminal-Windows-x64-setup.exe`. It installs for the current Windows x64 user. Terminal runs independently of Station.
+2. If upgrading, open the data folder from the Terminal tray menu, quit Terminal from that menu and back up the folder.
+3. The installer is unsigned. Open PowerShell in the download folder and run `Get-FileHash .\UPR-Terminal-Windows-x64-setup.exe -Algorithm SHA256`. Compare the result with [SHA256SUMS](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/SHA256SUMS). Stop if the hash differs.
 4. Run the EXE, follow the wizard and launch **UPR Terminal** from Start. Install Microsoft Edge WebView2 Runtime if prompted.
 5. In **Settings**, choose your language, enter your callsign and save. Check automatic transmissions before connecting a radio. Select TCP, Serial/USB or BLE in the TNC interface settings. For BLE, start scanning, select the radio and save.
 
@@ -118,12 +118,12 @@ Enable **TNC Proxy · KISS TCP** on an individual interface to share its TNC wit
 
 See the [desktop documentation](apps/desktop/README.md) and [licensing notes](docs/LICENSING.md). UPR-owned code in the new generation is licensed under [GPL-3.0-only](LICENSE).
 
-[releases]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases
+[releases]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5
 [issues]: https://github.com/SP5ME/Ultimate-Packet-Radio/issues/new/choose
 [ci]: https://github.com/SP5ME/Ultimate-Packet-Radio/actions
-[exe]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/terminal-0.1.5-dev.1-766cf05/UPR-Terminal-766cf05-setup.exe
-[deb]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5-dev.1/upr-terminal-linux-amd64.deb
-[dmg]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5-dev.1/UPR-Terminal-macOS-arm64.dmg
-[x86_64]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5-dev.1/upr-station-x86_64.tar.gz
-[aarch64]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5-dev.1/upr-station-aarch64.tar.gz
-[armv7]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5-dev.1/upr-station-armv7.tar.gz
+[exe]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/UPR-Terminal-Windows-x64-setup.exe
+[deb]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/upr-terminal-linux-amd64.deb
+[dmg]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/UPR-Terminal-macOS-arm64.dmg
+[x86_64]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/upr-station-x86_64.tar.gz
+[aarch64]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/upr-station-aarch64.tar.gz
+[armv7]: https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.5/upr-station-armv7.tar.gz
