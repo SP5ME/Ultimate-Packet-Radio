@@ -15,6 +15,14 @@ Ultimate Packet Radio to rodzina aplikacji packet radio dla krótkofalowców. W 
 
 Wersja testowa z poprawkami Monitora EN/PL. Instalator jest niepodpisany. [Station, Linux, macOS — wcześniejsza kompilacja](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5-dev.1)
 
+### Terminal — instalacja w Windows x64
+
+1. Pobierz `UPR-Terminal-766cf05-setup.exe`. To instalator dla bieżącego użytkownika Windows x64. Terminal działa samodzielnie, bez serwera Station.
+2. Przy aktualizacji otwórz folder danych z menu ikony Terminala obok zegara, zakończ aplikację z tego menu i skopiuj folder w bezpieczne miejsce. Obie kompilacje mogą pokazywać wersję `0.1.5-dev.1`. Sprawdź oznaczenie `766cf05` w nazwie instalatora.
+3. Instalator jest niepodpisany. W folderze pobierania otwórz PowerShell i wpisz `Get-FileHash .\UPR-Terminal-766cf05-setup.exe -Algorithm SHA256`. Porównaj wynik z [SHA256SUMS](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/terminal-0.1.5-dev.1-766cf05/SHA256SUMS). Jeśli suma się różni, nie uruchamiaj pliku.
+4. Uruchom EXE, przejdź przez kreator i otwórz **UPR Terminal** z menu Start. Jeśli instalator poprosi o Microsoft Edge WebView2 Runtime, zainstaluj ten składnik.
+5. W **Settings** wybierz **Language → Polski**, wpisz swój znak i zapisz ustawienia. Sprawdź automatyczne nadawanie przed podłączeniem radia. W ustawieniach interfejsów TNC wybierz TCP, Serial/USB lub BLE. Dla BLE włącz skanowanie, wybierz radio z listy i zapisz ustawienia.
+
 ### Station na Linux i Raspberry Pi — instalacja przez curl
 
 Na świeżym Debianie, Ubuntu lub Raspberry Pi OS z systemd wklej poniższe polecenie na komputerze stacji. Wymaga `curl`, certyfikatów CA i uprawnień `sudo` lub roota. Nie wymaga GUI ani kompilacji.
@@ -55,6 +63,14 @@ Ultimate Packet Radio is a suite of amateur packet radio applications. This repo
 **[Download UPR Terminal for Windows x64 (EXE)](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/terminal-0.1.5-dev.1-766cf05/UPR-Terminal-766cf05-setup.exe)** · `766cf05`
 
 Preview with Monitor EN/PL fixes. The installer is unsigned. [Station, Linux, macOS — previous build](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5-dev.1)
+
+#### Terminal — Windows x64 installation
+
+1. Download `UPR-Terminal-766cf05-setup.exe`. It installs for the current Windows x64 user. Terminal runs independently of Station.
+2. If upgrading, open the data folder from the Terminal tray menu, quit Terminal from that menu and back up the folder. Both builds may display `0.1.5-dev.1`. Check for `766cf05` in the installer filename.
+3. The installer is unsigned. Open PowerShell in the download folder and run `Get-FileHash .\UPR-Terminal-766cf05-setup.exe -Algorithm SHA256`. Compare the result with [SHA256SUMS](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/terminal-0.1.5-dev.1-766cf05/SHA256SUMS). Stop if the hash differs.
+4. Run the EXE, follow the wizard and launch **UPR Terminal** from Start. Install Microsoft Edge WebView2 Runtime if prompted.
+5. In **Settings**, choose your language, enter your callsign and save. Check automatic transmissions before connecting a radio. Select TCP, Serial/USB or BLE in the TNC interface settings. For BLE, start scanning, select the radio and save.
 
 #### Station on Linux and Raspberry Pi — install with curl
 
