@@ -297,3 +297,10 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 .tnc-profile label,.tnc-profile select {min-width:0;max-width:100%}
 .tnc-route {width:100%}
 .interface-form [hidden] {display:none!important}
+.ble-picker {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 8px;min-width:0}
+.ble-picker>label {margin:0;position:relative;display:flex;flex-direction:column;min-width:0}
+.ble-picker select.if-device-select {min-width:0;min-height:40px;margin:6px 0 0}
+.ble-picker .ble-toggle {cursor:pointer;border:1px solid #a9c584;border-radius:6px;font-size:13px;min-height:40px;padding:6px 10px;font-weight:600;max-width:clamp(100px,16vw,180px)}
+.ble-picker .ble-toggle[aria-pressed=true] {background:#31552b;color:white}
+.ble-picker .ble-count,.ble-picker .tnc-status {grid-column:1/-1;font-size:12px;overflow-wrap:anywhere}
+.ble-picker .tnc-status:empty,.tnc-picker:has(.tnc-actions[hidden]):has(.tnc-profile[hidden]) {display:none}

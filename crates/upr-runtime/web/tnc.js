@@ -49,6 +49,21 @@ function setupTnc(card,transport,endpoint,devices){
   action.type='button';
   status.setAttribute('role','status');
   bar.append(action,status);
+  const picker=node('div','ble-picker'),counter=node('div','ble-count');
+  counter.setAttribute('role','status');
+  function placeControls(){
+    if(mode==='ble' && !picker.contains(label)){
+      label.before(picker);
+      picker.append(label,action,counter,status);
+      action.className='primary ble-toggle';
+      bar.hidden=true;
+    }else if(mode!=='ble' && picker.contains(label)){
+      picker.replaceWith(label);
+      bar.append(action,status);
+      action.className='text-button';
+      bar.hidden=false;
+    }
+  }
   const advanced=node('details','tnc-profile');
   panel.append(bar,advanced);
   card.querySelector('.form-grid').after(panel);
@@ -60,11 +75,14 @@ function setupTnc(card,transport,endpoint,devices){
     message=key;
     detail=error;
     status.textContent=[key && tncText(key),error].filter(Boolean).join(' ');
-    if(key==='scanning'||key==='stopped')status.textContent+=' · '+tncText('count')+' '+found.length;
+    if(mode==='ble'){
+      counter.textContent=tncText(session?'scanning':'stopped')+' · '+tncText('count')+' '+found.length;
+      if(key==='scanning'||key==='stopped')status.textContent='';
+    }
   }
   function showDevice(){
     const current=selected||readGatt(endpoint.value)?.device||endpoint.value;
-    const hint=new Option(tncText(found.length?'choose':'scan'),'');
+    const hint=new Option(tncText('choose'),'');
     hint.disabled=true;
     devices.replaceChildren(hint);
     if(current && !found.some(d=>d.device===current))devices.add(new Option(current,current));
@@ -261,6 +279,7 @@ function setupTnc(card,transport,endpoint,devices){
       devices.onchange=()=>{endpoint.value=devices.value;};
       devices.disabled=false;
     }
+    placeControls();
     endpoint.hidden=mode!=='tcp';
     devices.hidden=mode==='tcp';
     baud.hidden=mode!=='serial';
