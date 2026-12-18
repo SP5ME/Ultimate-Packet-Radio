@@ -51,7 +51,15 @@ for file in UI.glob("*.json"):
 if not {"en", "pl"} <= languages:
     raise SystemExit("English and Polish required")
 for file in [*UI.parent.glob("*.html"), *UI.parent.glob("*.js")]:
-    for key in re.findall(r"""(?:data-i18n=|\bt\()["']([^"']+)["']""", file.read_text(encoding="utf-8")):
+    for key in re.findall(r"""(?:data-i18n=|data-upr-text=|\bt\()["']([^"']+)["']""", file.read_text(encoding="utf-8")):
         if key not in base:
             raise SystemExit(f"{file}: missing translation: {key}")
+# Notification rows include both HTML and dynamically inserted events.
+html = (UI.parent / "index.html").read_text(encoding="utf-8")
+events = set(re.findall(r'data-notification-kind="([a-z_]+)"', html))
+events.update({"tnc_connected", "tnc_disconnected", "mheard_new_station"})
+required = {"event." + event for event in events} | {f"sound.{i}" for i in range(4)}
+required.update({"composer.enter", "files.empty"})
+if missing := required - base.keys():
+    raise SystemExit(f"Missing UI translations: {sorted(missing)}")
 print(f"UI: {len(base)} keys, {sorted(languages)}")

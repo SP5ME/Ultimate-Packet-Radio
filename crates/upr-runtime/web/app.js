@@ -26,7 +26,17 @@ const helpDescriptions={
   ax25:{pl:{title:'AX.25 i ruch',summary:'Parametry transmisji i połączeń AX.25.',items:['T1, T3, N2 i długość pakietu sterują pracą protokołu.','Akceptowanie połączeń i digipeater można niezależnie włączyć.','Tryb automatycznego doboru trasy korzysta z danych MHeard.']},en:{title:'AX.25 and traffic',summary:'AX.25 transmission and connection parameters.',items:['T1, T3, N2 and packet length control protocol behavior.','Accepting connections and digipeating can be enabled independently.','Automatic route selection uses MHeard data.']}},
   application:{pl:{title:'Aplikacja i WWW',summary:'Usługi panelu, dostępu operatora i powiadomień.',items:['Sekcje można rozwijać, aby zmienić tylko potrzebne ustawienia.','Powiadomienia mają osobne kanały: aplikacja, dymek, Telegram i dźwięk.','Telegram jest opcjonalny i wymaga tokenu bota oraz wybranego czatu.']},en:{title:'Application and web',summary:'Panel services, operator access and notifications.',items:['Expand sections to change only the settings you need.','Notifications have separate channels: app, system alert, Telegram and sound.','Telegram is optional and requires a bot token and selected chat.']}}
 };
-async function loadLanguage(code){const selected=/^[a-z]{2}(?:-[a-z]{2})?$/.test(code||'')?code:'en';let catalog;try{catalog=await fetch(`/lang/${selected}.json`).then(r=>r.ok?r.json():Promise.reject());}catch{catalog=selected==='en'?{}:await fetch('/lang/en.json').then(r=>r.json());}closeHelpPopover();state.language=selected;document.documentElement.lang=selected;state.catalog=catalog;applyCatalog();
+function localizeNotificationRows(){
+  document.querySelectorAll('.notification-table tr[data-notification-kind]').forEach(row=>{
+    const label=state.catalog['event.'+row.dataset.notificationKind];
+    if(label)row.cells[0].textContent=label;
+    for(const option of row.querySelectorAll('select option')){
+      const sound=state.catalog['sound.'+option.value];
+      if(sound)option.textContent=sound;
+    }
+  });
+}
+async function loadLanguage(code){const selected=/^[a-z]{2}(?:-[a-z]{2})?$/.test(code||'')?code:'en';let catalog;try{catalog=await fetch(`/lang/${selected}.json`).then(r=>r.ok?r.json():Promise.reject());}catch{catalog=selected==='en'?{}:await fetch('/lang/en.json').then(r=>r.json());}closeHelpPopover();state.language=selected;document.documentElement.lang=selected;state.catalog=catalog;applyCatalog();localizeNotificationRows();
  document.querySelectorAll('[data-upr-text]').forEach(item=>{item.textContent=catalog[item.dataset.uprText]||item.textContent;});
  document.querySelectorAll('#interface-forms .interface-form').forEach(syncInterfaceTransport);if(typeof fixSettingsHeadings==='function')fixSettingsHeadings();if(state.snapshot)render(state.snapshot);}
 function setText(selector,text){const el=document.querySelector(selector);if(el)el.textContent=text;}
@@ -947,7 +957,12 @@ async function loadFiles(){
   let summary=$('files-summary');if(!summary){summary=node('div','files-summary');summary.id='files-summary';list.parentElement.insertBefore(summary,list);}summary.textContent=meta?`${state.language==='pl'?'Pliki':'Files'}: ${meta.count} / ${meta.maxFiles} · ${state.language==='pl'?'zajęte miejsce':'space used'}: ${Number(meta.usedBytes||0).toLocaleString(state.language)} B`:'';
   let listHeader=$('files-list-header');if(!listHeader){listHeader=node('div','files-list-header');listHeader.id='files-list-header';listHeader.innerHTML='<span>Typ</span><span>Nazwa</span><span>Rozmiar</span><span>Odebrano</span><span>Akcje</span>';list.parentElement.insertBefore(listHeader,list);}listHeader.hidden=state.filesView!=='list';
   const items=filtered.map(f=>{const row=node('div','file-row');const date=f.modified?new Date(Number(f.modified)*1000).toLocaleString():'';const kind=node('span','file-type-icon',yappFileKind(f.name));const info=node('div','file-info');info.append(node('strong','',f.name));const size=node('span','file-size',Number(f.size||0).toLocaleString()+' B');const received=node('span','file-date',date);const actions=node('div','file-actions');actions.append(button('Podgląd',()=>previewYappFile(f.name)),button('Pobierz ↓',async()=>{const res=await fetch('/api/file?'+new URLSearchParams({name:f.name}),{headers:headers()});if(!res.ok)throw Error('Nie udało się pobrać pliku');download(await res.blob(),f.name);}));const del=button('Usuń',async()=>{if(active)throw Error('Nie można usuwać pliku podczas aktywnego transferu');await request('files/delete',{body:{name:f.name}});await loadFiles();});del.disabled=active;actions.append(del);row.append(kind,info,size,received,actions);return row;});
-  rows(list,items.length?items:[node('div','quiet-empty','Nie odebrano jeszcze żadnych plików')]);
+  if(items.length)rows(list,items);
+  else{
+    const empty=node('div','quiet-empty',state.catalog['files.empty']);
+    empty.dataset.uprText='files.empty';
+    rows(list,[empty]);
+  }
   $('files-search').oninput=()=>loadFiles();$('files-sort').onchange=()=>loadFiles();
 }
 
@@ -1314,6 +1329,7 @@ setInterval(syncSettingsRuntime,500);
       const anchor=kind==='mheard_new_station'?tbody.querySelector('[data-notification-kind="mailbox"]'):critical;
       anchor?tbody.insertBefore(row,anchor):tbody.append(row);
     });
+    localizeNotificationRows();
   }
   function notificationLines(){
 @@station
