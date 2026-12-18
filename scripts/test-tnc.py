@@ -65,6 +65,17 @@ async function request(path,{body}={}){
   results=null;
   await scan.onclick();
   check(count.textContent.endsWith('0') && status.textContent.includes('adapter unavailable') && !scan.disabled,'diagnostic');
+  card.append(node('div','interface-body'));
+  setupProxy(card,{},0);
+  check(!card.proxyLine('VHF').length,'proxy off by default');
+  card.querySelector('.proxy-proxy').click();
+  check(card.proxyLine('VHF')[0]==='proxy_VHF=8100','loopback');
+  card.querySelector('.proxy-lan').click();
+  card.querySelector('.proxy-address').value='192.168.1.42';
+  validateProxies([card]);
+  check(card.proxyLine('VHF')[0]==='proxy_VHF=8100,192.168.1.42','explicit LAN');
+  card.querySelector('.proxy-lan').click();
+  check(card.proxyLine('VHF')[0]==='proxy_VHF=8100','disable LAN');
   document.body.textContent='PASS';
 })().catch(e=>document.body.textContent=e.stack);
 </script>"""

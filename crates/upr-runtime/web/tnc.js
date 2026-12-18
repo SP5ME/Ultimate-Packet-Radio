@@ -304,3 +304,66 @@ function setupTnc(card,transport,endpoint,devices){
   card.tnc={sync};
   sync();
 }
+
+// Each interface exposes its own KISS port 0. No listener until explicitly enabled.
+function setupProxy(card,item,index){
+  const panel=node('div','tnc-proxy'),fields=node('div','form-grid');
+  function field(parent,key,type,value){
+    const label=node('label'),input=node('input'),caption=node('span');
+    caption.dataset.uprText='tnc.'+key;
+    caption.textContent=tncText(key);
+    input.className='proxy-'+key;
+    input.type=type;
+    if(type==='checkbox'){
+      input.checked=!!value;
+      label.append(input,caption);
+    }else{
+      input.value=value;
+      label.append(caption,input);
+    }
+    parent.append(label);
+    return input;
+  }
+  const enabled=field(panel,'proxy','checkbox',item.proxyPort);
+  const port=field(fields,'listen','number',item.proxyPort||8100+index);
+  port.min='1024';
+  port.max='65535';
+  const network=node('div');
+  fields.append(network);
+  const lan=field(network,'lan','checkbox',item.proxyLan);
+  const ip=field(network,'address','text',item.proxyLan||'');
+  const help=node('small','',tncText('warning'));
+  help.dataset.uprText='tnc.warning';
+  panel.append(fields,help);
+  card.querySelector('.interface-body').append(panel);
+  function update(){
+    fields.hidden=help.hidden=!enabled.checked;
+    port.disabled=lan.disabled=!enabled.checked;
+    ip.disabled=ip.parentElement.hidden=!enabled.checked||!lan.checked;
+  }
+  enabled.onchange=lan.onchange=update;
+  update();
+  card.proxyLine=name=>{
+    if(!enabled.checked)return [];
+    return ['proxy_'+name+'='+port.value+(lan.checked?','+ip.value.trim():'')];
+  };
+}
+function validateProxies(cards){
+  const ports=new Set();
+  for(const card of cards){
+    const field=key=>card.querySelector('.proxy-'+key);
+    if(!field('proxy').checked)continue;
+    const port=field('listen'), number=Number(port.value);
+    if(!/^\d+$/.test(port.value)||number<1024||number>65535||ports.has(number))
+      throw settingsError(tncText('badPort'),port);
+    ports.add(number);
+    const ip=field('address'),parts=ip.value.trim().split('.');
+    if(field('lan').checked && !(parts.length===4 && parts.every(p=>/^(0|[1-9]\d{0,2})$/.test(p)&&Number(p)<256)
+      && (parts[0]==='10'||parts[0]==='192'&&parts[1]==='168'||parts[0]==='172'&&parts[1]>=16&&parts[1]<=31)))
+      throw settingsError(tncText('badAddress'),ip);
+  }
+}
+function proxySettings(value){
+  const [port,ip]=(value||'').split(',');
+  return {proxyPort:Number(port),proxyLan:ip};
+}

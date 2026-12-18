@@ -99,5 +99,13 @@
   "tnc.ack": "Z odpowiedzią",
   "tnc.ready": "Profil gotowy. Zapisz ustawienia, aby się połączyć.",
   "tnc.ferrite": "Wybrano profil Ferrite. Sprawdź tryb KISS i zapisz.",
+  "tnc.proxy": "TNC Proxy · KISS TCP",
+  "tnc.listen": "Port lokalny (127.0.0.1)",
+  "tnc.lan": "Zezwól na dostęp z LAN",
+  "tnc.address": "Prywatny adres IPv4 tego komputera",
+  "tnc.warning": "Port KISS 0. Podłączone programy mogą nadawać bez uwierzytelniania. Włącz LAN tylko w zaufanej sieci.",
+  "tnc.badPort": "Wybierz unikalny port TCP od 1024 do 65535.",
+  "tnc.badAddress": "Podaj prywatny adres IPv4 tego komputera.",
+  "tnc.clients": "Klienci:",
   "tnc.offline": "Niedostępny"
 }

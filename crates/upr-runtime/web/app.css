@@ -304,3 +304,7 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 .ble-picker .ble-toggle[aria-pressed=true] {background:#31552b;color:white}
 .ble-picker .ble-count,.ble-picker .tnc-status {grid-column:1/-1;font-size:12px;overflow-wrap:anywhere}
 .ble-picker .tnc-status:empty,.tnc-picker:has(.tnc-actions[hidden]):has(.tnc-profile[hidden]) {display:none}
+.tnc-proxy {margin-top:14px;border-top:1px solid #e5ebdf;padding-top:10px}
+.tnc-proxy label:has(input[type=checkbox]) {display:flex;align-items:center;gap:8px;cursor:pointer}
+.tnc-proxy input[type=checkbox] {width:16px;height:16px;margin:0}
+.tnc-proxy small {display:block;margin-top:8px;line-height:1.4}
