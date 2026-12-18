@@ -1,5 +1,7 @@
 # Wymagania i ślad weryfikacji
 
+Etap 2 — REQ-CORE-01/02 i REQ-AX25-01–06 mają [implementację sesji](../crates/upr-engine/src/link.rs), [testy graniczne](../crates/upr-engine/tests/link.rs) i [wyniki z ograniczeniami](PROTOCOL-COMPLIANCE.md).
+
 Źródło stanowią [sekcje 3–19 SP5ME](OWNER-BRIEF.md) z późniejszymi uzupełnieniami. Poniższe wymagania są obowiązkowe dla kierunku projektu. Zakres poszczególnych wydań pozostaje otwarty. W zadaniu 1 częściowo wykonano REQ-CORE-01/02 i REQ-MOD-01 ([biblioteka](../crates/upr-engine/src/lib.rs) i izolacja par), REQ-AX25-01, REQ-KISS-01 i REQ-SEC-01 ([kodeki i testy granic](PROTOCOL-COMPLIANCE.md)), REQ-PERF-01 ([pomiary](RESOURCE-REQUIREMENTS.md)) oraz REQ-CI-01 ([workflow](../.github/workflows/engine.yml)). [Wyniki](TESTING.md) dotyczą wyłącznie silnika. Przy wdrożeniu dopisać odnośnik do kodu, testu i wyniku dla danego ID. Nie zmieniać numeracji po odroczeniu funkcji.
 
 ID | Odpowiedzialność i wymaganie | Kryterium weryfikacji

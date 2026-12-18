@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[package]
+name = "upr-station"
+edition = "2024"
+version = "0.1.0"
+license.workspace = true
+publish = false
+
+[dependencies]
+ultimatepr = { package="upr-runtime", path="../../crates/upr-runtime" }

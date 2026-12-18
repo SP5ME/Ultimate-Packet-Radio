@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: Terminal desktop
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare corresponding source for all desktop targets
+        run: |
+          mkdir -p "$RUNNER_TEMP/src"
+          git archive HEAD | tar -xf - -C "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src/apps/desktop"
+          mkdir -p .cargo
+          cargo vendor --locked --sync "$RUNNER_TEMP/src/scripts/ble/native/Cargo.toml" --versioned-dirs vendor > .cargo/config.toml
+          cargo metadata --format-version 1 --frozen > /dev/null
+          cd "$RUNNER_TEMP"
+          tar -czf "$GITHUB_WORKSPACE/terminal-source.tar.gz" src
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: terminal-source-${{ github.sha }}
+          path: terminal-source.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+  installer:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            format: deb
+            file: deb/*.deb
+          - os: windows-2022
+            format: nsis
+            file: nsis/*-setup.exe
+          - os: macos-15
+            format: dmg
+            file: dmg/*.dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/desktop
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev patchelf
+      - run: cargo fmt -- --check
+      - run: node test-bridge.cjs
+      - run: cargo fetch --locked
+      - name: Build native KISS BLE sidecar and collect its notices
+        shell: bash
+        run: |
+          cargo build --manifest-path ../../scripts/ble/native/Cargo.toml --locked --release
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          ext="${{ runner.os == 'Windows' && '.exe' || '' }}"
+          mkdir -p binaries
+          cp "../../scripts/ble/native/target/release/upr-ble$ext" "binaries/upr-ble-$host$ext"
+          ${{ runner.os == 'Windows' && 'python' || 'python3' }} notices.py --manifest scripts/ble/native/Cargo.toml --output apps/desktop/target/legal/ble
+      - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} notices.py
+      - run: npm exec --yes --package=@tauri-apps/cli@2.11.5 -- tauri icon app-icon.png --output icons
+      - run: cargo test --release --features custom-protocol --locked
+      - run: npm exec --yes --package=@tauri-apps/cli@2.11.5 -- tauri build --config ble.conf.json --bundles ${{ matrix.format }} --no-sign -- --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: terminal-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          path: apps/desktop/target/release/bundle/${{ matrix.file }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

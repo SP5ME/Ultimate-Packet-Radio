@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 [workspace]
-members = ["crates/upr-engine"]
+exclude = ["apps/desktop"]
+members = ["crates/upr-runtime", "crates/upr-engine", "crates/upr-tnc", "apps/station"]
 resolver = "3"
 
 [workspace.package]

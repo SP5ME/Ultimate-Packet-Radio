@@ -163,6 +163,63 @@ pub struct Codec {
     pub max_info: u16,
 }
 
+/// Independent budgets in octets. `frame` includes the AX.25 header, not KISS.
+/// Use the applicable directional N1 for I frames. UI never inherits session N1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub frame: usize,
+    pub n1: u16,
+    pub ui: u16,
+    pub control: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Information,
+    Supervision(Supervisory),
+    Ui,
+    Sabm,
+    Sabme,
+    Ua,
+    Dm,
+    Disc,
+    Test,
+    Xid,
+    Frmr,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    Frame,
+    Destination,
+    Source,
+    Role,
+    Path,
+    Control,
+    Pid,
+    Information,
+    N1,
+    Ui,
+    ControlInfo,
+    Profile,
+}
+
+/// Only validated addresses and available control octets are retained.
+/// The path can be incomplete through Stage::Path. No payload is copied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodeError {
+    pub error: Error,
+    pub stage: Stage,
+    pub destination: Option<Address>,
+    pub source: Option<Address>,
+    pub path: Vec<Hop>,
+    pub role: Option<Role>,
+    pub cr: [Option<bool>; 2],
+    pub control: [Option<u8>; 2],
+    pub poll_final: Option<bool>,
+    pub kind: Option<Kind>,
+}
+
 fn next(bytes: &mut &[u8]) -> Result<u8, Error> {
     let (b, rest) = bytes.split_first().ok_or(Error::Truncated)?;
     *bytes = rest;
@@ -178,7 +235,7 @@ impl Codec {
         }
     }
 
-    fn check(self, f: &Frame<'_>) -> Result<(), Error> {
+    fn check(self, f: &Frame<'_>, limits: Limits) -> Result<(), Error> {
         use Body::*;
         use Role::*;
         let v20 = self.revision == Revision::V20;
@@ -213,26 +270,55 @@ impl Codec {
             ) if self.revision == Revision::September2017 => return Err(Error::InvalidRole),
             _ => {}
         }
-        let info = match f.body {
-            Ui { pid, info } | Information { pid, info, .. } => {
-                if pid == 0xff {
-                    return Err(Error::Unsupported);
-                }
-                info
-            }
-            Test(data) | Xid(data) | Frmr(data) => data,
-            _ => &[],
-        };
-        if info.len() > usize::from(self.max_info) || (v20 && info.len() > 256) {
+        if matches!(f.body, Ui { pid: 0xff, .. } | Information { pid: 0xff, .. }) {
+            return Err(Error::Unsupported);
+        }
+        let (size, limit, _) = Self::budget(f.body, limits);
+        if size > usize::from(limit) || (v20 && size > 256) {
             return Err(Error::TooLong);
         }
         Ok(())
     }
 
-    pub fn encode(self, f: &Frame<'_>) -> Result<Vec<u8>, Error> {
+    fn budget(body: Body<'_>, limits: Limits) -> (usize, u16, Stage) {
         use Body::*;
-        self.check(f)?;
-        let mut out = Vec::new();
+        match body {
+            Information { info, .. } => (info.len(), limits.n1, Stage::N1),
+            Ui { info, .. } => (info.len(), limits.ui, Stage::Ui),
+            Test(data) | Xid(data) | Frmr(data) => (data.len(), limits.control, Stage::ControlInfo),
+            _ => (0, 0, Stage::Profile),
+        }
+    }
+
+    fn uniform(self) -> Limits {
+        Limits {
+            frame: usize::MAX,
+            n1: self.max_info,
+            ui: self.max_info,
+            control: self.max_info,
+        }
+    }
+
+    pub fn encode(self, f: &Frame<'_>) -> Result<Vec<u8>, Error> {
+        self.encode_with(f, self.uniform())
+    }
+
+    /// Overrides max_info with explicit directional and interface limits.
+    pub fn encode_with(self, f: &Frame<'_>, limits: Limits) -> Result<Vec<u8>, Error> {
+        use Body::*;
+        self.check(f, limits)?;
+        let extra = match f.body {
+            Information { .. } => 2 + usize::from(self.modulo == Modulo::Extended),
+            Supervision { .. } => 1 + usize::from(self.modulo == Modulo::Extended),
+            Ui { .. } => 2,
+            _ => 1,
+        };
+        let size = 14 + f.path.len() * 7 + extra + Self::budget(f.body, limits).0;
+        if size > limits.frame {
+            return Err(Error::TooLong);
+        }
+        let mut out = Vec::with_capacity(size);
+
         f.destination
             .write(f.role == Role::Command, false, &mut out)?;
         f.source
@@ -288,87 +374,168 @@ impl Codec {
         Ok(())
     }
 
+    /// Peek only at the two callsigns to look up a session before selecting modulo.
+    /// The caller must still validate the whole frame before acting on it.
+    pub fn addresses(mut bytes: &[u8]) -> Result<(Address, Address), Error> {
+        let (destination, _, end) = Address::read(&mut bytes)?;
+        if end {
+            return Err(Error::InvalidAddress);
+        }
+        let (source, _, _) = Address::read(&mut bytes)?;
+        Ok((destination, source))
+    }
+
     /// Payload slices borrow the original frame. Only the bounded path is copied.
-    pub fn decode(self, mut bytes: &[u8]) -> Result<Frame<'_>, Error> {
-        use Body::*;
+    pub fn decode(self, bytes: &[u8]) -> Result<Frame<'_>, Error> {
+        self.decode_with(bytes, self.uniform()).map_err(|e| e.error)
+    }
+
+    /// Overrides max_info and retains partial header context on failure.
+    pub fn decode_with(self, bytes: &[u8], limits: Limits) -> Result<Frame<'_>, DecodeError> {
+        let mut ctx = DecodeError {
+            error: Error::Truncated,
+            stage: Stage::Frame,
+            destination: None,
+            source: None,
+            role: None,
+            path: Vec::new(),
+            cr: [None; 2],
+            control: [None; 2],
+            poll_final: None,
+            kind: None,
+        };
+        self.parse(bytes, limits, &mut ctx)
+            .map_err(|error| DecodeError { error, ..ctx })
+    }
+
+    fn parse<'a>(
+        self,
+        mut bytes: &'a [u8],
+        limits: Limits,
+        ctx: &mut DecodeError,
+    ) -> Result<Frame<'a>, Error> {
+        if bytes.len() > limits.frame {
+            return Err(Error::TooLong);
+        }
+        ctx.stage = Stage::Destination;
         let (destination, c, last) = Address::read(&mut bytes)?;
+        ctx.destination = Some(destination);
+        ctx.cr[0] = Some(c);
         if last {
             return Err(Error::InvalidAddress);
         }
+        ctx.stage = Stage::Source;
         let (source, r, mut end) = Address::read(&mut bytes)?;
+        ctx.source = Some(source);
+        ctx.cr[1] = Some(r);
+        ctx.stage = Stage::Role;
         if c == r {
             return Err(Error::InvalidRole);
         }
-        let mut path = Vec::new();
+        let role = if c { Role::Command } else { Role::Response };
+        ctx.role = Some(role);
+        ctx.stage = Stage::Path;
         while !end {
-            if path.len() == self.hops() {
+            if ctx.path.len() == self.hops() {
                 return Err(Error::TooManyHops);
             }
             let (address, repeated, last) = Address::read(&mut bytes)?;
-            path.push(Hop { address, repeated });
+            ctx.path.push(Hop { address, repeated });
             end = last;
         }
+        ctx.stage = Stage::Control;
         let first = next(&mut bytes)?;
-        let mut poll_final = first & 16 != 0;
-        let body = if first & 3 == 3 {
-            let code = first & !16;
-            match code {
-                3 => Ui {
-                    pid: next(&mut bytes).map_err(|_| Error::MissingPid)?,
-                    info: bytes,
-                },
-                0xe3 => Test(bytes),
-                0xaf => Xid(bytes),
-                0x87 => Frmr(bytes),
-                0x2f | 0x6f | 0x63 | 0x0f | 0x43 if !bytes.is_empty() => {
-                    return Err(Error::UnexpectedInfo);
-                }
-                0x2f => Sabm,
-                0x6f => Sabme,
-                0x63 => Ua,
-                0x0f => Dm,
-                0x43 => Disc,
+        ctx.control[0] = Some(first);
+        let unnumbered = first & 3 == 3;
+        let extended = !unnumbered && self.modulo == Modulo::Extended;
+        if !extended {
+            ctx.poll_final = Some(first & 16 != 0);
+        }
+        let kind = if unnumbered {
+            match first & !16 {
+                3 => Kind::Ui,
+                0xe3 => Kind::Test,
+                0xaf => Kind::Xid,
+                0x87 => Kind::Frmr,
+                0x2f => Kind::Sabm,
+                0x6f => Kind::Sabme,
+                0x63 => Kind::Ua,
+                0x0f => Kind::Dm,
+                0x43 => Kind::Disc,
                 _ => return Err(Error::Unsupported),
             }
+        } else if first & 1 == 0 {
+            Kind::Information
         } else {
-            let (control, nr) = match self.modulo {
-                Modulo::Eight => (first & 15, first >> 5),
-                Modulo::Extended => {
-                    let second = next(&mut bytes)?;
-                    poll_final = second & 1 != 0;
-                    (first, second >> 1)
-                }
-            };
-            if control & 1 == 0 {
-                Information {
-                    ns: control >> 1,
-                    nr,
-                    pid: next(&mut bytes).map_err(|_| Error::MissingPid)?,
-                    info: bytes,
-                }
-            } else {
-                let kind = match control {
-                    1 => Supervisory::Rr,
-                    5 => Supervisory::Rnr,
-                    9 => Supervisory::Rej,
-                    13 => Supervisory::Srej,
-                    _ => return Err(Error::Unsupported),
-                };
-                if !bytes.is_empty() {
-                    return Err(Error::UnexpectedInfo);
-                }
-                Supervision { kind, nr }
+            Kind::Supervision(match first & 15 {
+                1 => Supervisory::Rr,
+                5 => Supervisory::Rnr,
+                9 => Supervisory::Rej,
+                13 => Supervisory::Srej,
+                _ => return Err(Error::Unsupported),
+            })
+        };
+        ctx.kind = Some(kind);
+        let (ns, nr, poll_final) = if extended {
+            let second = next(&mut bytes)?;
+            ctx.control[1] = Some(second);
+            ctx.poll_final = Some(second & 1 != 0);
+            if first & 1 != 0 && first > 15 {
+                return Err(Error::Unsupported);
             }
+            (first >> 1, second >> 1, second & 1 != 0)
+        } else {
+            ((first & 15) >> 1, first >> 5, first & 16 != 0)
+        };
+        ctx.stage = Stage::Information;
+        let body = match kind {
+            Kind::Ui | Kind::Information => {
+                ctx.stage = Stage::Pid;
+                let pid = next(&mut bytes).map_err(|_| Error::MissingPid)?;
+                if kind == Kind::Ui {
+                    Body::Ui { pid, info: bytes }
+                } else {
+                    Body::Information {
+                        ns,
+                        nr,
+                        pid,
+                        info: bytes,
+                    }
+                }
+            }
+            Kind::Test => Body::Test(bytes),
+            Kind::Xid => Body::Xid(bytes),
+            Kind::Frmr => Body::Frmr(bytes),
+            _ if !bytes.is_empty() => return Err(Error::UnexpectedInfo),
+            Kind::Sabm => Body::Sabm,
+            Kind::Sabme => Body::Sabme,
+            Kind::Ua => Body::Ua,
+            Kind::Dm => Body::Dm,
+            Kind::Disc => Body::Disc,
+            Kind::Supervision(kind) => Body::Supervision { kind, nr },
         };
         let frame = Frame {
             destination,
             source,
-            path,
-            role: if c { Role::Command } else { Role::Response },
+            path: std::mem::take(&mut ctx.path),
+            role,
             poll_final,
             body,
         };
-        self.check(&frame)?;
+        if let Err(error) = self.check(&frame, limits) {
+            ctx.path = frame.path;
+            ctx.stage = match error {
+                Error::TooLong
+                    if self.revision == Revision::V20 && Self::budget(body, limits).0 > 256 =>
+                {
+                    Stage::Profile
+                }
+                Error::TooLong => Self::budget(body, limits).2,
+                Error::InvalidRole => Stage::Role,
+                _ => Stage::Profile,
+            };
+            return Err(error);
+        }
         Ok(frame)
     }
 }

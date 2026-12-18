@@ -1,6 +1,6 @@
 # Ultimate Packet Radio · dokumentacja nowej generacji
 
-**SP5ME zaakceptował fundamenty A–D.** [Zadanie 1](FIRST-TASK.md) w przeglądzie. [Testy](TESTING.md) i [zakres GPL-3.0-only](LICENSING.md).
+**SP5ME zaakceptował fundamenty A–D.** [Zadanie 1](FIRST-TASK.md) scalone. Etap 2 — [sesje AX.25](API.md). [Testy](TESTING.md) i [zakres GPL-3.0-only](LICENSING.md).
 
 Zacznij od [AGENTS.md](../AGENTS.md), [stanu prac](PROJECT-STATUS.md), [rejestru](REGISTER.md) oraz [decyzji ADR](decisions/README.md). [Raport A–D](REPORT.md) podsumowuje wyniki dla właściciela. Ten indeks jest wykazem dodanych dokumentów, włącznie z niniejszym docs/README.md.
 
@@ -25,3 +25,4 @@ Zacznij od [AGENTS.md](../AGENTS.md), [stanu prac](PROJECT-STATUS.md), [rejestru
 - [Identyfikacja i lokalizacja](BRANDING.md), [budowanie i wydawanie](BUILD-RELEASE.md).
 
 Ustalenia SP5ME i wymagania specyfikacji obowiązują w odpowiednim zakresie. Oceny oznaczone jako zweryfikowane dotyczą podanych wersji i prób. Propozycje wymagają zgody właściciela. Otwarte pytania, ograniczenia i kwestie sprzętowe mają identyfikatory w rejestrze.
+- [Testy właściciela](MANUAL-TESTS.md)

@@ -1,5 +1,17 @@
 # Weryfikacja
 
+## Aplikacje
+
+[Próba dwóch procesów](../scripts/smoke.py) łączy dwa klienty TCP przez lokalny przekaźnik KISS. Sprawdza zestawienie sesji, obie wiadomości i zakończenie. W upr-tnc testy obejmują port 12, utratę połączenia, izolację generacji, krótkie zapisy, WouldBlock, obie granice kolejki i pseudoterminal Linux. Testy Python symulują GATT.
+
+Lokalnie na Linux w Chromium uruchomiono Station, przełączono panel na PL, ustawiono testowy TCP i beacon do TEST-2 z interwałem 30 s. Odebrano TestBeacon na gnieździe i potwierdzono wyłączenie w panelu. Brak prób RF. [Powtórzenie prób](MANUAL-TESTS.md).
+
+## Etap 2 — 2026-12-16
+
+Wykonać kontrole z [workflow](../.github/workflows/engine.yml). Lokalnie 53 testy bez pominięć, w tym [kontekst](../crates/upr-engine/tests/context.rs), [COMP](../crates/upr-engine/tests/comp.rs), [C4/C5 i limity](../crates/upr-engine/tests/link.rs) oraz [pełne sesje](../crates/upr-engine/tests/virtual_session.rs). Wirtualny KISS przenosi m.in. 256 B w pięciu segmentach po XID z N1=64, odpowiedź OK i DISC/UA. Próby strat, powtórzeń, zawijania i czasu bez opóźnień systemowych.
+
+Próba niezależna offline — [Dire Wolf eda1383](https://github.com/wb2osz/direwolf/commit/eda1383f5fa9d8ba3cb27f99db1d2c79494404c9) na Linux x86_64. Tymczasowy adapter zastąpił zegar, kolejkę medium i aplikację. Oryginalne ax25_link.c, ax25_pad.c, ax25_pad2.c, xid.c i dlq.c, ramki bez FCS przez ax25_from_frame i lm_data_indication, odpowiedzi przez ax25_pack. UPR LOCAL inicjował połączenie z REMOTE. Sprawdzono dostarczenie PID F0 z kolejnym numerem modulo 256 i bajtami C0 DB w server_rec_conn_data. Zaliczone 16/16 I po SABM i 256/256 I po SABME, po dwa zawinięcia, RR po każdej ramce, V(A)=V(S), zamknięcie DISC/UA. Adapter nie jest częścią repozytorium ani CI. Próba nie obejmuje danych I w odwrotnym kierunku, strat, wielu niepotwierdzonych I, XID, C6, SREJ, KISS, audio ani sprzętu.
+
 ## Poprawki PR #2 po e30009a
 
 Lokalnie 19 testów (5 jednostkowych, 7 AX.25 i 7 strumieniowych), bez pominięć. Zachowano bajty wzorców. K2 zgłasza dodatkowo InvalidEscape(01) przed danymi 41 42 i kolejnym pakietem 43. [Regresje](../crates/upr-engine/tests/stream.rs) obejmują każdy podział uszkodzonej sekwencji, powrót z funkcji odbiorcy, błąd między pakietami, ogon odczytu zakończony FESC i przepełnienie przy niezależnym odbiorze na drugim interfejsie. Test z limitem 32 bajtów i kolejnym 1 MiB bez FEND potwierdza jeden Overflow, stałą pojemność bufora i odbiór po FEND. To kontrola bufora dekodera, nie pomiar RSS.
@@ -55,3 +67,9 @@ W kontroli etapu D wyrenderowano 36 dokumentów (Pandoc GFM) i sprawdzono 154 wy
 ## Kontrola licencji w PR #2
 
 Z korzenia uruchomić `python3 scripts/check-license.py` (Python 3.11+, Git i Cargo). [Skrypt](../scripts/check-license.py) na Linux sprawdza sumę pełnego tekstu GPLv3 po normalizacji CRLF, licencję workspace, efektywne metadane pakietów i nagłówki SPDX własnych plików. Nie ocenia praw do importu ani zgodności cudzych licencji.
+
+## PR #5
+
+Test dwóch procesów korzysta z dwóch niezależnych par gniazd TCP (porty KISS 0 i 12), tego samego znaku korespondenta i dwóch sesji. Sprawdza liczniki zapisu i ACK oraz wysyłkę po rozłączeniu pierwszej sesji. Osobne regresje sprawdzają stary skrót hasła i wymianę publicznego hasła poprzednika. W Chromium na Linux sprawdzono logowanie, zmianę hasła, usunięcie operator.initial i serializację ścieżki BLE w formularzu. Zdalne usługi, GUI w instalatorach i sprzęt wymagają niezależnych prób.
+
+Budżet danych sesji to 8 MiB na instancję silnika (osobne instancje dla operatora i opcjonalnego MailBox). Bufory KISS mają osobny limit 65536 oczekujących bajtów i 512 ramek na strumień, do 10 interfejsów w profilu. Te wartości nie ograniczają całego RSS, metadanych, buforów systemu, GUI, przejściowych zdarzeń ani pamięci potrzebnej do weryfikacji Argon2id.

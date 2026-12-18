@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -14,7 +17,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2022, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,9 +26,21 @@ jobs:
       - if: runner.os == 'Linux'
         run: python3 scripts/check-license.py
       - if: runner.os == 'Linux'
+        run: python3 scripts/check-locales.py
+      - if: runner.os == 'Linux'
+        run: |
+          python3 -m pip install playwright==1.56.0
+          python3 scripts/test-tnc.py
+      - if: runner.os == 'Linux'
+        run: python3 scripts/ble/test_bridge.py
+      - if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
       - if: runner.os == 'Linux'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo build --workspace --all-targets --locked
       - run: cargo test --workspace --locked
+      - run: cargo test --locked -p upr-runtime --no-default-features
+      - run: cargo build --locked -p upr-runtime --no-default-features --example radio_host
+      - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/smoke.py target/debug
       - run: cargo run --locked -p upr-engine --example virtual_link
+      - run: cargo run --locked -p upr-engine --example virtual_session

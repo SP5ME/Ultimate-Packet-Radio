@@ -1,5 +1,13 @@
 # Historia zmian
 
+## Modernizacja — pakiety testowe, bez wydania
+
+Station i Terminal współdzielą obsługę radia, panel EN/PL, monitor, MHeard, połączenia, ramki UI i cykliczny beacon. Dodano zarządzanie KISS TCP, Serial/USB i mostem BLE. [Próby właściciela](MANUAL-TESTS.md).
+
+## Etap 2, 2026-12-16 — bez wydania
+
+Dodano link::Engine, kontekst błędów, kierunkowe limity, XID, C6, testy COMP i przykład virtual_session. CI uruchamia oba przykłady i anuluje zastąpione przebiegi. [Granice profilu](PROTOCOL-COMPLIANCE.md).
+
 ## Poprawki PR #2, 2026-12-16
 
 Zmieniono Decoder::feed na synchroniczne wywołania funkcji odbiorcy. Dodano InvalidEscape z błędnym oktetem, cztery testy oraz [analizę błędów i limitów AX.25](API.md). Bez zmiany kodeka AX.25.

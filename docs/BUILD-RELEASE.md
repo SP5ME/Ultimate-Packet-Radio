@@ -15,7 +15,7 @@ Oba release.yml wymagają workflow_dispatch. Sprawdzić odrębność tagów po p
 2. Przypiąć wersje toolchainu, akcji i narzędzi. Budować osobno produkty z lockfile i wybranymi funkcjami. Przechowywać SHA źródła i metrykę środowiska. Weryfikować powtarzalność przez drugą budowę i analizę różnic.
 3. Testy interoperacyjności programowej oddzielić od ręcznie potwierdzanych testów sprzętowych. Każdy cel oznaczać jako zbudowany, uruchomiony lub zweryfikowany sprzętowo.
 4. Niezależne wersje i tagi produktów. Zweryfikować nazwę, architekturę, manifest, zasoby, licencje, instalację i aktualizację z poprzednika. Utworzyć sumy SHA-256, zweryfikować pochodzenie przed promocją artefaktów.
-5. Zapis tylko dla zatwierdzonego zadania wydawniczego, ponownie użyć zweryfikowanych artefaktów. Publikacja wyłącznie po zgodzie SP5ME. Nie skonfigurowano nowych workflow.
+5. Zapis tylko dla zatwierdzonego zadania wydawniczego, ponownie użyć zweryfikowanych artefaktów. Publikacja wyłącznie po zgodzie SP5ME. Wydawanie pozostaje wyłączone.
 
 ## Obowiązkowe kontrole docelowe
 
@@ -23,9 +23,13 @@ LOC-10 wymaga w GitHub Actions automatycznej kontroli [katalogów](LOCALIZATION.
 
 ## Obowiązkowy plan dystrybucji GPLv3 dla nowych produktów
 
-Przed pierwszą dystrybucją binarną wdrożyć poniższe kontrole dla każdej wersji, platformy i konfiguracji. Dotyczą także instalatorów i aktualizacji. Obecny workflow wyłącznie sprawdza kod.
+Przed pierwszą dystrybucją binarną wdrożyć poniższe kontrole dla każdej wersji, platformy i konfiguracji. Dotyczą także instalatorów i aktualizacji. Artefakty testowe CI podlegają kontroli przed jakąkolwiek dalszą dystrybucją.
 
 1. Z dokładnego commitu użytego do budowy przygotować archiwum odpowiedniego kodu źródłowego (Corresponding Source, §1) w preferowanej postaci do modyfikacji. Dołączyć źródła objętych obowiązkiem bibliotek, lokalne poprawki, interfejsy, manifesty, blokady wersji, skrypty i instrukcje budowania, instalacji, uruchamiania oraz modyfikacji. Udokumentować podstawę każdego wyłączenia, np. bibliotek systemowych. Sam Cargo.lock nie zapewnia źródeł.
 2. Dołączyć GPLv3, informacje o prawach, zmianach i ich datach, braku gwarancji oraz wymagane noty zewnętrzne (§§4–5). Sprawdzić brak sprzecznych warunków instalatora. Dla produktów użytkowych objętych §6 dostarczyć również wymaganą informację instalacyjną, w tym procedury i klucze potrzebne do instalacji zmodyfikowanej wersji, jeśli wymagane.
 3. Dla pobrań sieciowych zastosować §6(d). Obok każdego pliku binarnego umieścić bez dodatkowej opłaty równoważny dostęp do odpowiadającego archiwum źródeł oraz sumy SHA-256 obu plików. Powiązać je z produktem, wersją, platformą i SHA commitu. Utrzymać dostęp przez cały wymagany okres. Dla nośników fizycznych dołączać źródła na trwałym nośniku zgodnie z §6(a).
 4. Przed publikacją pobrać archiwum bez uprawnień opiekuna, sprawdzić sumy, zbudować i sprawdzić instalację na czystym środowisku. Zachować dowód weryfikacji. Brak źródeł, not, odpowiedniej informacji instalacyjnej lub dostępu blokuje dystrybucję. Wymagana oddzielna zgoda właściciela.
+
+## Pakiety testowe
+
+[Engine](../.github/workflows/engine.yml) sprawdza kod i dwie sesje w wariantach Station oraz Terminal. [Station Linux](../.github/workflows/station.yml) buduje statyczne archiwa z instalatorem, źródłami, notami i sumami dla trzech architektur. [Terminal desktop](../.github/workflows/desktop.yml) buduje DEB, NSIS i DMG. Zachowaj oddzielne archiwum terminal-source z tym samym SHA co instalator. W PR jest to SHA próbnego scalenia. Artefakty są tymczasowe (14 dni). Nie używać ich jako trwałego kanału udostępniania źródeł. [Instalacja i weryfikacja](MANUAL-TESTS.md).
