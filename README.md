@@ -25,13 +25,13 @@ Wersja testowa z poprawkami Monitora EN/PL. Instalator jest niepodpisany. [Stati
 
 ### Station na Linux i Raspberry Pi — instalacja przez curl
 
-Na świeżym Debianie, Ubuntu lub Raspberry Pi OS z systemd wklej poniższe polecenie na komputerze stacji. Wymaga `curl`, certyfikatów CA i uprawnień `sudo` lub roota. Nie wymaga GUI ani kompilacji.
+Na świeżym Debianie, Ubuntu lub Raspberry Pi OS z systemd wklej poniższe polecenie na komputerze stacji. Wymaga `curl`, `jq`, certyfikatów CA i uprawnień `sudo` lub roota. Brakujące narzędzia zainstalujesz przez `sudo apt install curl jq ca-certificates`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/7022632ab57dcfd04c0b96de7dbecf4ce3e43d98/packaging/station/get.sh | sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/772dfa335452f0db0d45ec253b53642827adf937/packaging/station/get.sh | sh
 ```
 
-[Skrypt](packaging/station/get.sh) dobiera x86_64, ARM64 lub ARMv7, sprawdza SHA-256 pakietu z wydania v0.1.5-dev.1 i uruchamia usługę z autostartem. Istniejącej instalacji nie nadpisuje. Przed podłączeniem radia sprawdź ustawienia nadawania.
+[Skrypt](packaging/station/get.sh) dobiera x86_64, ARM64 lub ARMv7, pobiera najnowszy opublikowany pakiet Station dla tej architektury (także testowy), sprawdza jego SHA-256 według GitHub API i uruchamia usługę z autostartem. Istniejącej instalacji nie nadpisuje. Przed podłączeniem radia sprawdź ustawienia nadawania.
 
 1. Na stacji odczytaj hasło początkowe poleceniem `sudo cat /var/lib/upr-station/operator.initial`.
 2. Gdy stacja działa na innym urządzeniu, na swoim komputerze otwórz tunel `ssh -N -L 8080:127.0.0.1:8080 użytkownik@adres-stacji`. Podstaw własny login i adres. Zostaw sesję otwartą.
@@ -74,13 +74,13 @@ Preview with Monitor EN/PL fixes. The installer is unsigned. [Station, Linux, ma
 
 #### Station on Linux and Raspberry Pi — install with curl
 
-On a fresh Debian, Ubuntu or Raspberry Pi OS system with systemd, run this on the station host. Requires curl, CA certificates and sudo or root. No desktop or compiler is required.
+On a fresh Debian, Ubuntu or Raspberry Pi OS system with systemd, run this on the station host. Requires curl, jq, CA certificates and sudo or root. Install missing tools with `sudo apt install curl jq ca-certificates`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/7022632ab57dcfd04c0b96de7dbecf4ce3e43d98/packaging/station/get.sh | sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/772dfa335452f0db0d45ec253b53642827adf937/packaging/station/get.sh | sh
 ```
 
-The [installer](packaging/station/get.sh) selects x86_64, ARM64 or ARMv7, verifies the v0.1.5-dev.1 package against a pinned SHA-256 digest and starts the service at boot and immediately. It refuses to overwrite an existing installation. Check transmit settings before connecting a radio.
+The [installer](packaging/station/get.sh) selects x86_64, ARM64 or ARMv7, downloads the most recently published Station package for that architecture (including previews), verifies its SHA-256 against the GitHub API and starts the service at boot and immediately. It refuses to overwrite an existing installation. Check transmit settings before connecting a radio.
 
 1. Read the initial password on the host with `sudo cat /var/lib/upr-station/operator.initial`.
 2. For a remote station, run `ssh -N -L 8080:127.0.0.1:8080 user@station-host` on your computer with your SSH login and hostname. Keep this session open.

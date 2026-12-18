@@ -20,7 +20,7 @@ Adapted from SP5ME/UPR-Station 99365aeca9a0a94be0e50dbadae3c7c69b7e7ae1, deploy/
 Aby sprawdzić skrypt przed uruchomieniem, pobierz go w prywatnym katalogu. / To inspect the script before running it, download it into a private directory.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/7022632ab57dcfd04c0b96de7dbecf4ce3e43d98/packaging/station/get.sh -o get.sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/772dfa335452f0db0d45ec253b53642827adf937/packaging/station/get.sh -o get.sh
 less get.sh
 sh get.sh --check
 ```
@@ -29,12 +29,12 @@ sh get.sh --check
 |---|---|
 | `sh get.sh --check` | Pobiera i sprawdza pakiet bez instalacji. / Download and verify only. |
 | `sh get.sh` | Nowa instalacja i autostart. / Fresh install and autostart. |
-| `sh get.sh --update` | Zastępuje binaria wersją przypisaną do skryptu. / Apply the build pinned in this script. |
+| `sh get.sh --update` | Pobiera najnowszy pakiet Station. / Fetch the newest Station package. |
 | `sh get.sh --uninstall` | Zatrzymuje i usuwa usługę oraz katalog programu. / Stop and remove the service and program directory. |
 
-**PL** Opcje zarządzania dotyczą instalacji przez ten skrypt. Przed aktualizacją zrób kopię danych i pobierz skrypt dla wybranej wersji. Ten skrypt zawsze wskazuje v0.1.5-dev.1, więc użycie go na nowszej instalacji może ją cofnąć. Po zmianie binariów wykonaj `sudo systemctl restart upr-station` lub `doas rc-service upr-station restart`. Skrypt wypisze ścieżkę poprzednich binariów. Usunięcie zachowuje konto, dane w `/var/lib/upr-station` i wcześniejsze kopie. Zachowane konto i dane blokują ponowną świeżą instalację. Nie usuwaj ich bez kopii zapasowej.
+**PL** Opcje zarządzania dotyczą instalacji przez ten skrypt. Wymagany jest `jq`. Przed aktualizacją zrób kopię danych. Skrypt wybiera według daty publikacji, uwzględnia wydania testowe i pomija wydania bez pakietu Station dla danego procesora. Błąd API lub brak prawidłowej sumy SHA-256 zatrzymuje instalację. Po zmianie binariów wykonaj `sudo systemctl restart upr-station` lub `doas rc-service upr-station restart`. Skrypt wypisze ścieżkę poprzednich binariów. Usunięcie zachowuje konto, dane w `/var/lib/upr-station` i wcześniejsze kopie. Zachowane konto i dane blokują ponowną świeżą instalację. Nie usuwaj ich bez kopii zapasowej.
 
-**EN** Management options apply to installations made by this bootstrap. Back up data and fetch the script for the desired version before updating. This script always targets v0.1.5-dev.1 and can downgrade newer installations. Restart with `sudo systemctl restart upr-station` or `doas rc-service upr-station restart` after replacement. The script prints the previous binaries' path. Removal preserves the service account, data in `/var/lib/upr-station` and previous backups. Retained accounts and data prevent a fresh reinstall. Back them up before manual migration.
+**EN** Management options apply to installations made by this bootstrap. Requires `jq`. Back up data before updating. Selection uses publication date, includes previews and skips releases without a matching Station package. API errors or a missing or invalid SHA-256 digest stop installation. Restart with `sudo systemctl restart upr-station` or `doas rc-service upr-station restart` after replacement. The script prints the previous binaries' path. Removal preserves the service account, data in `/var/lib/upr-station` and previous backups. Retained accounts and data prevent a fresh reinstall. Back them up before manual migration.
 
 **Serial/USB, BLE** Na Debianie sprawdź grupę urządzenia przez `ls -l /dev/ttyUSB0`. Jeśli jest to `dialout`, można wykonać `sudo usermod -aG dialout upr-station` i zrestartować usługę. Daje to dostęp do wszystkich portów tej grupy. BLE wymaga działającego BlueZ i odpowiednich praw do D-Bus. Sprawdź `bluetoothctl list` oraz `sudo journalctl -u upr-station -n 50`. Instalator nie zmienia polityki dostępu.
 
