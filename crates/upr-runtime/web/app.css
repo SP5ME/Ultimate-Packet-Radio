@@ -308,3 +308,5 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 .tnc-proxy label:has(input[type=checkbox]) {display:flex;align-items:center;gap:8px;cursor:pointer}
 .tnc-proxy input[type=checkbox] {width:16px;height:16px;margin:0}
 .tnc-proxy small {display:block;margin-top:8px;line-height:1.4}
+#diagnostics-body summary {cursor:pointer;white-space:normal}
+#diagnostics-body code {display:block;white-space:pre-wrap;overflow-wrap:anywhere}

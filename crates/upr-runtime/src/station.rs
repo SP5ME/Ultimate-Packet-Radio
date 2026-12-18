@@ -53,6 +53,7 @@ pub struct Station {
     last_mheard_save: Instant,
     histories: [History; SESSIONS],
     monitor: History,
+    diagnostics: VecDeque<(String, String)>,
     statistics: crate::statistics::Statistics,
     transfers: Transfers,
     start: Instant,
@@ -425,6 +426,7 @@ impl Station {
             last_mheard_save: Instant::now(),
             histories: std::array::from_fn(|_| History::default()),
             monitor: History::default(),
+            diagnostics: VecDeque::new(),
             statistics: crate::statistics::Statistics::load_with_retention(
                 path.clone().with_file_name("statistics.json"),
                 web_settings.statistics_enabled,
@@ -513,6 +515,25 @@ impl Station {
         } else {
             self.absence_profile.clamp(1, 4)
         }
+    }
+    fn record_diagnostic(&mut self, summary: String, detail: String) {
+        let t = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            % 86400;
+        if self.diagnostics.len() >= 100 {
+            self.diagnostics.pop_front();
+        }
+        self.diagnostics.push_back((
+            format!(
+                "{:02}:{:02}:{:02} UTC · {summary}",
+                t / 3600,
+                t / 60 % 60,
+                t % 60
+            ),
+            detail,
+        ));
     }
     fn log(&mut self, kind: &str, text: &str) {
         let t = SystemTime::now()
@@ -728,6 +749,19 @@ impl Station {
                     }
                     pending.extend(ev);
                 }
+                Event::Diagnostic(id, summary, detail) => {
+                    let engine = if mail {
+                        self.mailbox_engine.as_ref().unwrap()
+                    } else {
+                        &self.engine
+                    };
+                    let name = if mail { "MailBox" } else { "AX.25" };
+                    let peer = engine.sessions[id]
+                        .as_ref()
+                        .map(|s| format!(" {}", s.remote))
+                        .unwrap_or_default();
+                    self.record_diagnostic(format!("{name} #{}{peer} · {summary}", id + 1), detail);
+                }
                 Event::Status(id, text) | Event::Notice(id, text) => {
                     if mail {
                         self.log("info", &format!("MailBox {}: {text}", id + 1));
@@ -838,6 +872,7 @@ impl Station {
                     t.send(i.config.port, data)
                 });
             }
+            let before = i.transport.as_ref().map_or(0, Transport::invalid_frames);
             let frames = match &mut self.interfaces[id].transport {
                 Some(t) => match t.poll() {
                     Ok(f) => f,
@@ -848,6 +883,19 @@ impl Station {
                 },
                 None => vec![],
             };
+            let i = &self.interfaces[id];
+            let after = i.transport.as_ref().map_or(0, Transport::invalid_frames);
+            if after > before {
+                self.record_diagnostic(
+                    format!(
+                        "{} · {:?} · KISS RX +{} (Σ {after})",
+                        i.config.name,
+                        i.config.transport,
+                        after - before
+                    ),
+                    String::new(),
+                );
+            }
             for (kind, bytes) in frames {
                 if kind & 15 != 0 || kind >> 4 != self.interfaces[id].config.port {
                     continue;
@@ -921,7 +969,26 @@ impl Station {
                 } else {
                     &mut self.engine
                 };
-                let ev = engine.receive_raw_on(&bytes, now, id);
+                let mut ev = engine.receive_raw_on(&bytes, now, id);
+                for event in &mut ev {
+                    if let Event::Diagnostic(_, summary, detail) = event {
+                        let cfg = &self.interfaces[id].config;
+                        *summary = format!(
+                            "{} · {:?} · KISS {} · {summary}",
+                            cfg.name, cfg.transport, cfg.port
+                        );
+                        // Post-KISS bytes up to the first control octet only. Never log payload.
+                        if let Some(last) =
+                            bytes.chunks_exact(7).take(10).position(|a| a[6] & 1 != 0)
+                        {
+                            use std::fmt::Write;
+                            detail.push_str(" · RX AX.25 HEX");
+                            for byte in bytes.iter().take(7 * (last + 1) + 1) {
+                                let _ = write!(detail, " {byte:02X}");
+                            }
+                        }
+                    }
+                }
                 self.events(ev, id, mail);
             }
         }
@@ -1965,6 +2032,13 @@ impl Station {
             "files/delete" => {
                 self.transfers.delete_file(get("name"))?;
             }
+            "diagnostics/ax25" => {
+                return Ok(Reply::json(json::array(self.diagnostics.iter().rev().map(
+                    |(summary, detail)| {
+                        json::object([("summary", js(summary)), ("detail", js(detail))])
+                    },
+                ))));
+            }
             "monitor/export" => return Ok(Reply::text(self.monitor.text())),
             "files" => {
                 let files = self
@@ -2504,6 +2578,38 @@ mod configuration_tests {
         station.stopping = true;
         station.notify(NotificationKind::OutgoingConnection, "Stopping", "");
         assert_eq!(*station.notification_sounds.back().unwrap(), last);
+        drop(station);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn diagnostics_preserve_partial_terminal_line_and_operator_notices() {
+        let root = crate::test_temp_dir("diagnostic-split");
+        fs::create_dir_all(&root).unwrap();
+        let mut station =
+            Station::from_text(root.join("station.conf"), "callsign=SP5ME\n".into(), None).unwrap();
+        station.histories[0].data(b"AX.25: ");
+        for i in 0..101 {
+            station.events(
+                vec![Event::Diagnostic(
+                    0,
+                    format!("Reset {i}"),
+                    "DecodeError".into(),
+                )],
+                0,
+                false,
+            );
+        }
+        station.histories[0].data(b"Protocol\r");
+        station.events(vec![Event::Notice(0, "Operator notice".into())], 0, false);
+        let history = station.histories[0].text();
+        assert!(history.contains("AX.25: Protocol") && history.contains("Operator notice"));
+        assert!(!history.contains("Reset") && !history.contains("DecodeError"));
+        let reply = station.command(request("diagnostics/ax25", "")).unwrap();
+        let log = String::from_utf8(reply.body).unwrap();
+        assert!(
+            log.contains("Reset 100") && !log.contains("Reset 0") && log.contains("DecodeError")
+        );
         drop(station);
         fs::remove_dir_all(root).unwrap();
     }

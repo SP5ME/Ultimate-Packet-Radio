@@ -39,3 +39,9 @@ Wybierz [instalator desktopowy](../apps/desktop/README.md) oraz terminal-source 
 4. Odłącz TNC. Klienci powinni zostać rozłączeni. Po powrocie TNC połącz ich ponownie. Sprawdź trwałość ustawień po restarcie.
 
 Maksymalnie 8 klientów na interfejs. Wirtualny port 0 odpowiada skonfigurowanemu portowi KISS TNC. Proxy przyjmuje wyłącznie dane o długości 15–4096 bajtów. Komendy zmiany parametrów są ignorowane. Przeciążony klient może zostać rozłączony. Kopia ramki TX nie potwierdza nadania ani ACK.
+
+### AX.25 i KISS — SR5DDD / Ferrite
+
+Po bezczynności sprawdź komunikaty rozłączenia w rozmowie. W Diagnostyce kliknij Odśwież i rozwiń wpis AX.25. Zachowywanych jest do 100 ostatnich zdarzeń w pamięci. KISS RX +N oznacza liczbę błędów dekodera KISS w danym odczycie. RX AX.25 HEX przedstawia bajty po usunięciu opakowania KISS, do pierwszego oktetu sterującego włącznie.
+
+Zanotuj wersję Ferrite i czas UTC. Porównaj tę samą ramkę z niezależnym odbiorem radiowym, zwłaszcza bity C/R i DM (0F). Przy różnicy sprawdź również surowy strumień KISS przed dekodowaniem. Powtórz próbę z innym TNC. Bez porównania nie można wskazać źródła rozbieżności. Rozłączenie BBS po bezczynności nie przesądza o przyczynie resetu.

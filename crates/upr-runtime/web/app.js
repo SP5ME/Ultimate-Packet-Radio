@@ -214,7 +214,11 @@ const sessionStatusTranslations={
   'XID timeout; connected in modulo 8':'Przekroczono czas XID; połączono w modulo 8',
   'TCP lost; session and queued data cleared':'Utracono TCP; sesja zamknięta i usunięto dane z kolejki'
 };
-function translateSessionStatus(text){if(state.language!=='pl')return text;if(sessionStatusTranslations[text])return sessionStatusTranslations[text];if(text.startsWith('YAPP: '))return`YAPP: ${text.slice(6)}`;if(text.startsWith('YAPP stopped: '))return`YAPP zatrzymany: ${text.slice(14)}`;if(text.startsWith('YAPP received: '))return`YAPP odebrany: ${text.slice(15)}`;if(text.startsWith('YAPP sent: '))return`YAPP wysłany: ${text.slice(11)}`;if(text==='Incoming YAPP: operator approval required')return'Przychodzący YAPP: wymagana zgoda operatora';if(text==='YAPP timeout')return'Przekroczono czas YAPP';return text;}
+function translateSessionStatus(text){
+  for(const [prefix,key] of [['Connecting to ','connecting'],['Connected to ','connected'],['Disconnected from ','disconnected']]){
+    if(text.startsWith(prefix))return (state.catalog['session.'+key]||prefix.trim())+' '+text.slice(prefix.length);
+  }
+  if(state.language!=='pl')return text;if(sessionStatusTranslations[text])return sessionStatusTranslations[text];if(text.startsWith('YAPP: '))return`YAPP: ${text.slice(6)}`;if(text.startsWith('YAPP stopped: '))return`YAPP zatrzymany: ${text.slice(14)}`;if(text.startsWith('YAPP received: '))return`YAPP odebrany: ${text.slice(15)}`;if(text.startsWith('YAPP sent: '))return`YAPP wysłany: ${text.slice(11)}`;if(text==='Incoming YAPP: operator approval required')return'Przychodzący YAPP: wymagana zgoda operatora';if(text==='YAPP timeout')return'Przekroczono czas YAPP';return text;}
 function renderPresenceBar(details=state.webDetails){const bar=$('presence-bar'),select=$('presence-bar-select');if(!bar||!select)return;state.webDetails=details||state.webDetails;const enabled=bool(state.webDetails?.presenceBarEnabled);const setting=$('settings-presence-bar');if(setting&&!setting.dataset.changed)setting.checked=enabled;bar.hidden=!enabled;if(enabled){const mode=state.webDetails?.presenceMode||'auto';if(select.value!==mode)select.value=mode;}}
 async function setPresenceMode(mode){if(!['auto','always','dnd'].includes(mode))return;const select=$('presence-bar-select');if(select)select.disabled=true;try{const result=await request('presence/mode',{body:{mode}});state.webDetails={...(state.webDetails||{}),presenceMode:result.presenceMode||mode};renderPresenceBar();}catch(exception){if(select&&state.webDetails?.presenceMode)select.value=state.webDetails.presenceMode;error(exception);}finally{if(select)select.disabled=false;}}
 function renderNotificationSounds(snapshot){
@@ -818,7 +822,18 @@ document.addEventListener('visibilitychange',sendHeartbeat);
 heartbeatTimer=setInterval(sendHeartbeat,30000);
 request('config/details').then(details=>loadLanguage(details.language)).catch(()=>loadLanguage('en'));
 function ensureDiagnostics(){if($('view-diagnostics'))return;const nav=node('button','nav');nav.dataset.view='diagnostics';nav.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#pulse"></use></svg> Diagnostyka';nav.addEventListener('click',()=>showView('diagnostics'));document.querySelector('nav').append(nav);const view=node('section','view');view.id='view-diagnostics';view.hidden=true;const panel=node('section','panel');panel.innerHTML='<div class="panel-head"><h2>Diagnostyka stacji</h2><button id="diagnostics-refresh" class="button secondary small" type="button">Odśwież</button></div><div class="panel-content"><div id="diagnostics-body" class="monitor-body">Ładowanie…</div></div>';view.append(panel);document.querySelector('main').append(view);$('diagnostics-refresh').onclick=()=>guard(loadDiagnostics);}
-async function loadDiagnostics(){ensureDiagnostics();const [s,w,b]=await Promise.all([request('state',{method:'GET'}),request('web/details'),request('build-info',{method:'GET'})]);const values=[`Wersja aplikacji: ${b.version}`,`Znak stacji: ${s.callsign||'nie ustawiono'}`,`Czas pracy: ${s.uptime}s`,`RX / TX: ${s.rx} / ${s.tx}`,`Sesje aktywne: ${s.sessions.filter(x=>x.state!=='Idle').length} / ${s.sessions.length}`,`Interfejsy: ${s.interfaces.filter(x=>x.online).length} online / ${s.interfaces.length}`,`Plik WWW: ${w.path}`,`Nasłuch WWW: ${w.bind}`,`Plik tokenu: ${w.tokenFile||'brak (tylko lokalny dostęp)'}`];rows($('diagnostics-body'),values.map(x=>node('div','',x)));}
+async function loadDiagnostics(){ensureDiagnostics();const [s,w,b]=await Promise.all([request('state',{method:'GET'}),request('web/details'),request('build-info',{method:'GET'})]);const values=[`Wersja aplikacji: ${b.version}`,`Znak stacji: ${s.callsign||'nie ustawiono'}`,`Czas pracy: ${s.uptime}s`,`RX / TX: ${s.rx} / ${s.tx}`,`Sesje aktywne: ${s.sessions.filter(x=>x.state!=='Idle').length} / ${s.sessions.length}`,`Interfejsy: ${s.interfaces.filter(x=>x.online).length} online / ${s.interfaces.length}`,`Plik WWW: ${w.path}`,`Nasłuch WWW: ${w.bind}`,`Plik tokenu: ${w.tokenFile||'brak (tylko lokalny dostęp)'}`];rows($('diagnostics-body'),values.map(x=>node('div','',x)));
+  const entries=await request('diagnostics/ax25');
+  const body=$('diagnostics-body');
+  body.append(node('h3','',state.catalog['diag.ax25']));
+  if(!entries.length)body.append(node('div','',state.catalog['diag.empty']));
+  for(const entry of entries){
+    if(!entry.detail){body.append(node('div','',entry.summary));continue;}
+    const details=node('details');
+    details.append(node('summary','',entry.summary),node('code','',entry.detail));
+    body.append(details);
+  }
+}
 ensureDiagnostics();
 document.querySelector('#config-import')?.addEventListener('click',()=>{$('config-file')?.click();});
 document.querySelector('#config-file')?.addEventListener('change',async event=>{const file=event.target.files?.[0];if(!file)return;try{await ensureStationSettingsLoaded();importConfigForm(await file.text());$('config-text').value=settingsConfigText();toast('Zaimportowano konfigurację do formularza. Sprawdź ją i kliknij „Zapisz ustawienia”.');}catch(exception){error(exception);}finally{event.target.value='';}});

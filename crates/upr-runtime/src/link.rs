@@ -42,6 +42,7 @@ pub enum Event {
     TransmitOn(usize, Frame),
     Status(usize, String),
     Notice(usize, String),
+    Diagnostic(usize, String, String),
     Data(usize, Vec<u8>),
 }
 
@@ -77,6 +78,35 @@ fn hops(path: &[Call]) -> Vec<Hop> {
 }
 fn error(e: link::Error) -> String {
     format!("AX.25: {e:?}")
+}
+fn fault(slot: usize, e: link::Error) -> Event {
+    let summary = if let link::Error::Decode(d) = &e {
+        let call = |addr: Option<upr_engine::ax25::Address>| {
+            addr.map(|a| Call::from_address(a).to_string())
+                .unwrap_or_else(|| "?".into())
+        };
+        let bit = |v: Option<bool>| match v {
+            Some(true) => '1',
+            Some(false) => '0',
+            None => '?',
+        };
+        let kind = d
+            .kind
+            .map(|k| format!("{k:?}").to_ascii_uppercase())
+            .unwrap_or_else(|| "?".into());
+        format!(
+            "{:?} · {} → {} | {kind} | C/R={}{} | P/F={}",
+            d.error,
+            call(d.source),
+            call(d.destination),
+            bit(d.cr[0]),
+            bit(d.cr[1]),
+            bit(d.poll_final)
+        )
+    } else {
+        format!("{e:?}")
+    };
+    Event::Diagnostic(slot, summary, error(e))
 }
 impl Engine {
     pub fn new(local: Call) -> Self {
@@ -227,8 +257,11 @@ impl Engine {
                 }
                 Radio::Closed(id) => {
                     if let Some(slot) = self.slot(id) {
-                        self.sessions[slot] = None;
-                        out.push(Event::Status(slot, "Disconnected".into()))
+                        let text = self.sessions[slot]
+                            .take()
+                            .map(|s| format!("Disconnected from {}", s.remote))
+                            .unwrap_or_else(|| "Disconnected".into());
+                        out.push(Event::Status(slot, text))
                     }
                 }
                 Radio::Data(id, 0xf0, data) => {
@@ -238,17 +271,21 @@ impl Engine {
                 }
                 Radio::Reset(id) => {
                     if let Some(slot) = self.slot(id) {
-                        out.push(Event::Status(slot, "AX.25 reset".into()))
+                        out.push(Event::Diagnostic(slot, "Reset".into(), String::new()))
                     }
                 }
                 Radio::Negotiated(id, p) => {
                     if let Some(slot) = self.slot(id) {
-                        out.push(Event::Notice(slot, format!("XID N1={} K={}", p.n1, p.k)))
+                        out.push(Event::Diagnostic(
+                            slot,
+                            format!("XID N1={} K={}", p.n1, p.k),
+                            String::new(),
+                        ))
                     }
                 }
                 Radio::Fault(_, Some(id), e) => {
                     if let Some(slot) = self.slot(id) {
-                        out.push(Event::Notice(slot, error(e)))
+                        out.push(fault(slot, e))
                     }
                 }
                 // Connectionless and non-text payloads remain visible in the monitor.
@@ -455,6 +492,23 @@ mod tests {
                 .any(|e| matches!(e,Event::Established(id) if *id==slot))
         );
         slot
+    }
+
+    #[test]
+    fn invalid_dm_role_is_diagnostic_only() {
+        let mut a = radio("SP5ME");
+        let mut b = radio("SR5DDD");
+        let slot = connect(&mut a, &mut b, 0);
+        // Destination C=1, source C=0, DM (response-only), F=0.
+        let dm = [
+            0xa6, 0xa0, 0x6a, 0x9a, 0x8a, 0x40, 0xe0, 0xa6, 0xa4, 0x6a, 0x88, 0x88, 0x88, 0x61,
+            0x0f,
+        ];
+        let events = a.receive_raw_on(&dm, 4, 0);
+        assert!(
+            matches!(events.as_slice(),[Event::Diagnostic(id,summary,detail)] if *id==slot && summary=="InvalidRole · SR5DDD → SP5ME | DM | C/R=10 | P/F=0" && detail.contains("DecodeError"))
+        );
+        assert_eq!(a.sessions[slot].as_ref().unwrap().state, State::Connected);
     }
 
     #[test]
