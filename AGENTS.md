@@ -31,6 +31,10 @@ Właścicielem jest SP5ME. Sprawdź gałąź i lokalne zmiany. Pracuj na osobnej
 
 Dokumentacja i zatwierdzone decyzje właściciela projektu mają pierwszeństwo przed wcześniejszymi założeniami agentów.
 
+## Historia zmian
+
+Przed zakończeniem każdego zadania sprawdź wpływ zmian na użytkowników. W tym samym PR uzupełnij [Unreleased](docs/CHANGELOG.md#unreleased) o istotne zmiany i poprawki po polsku i angielsku. Podaj kategorię i komponent (Engine, Station, Terminal lub Shared). Przy wydaniu porównaj wpisy ze zmianami od poprzedniego tagu, przenieś je pod numer wersji z datą i zachowaj pustą sekcję Unreleased.
+
 ## Dowody i ciągłość
 
 - W sprawach protokołów pierwszeństwo mają właściwe specyfikacje i TAPR. Ustal rewizję oraz status korekty. Rozbieżności z urządzeniami rejestruj oddzielnie. Zachowanie poprzedników porównuj ze specyfikacją przed adaptacją.
