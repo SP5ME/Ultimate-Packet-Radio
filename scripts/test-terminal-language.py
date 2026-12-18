@@ -44,6 +44,13 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         for lang in ["pl", "en"] * 2:
             page.evaluate("lang=>loadLanguage(lang)", lang)
             en = lang == "en"
+            hints = (["Destination, e.g. CQ", "Digipeater path (optional)",
+                      "Enter a broadcast message…"] if en else
+                     ["Cel, np. CQ", "Ścieżka digi, opcjonalnie", "Wpisz wiadomość broadcast…"])
+            for field, hint in zip(("destination", "via", "text"), hints):
+                expect(page.locator("#monitor-broadcast-" + field)).to_have_attribute("placeholder", hint)
+            expect(page.locator("#monitor-view-freeze")).to_have_text(
+                "Resume view" if en else "Wznów widok")
             expect(page.locator("#monitor-view-export")).to_have_text(
                 "Export ↓" if en else "Eksport ↓")
             expect(page.locator("#monitor-view-body")).to_contain_text(
@@ -55,6 +62,29 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         page.evaluate("renderMonitorView({monitor:[{kind:'rx',text:'Rozmiar'}]})")
         page.evaluate("translateDom()")
         expect(page.locator("#monitor-view-body")).to_have_text("Rozmiar")
+        # Stub the endpoint so a regression test can never send a radio frame.
+        page.route("**/api/broadcast", lambda route: route.fulfill(
+            status=400, json={"error": "TNC interface is offline"}))
+        page.locator("#monitor-broadcast-text").fill("Test")
+        page.evaluate("""() => {
+            renderBroadcastInterfaces([{id:0, name:'Test', online:true}]);
+            document.getElementById('monitor-broadcast-form').requestSubmit();
+        }""")
+        expect(page.locator("#error")).to_have_text("TNC interface is offline")
+        page.route("**/api/broadcast", lambda route: route.fulfill(json={}))
+        page.evaluate("""() => {
+            renderBroadcastInterfaces([{id:0, name:'Test', online:true}]);
+            document.getElementById('monitor-broadcast-form').requestSubmit();
+        }""")
+        expect(page.locator("#toast")).to_have_text("Broadcast accepted for transmission.")
+        page.evaluate("""() => {
+            window.showSaveFilePicker = async options => {
+                window.exportType = options.types[0].description;
+                throw new DOMException('Cancel', 'AbortError');
+            };
+        }""")
+        page.locator("#monitor-view-export").click()
+        assert page.evaluate("window.exportType") == "Text file"
         assert not errors, errors
     finally:
         proc.terminate()

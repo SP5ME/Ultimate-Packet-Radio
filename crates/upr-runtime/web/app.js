@@ -37,6 +37,7 @@ function localizeNotificationRows(){
   });
 }
 async function loadLanguage(code){const selected=/^[a-z]{2}(?:-[a-z]{2})?$/.test(code||'')?code:'en';let catalog;try{catalog=await fetch(`/lang/${selected}.json`).then(r=>r.ok?r.json():Promise.reject());}catch{catalog=selected==='en'?{}:await fetch('/lang/en.json').then(r=>r.json());}closeHelpPopover();state.language=selected;document.documentElement.lang=selected;state.catalog=catalog;applyCatalog();localizeNotificationRows();normalizeNotificationLabels();
+ refreshMonitorControls();
  if(state.fileResult)renderFiles(state.fileResult);
  document.querySelectorAll('[data-upr-text]').forEach(item=>{item.textContent=catalog[item.dataset.uprText]||item.textContent;});
  document.querySelectorAll('#interface-forms .interface-form').forEach(syncInterfaceTransport);if(typeof fixSettingsHeadings==='function')fixSettingsHeadings();if(state.snapshot)render(state.snapshot);}
@@ -207,6 +208,14 @@ function focusSettingsError(exception){
 }
 function friendlyErrorMessage(exception){
   const raw=String(exception?.message||exception||'');
+  const monitorErrors={
+    'TNC interface is offline':'monitor.offline',
+    'Invalid interface':'monitor.invalid',
+    'Configure your callsign first':'monitor.callsign',
+    'Broadcast path allows at most 8 digipeaters':'monitor.pathLimit',
+    'Broadcast message must contain 1-256 UTF-8 bytes':'monitor.length',
+  };
+  if(Object.hasOwn(monitorErrors,raw))return state.catalog[monitorErrors[raw]]||raw;
   if(/^Invalid notification setting:/i.test(raw))return 'Nieprawidłowa konfiguracja powiadomień. Odśwież ustawienia aplikacji i zapisz je ponownie.';
   if(/^Unknown config key:/i.test(raw))return 'Konfiguracja zawiera nieznane ustawienie. Załaduj ustawienia ponownie i spróbuj zapisać jeszcze raz.';
   if(/must be true\/false/i.test(raw))return 'Jedno z pól wyboru ma nieprawidłową wartość. Sprawdź zaznaczenia i zapisz ustawienia ponownie.';
@@ -576,7 +585,22 @@ $('disconnect').onclick=()=>guard(()=>request('disconnect',{body:{session:state.
 $('send-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const id=state.selected,text=$('message').value;if(!text.trim())return;await request('send',{body:{session:id,text}});state.drafts[id]='';if(state.selected===id&&$('message').value===text)$('message').value='';});};
 $('message').oninput=()=>state.drafts[state.selected]=$('message').value;
 $('beacon').onclick=()=>guard(async()=>{await request('beacon');toast('Beacon dodany do kolejki TNC');});$('retry').onclick=()=>guard(()=>request('retry'));
-  $('freeze').onclick=()=>{state.frozen=!state.frozen;$('freeze').textContent=state.catalog[state.frozen?'monitor.resume':'monitor.pause'];$('monitor-view-freeze')?.replaceChildren(document.createTextNode(state.catalog[state.frozen?'monitor.resume':'monitor.pause']));document.querySelectorAll('.live-label,.monitor-view-live').forEach(el=>el.textContent=state.frozen?'PAUSED':'● LIVE');if(!state.frozen&&state.snapshot){renderMonitor(state.snapshot);renderMonitorView(state.snapshot);}};
+function refreshMonitorControls(){
+  const c=state.catalog;
+  for(const field of document.querySelectorAll('[data-monitor-hint]')){
+    field.placeholder=c[field.dataset.monitorHint];
+  }
+  for(const button of document.querySelectorAll('#freeze,#monitor-view-freeze')){
+    button.textContent=state.frozen?c['monitor.resume']:c['monitor.pause'];
+  }
+  for(const badge of document.querySelectorAll('.monitor .live-label,.monitor-view-live')){
+    badge.textContent=state.frozen?c['monitor.paused']:c['monitor.live'];
+  }
+}
+$('freeze').onclick=()=>{
+  state.frozen=!state.frozen;
+  refreshMonitorControls();
+  if(!state.frozen&&state.snapshot){renderMonitor(state.snapshot);renderMonitorView(state.snapshot);}};
 function download(data,name,type='text/plain;charset=utf-8'){const blob=data instanceof Blob?data:new Blob([data],{type});const url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function saveExport(route,name,successMessage,type='text/plain;charset=utf-8'){
   const extension=name.includes('.')?`.${name.split('.').pop().toLowerCase()}`:'.txt';
@@ -585,7 +609,7 @@ async function saveExport(route,name,successMessage,type='text/plain;charset=utf
     try{
       handle=await window.showSaveFilePicker({
         suggestedName:name,
-        types:[{description:'Plik tekstowy',accept:{'text/plain':[extension]}}]
+        types:[{description:state.catalog['monitor.fileType'],accept:{'text/plain':[extension]}}]
       });
     }catch(exception){
       if(exception?.name==='AbortError')return;
@@ -958,7 +982,7 @@ syncStatsView();
 setInterval(syncStatsView,5000);
 function ensureMonitorView(){if($('view-monitor'))return;const nav=node('button','nav');nav.dataset.view='monitor';nav.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#lan-connect"></use></svg> Monitor';nav.addEventListener('click',()=>showView('monitor'));const view=node('section','view');view.id='view-monitor';view.hidden=true;const panel=node('section','panel','');panel.innerHTML='<div class="panel-head monitor-view-head"><div><h2>Monitor ramek</h2><span class="monitor-view-live live-label">● LIVE</span></div><div class="monitor-actions"><button id="monitor-view-freeze" class="text-button" type="button">Wstrzymaj widok</button><button id="monitor-view-export" class="text-button" type="button">Eksport ↓</button></div></div><div id="monitor-view-body" class="monitor-body monitor-view-body"></div><div class="panel-foot"><span>UTC · ostatnie 500 wierszy</span><span>Odbiór działa również przy zamkniętej przeglądarce</span></div>';view.append(panel);document.querySelector('main').append(view);const heardNav=document.querySelector('[data-view="heard"]');document.querySelector('nav').insertBefore(nav,heardNav?.nextSibling||null);$('monitor-view-freeze').onclick=()=>$('freeze').click();$('monitor-view-export').onclick=()=>$('export').click();}
 ensureMonitorView();
-const monitorViewPanel=document.querySelector('#view-monitor .panel');if(monitorViewPanel){const broadcastForm=node('form','composer monitor-broadcast');broadcastForm.id='monitor-broadcast-form';broadcastForm.innerHTML='<label class="sr-only" for="monitor-broadcast-interface">Interfejs TNC</label><select id="monitor-broadcast-interface" required aria-label="Interfejs TNC"></select><label class="sr-only" for="monitor-broadcast-destination">Adres docelowy</label><input id="monitor-broadcast-destination" value="CQ" maxlength="9" required placeholder="Cel, np. CQ"><label class="sr-only" for="monitor-broadcast-via">Ścieżka digi</label><input id="monitor-broadcast-via" maxlength="80" placeholder="Ścieżka digi, opcjonalnie"><label class="sr-only" for="monitor-broadcast-text">Treść broadcastu</label><input id="monitor-broadcast-text" maxlength="256" required placeholder="Wpisz wiadomość broadcast…"><button class="button primary" type="submit">Wyślij <svg class="icon" aria-hidden="true"><use href="/icons.svg#send"></use></svg></button>';monitorViewPanel.insertBefore(broadcastForm,monitorViewPanel.querySelector('#monitor-view-body'));broadcastForm.onsubmit=e=>{e.preventDefault();guard(async()=>{await request('broadcast',{body:{interface:$('monitor-broadcast-interface').value,destination:$('monitor-broadcast-destination').value.trim(),via:$('monitor-broadcast-via').value.trim(),text:$('monitor-broadcast-text').value}});$('monitor-broadcast-text').value='';toast('Broadcast wysłany.');});};}
+const monitorViewPanel=document.querySelector('#view-monitor .panel');if(monitorViewPanel){const broadcastForm=node('form','composer monitor-broadcast');broadcastForm.id='monitor-broadcast-form';broadcastForm.innerHTML='<label class="sr-only" for="monitor-broadcast-interface">Interfejs TNC</label><select id="monitor-broadcast-interface" required aria-label="Interfejs TNC"></select><label class="sr-only" for="monitor-broadcast-destination">Adres docelowy</label><input id="monitor-broadcast-destination" data-monitor-hint="monitor.destination" value="CQ" maxlength="9" required><label class="sr-only" for="monitor-broadcast-via">Ścieżka digi</label><input id="monitor-broadcast-via" data-monitor-hint="monitor.via" maxlength="80"><label class="sr-only" for="monitor-broadcast-text">Treść broadcastu</label><input id="monitor-broadcast-text" data-monitor-hint="monitor.text" maxlength="256" required><button class="button primary" type="submit">Wyślij <svg class="icon" aria-hidden="true"><use href="/icons.svg#send"></use></svg></button>';monitorViewPanel.insertBefore(broadcastForm,monitorViewPanel.querySelector('#monitor-view-body'));broadcastForm.onsubmit=e=>{e.preventDefault();guard(async()=>{await request('broadcast',{body:{interface:$('monitor-broadcast-interface').value,destination:$('monitor-broadcast-destination').value.trim(),via:$('monitor-broadcast-via').value.trim(),text:$('monitor-broadcast-text').value}});$('monitor-broadcast-text').value='';toast(state.catalog['monitor.accepted']);});};}
 function ensureMonitorDialog(){if($('monitor-dialog'))return;const panel=document.querySelector('.monitor');const head=panel?.querySelector('.panel-head>div:last-child');if(!panel||!head)return;const open=node('button','text-button','Otwórz monitor');open.type='button';open.onclick=()=>{$('monitor-dialog').showModal();if(state.snapshot)renderMonitorDialog(state.snapshot);};head.prepend(open);const dialog=node('dialog');dialog.id='monitor-dialog';dialog.innerHTML='<div class="dialog-head"><h2>Monitor ramek</h2><button class="close" type="button" aria-label="Zamknij"><svg class="icon" aria-hidden="true"><use href="/icons.svg#close-circle-outline"></use></svg></button></div><div id="monitor-dialog-body" class="monitor-body"></div>';dialog.querySelector('.close').onclick=()=>dialog.close();document.body.append(dialog);}
 ensureMonitorDialog();
 
