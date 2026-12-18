@@ -26,6 +26,8 @@ pub struct InterfaceConfig {
     pub port: u8,
     pub priority: u8,
     pub enabled: bool,
+    pub proxy_lan: Option<std::net::Ipv4Addr>,
+    pub proxy_port: Option<u16>,
     pub beacon_enabled: bool,
     pub beacon_path: Vec<Call>,
 }
@@ -242,6 +244,7 @@ impl Config {
         let mut keys = std::collections::HashSet::new();
         let mut has_modulo_128_key = false;
         let mut interfaces = Vec::new();
+        let mut proxies = std::collections::HashMap::new();
         let mut beacon_profiles = std::collections::HashMap::new();
         let mut legacy_beacon_path = None;
         let mut legacy_beacon_interfaces = None;
@@ -517,6 +520,31 @@ impl Config {
                     }
                     c.telegram_token_file = value.into();
                 }
+                key if key.starts_with("proxy_") => {
+                    let (value, lan) = match value.split_once(',') {
+                        Some((port, ip)) => (
+                            port,
+                            Some(
+                                ip.parse::<std::net::Ipv4Addr>()
+                                    .ok()
+                                    .filter(|ip| ip.is_private())
+                                    .ok_or("TNC Proxy: private LAN IPv4 required")?,
+                            ),
+                        ),
+                        None => (value, None),
+                    };
+                    let port = value
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|p| *p >= 1024)
+                        .ok_or("TNC Proxy: TCP port 1024-65535")?;
+                    if proxies
+                        .insert(key[6..].to_ascii_lowercase(), (port, lan))
+                        .is_some()
+                    {
+                        return Err("Duplicate TNC Proxy".into());
+                    }
+                }
                 key if key.starts_with("interface_") => {
                     let name = key.trim_start_matches("interface_");
                     if name.is_empty()
@@ -566,6 +594,8 @@ impl Config {
                         port,
                         priority,
                         enabled,
+                        proxy_lan: None,
+                        proxy_port: None,
                         beacon_enabled: true,
                         beacon_path: Vec::new(),
                     });
@@ -586,6 +616,8 @@ impl Config {
                 port: c.port,
                 priority: 100,
                 enabled: true,
+                proxy_lan: None,
+                proxy_port: None,
                 beacon_enabled: true,
                 beacon_path: Vec::new(),
             });
@@ -621,7 +653,17 @@ impl Config {
                 }
             }
         }
+        let mut ports = std::collections::HashSet::new();
         for interface in &mut interfaces {
+            if let Some((port, lan)) = proxies.remove(&interface.name.to_ascii_lowercase()) {
+                interface.proxy_port = Some(port);
+                interface.proxy_lan = lan;
+            }
+            if let Some(port) = interface.proxy_port
+                && !ports.insert(port)
+            {
+                return Err("TNC Proxy: duplicate TCP port".into());
+            }
             if let Some((enabled, path)) =
                 beacon_profiles.remove(&interface.name.to_ascii_lowercase())
             {
@@ -637,6 +679,23 @@ impl Config {
                             .iter()
                             .any(|name| name.eq_ignore_ascii_case(&interface.name))
                     });
+            }
+        }
+        if !proxies.is_empty() {
+            return Err("TNC Proxy: unknown interface".into());
+        }
+        for i in &interfaces {
+            if i.transport == TransportKind::Tcp
+                && let Some((host, port)) = i.endpoint.rsplit_once(':')
+                && (host.eq_ignore_ascii_case("localhost")
+                    || host.starts_with("127.")
+                    || host == "0.0.0.0"
+                    || interfaces
+                        .iter()
+                        .any(|other| other.proxy_lan.is_some_and(|ip| ip.to_string() == host)))
+                && port.parse::<u16>().is_ok_and(|p| ports.contains(&p))
+            {
+                return Err("TNC Proxy: local TNC loop".into());
             }
         }
         if !beacon_profiles.is_empty() {
@@ -732,6 +791,13 @@ pub fn encode(config: &Config) -> String {
             interface.enabled,
             interface.description
         ));
+        if let Some(port) = interface.proxy_port {
+            let suffix = interface
+                .proxy_lan
+                .map(|ip| format!(",{ip}"))
+                .unwrap_or_default();
+            lines.push(format!("proxy_{}={port}{suffix}", interface.name));
+        }
         let path = interface
             .beacon_path
             .iter()

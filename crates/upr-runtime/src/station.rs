@@ -30,6 +30,7 @@ use std::{
 };
 
 struct Interface {
+    proxy: crate::proxy::Proxy,
     config: InterfaceConfig,
     transport: Option<Transport>,
     connector: Connector,
@@ -405,6 +406,7 @@ impl Station {
                 .interfaces
                 .iter()
                 .map(|c| Interface {
+                    proxy: Default::default(),
                     config: c.clone(),
                     transport: None,
                     connector: Connector::default(),
@@ -533,6 +535,7 @@ impl Station {
                 format!("Interfejs {name} · {error}"),
             );
         }
+        self.interfaces[id].proxy = Default::default();
         self.interfaces[id].transport = None;
         self.interfaces[id].error = error.clone();
         self.interfaces[id].connector.reset(retry);
@@ -551,8 +554,10 @@ impl Station {
         if let Some(i) = self.interfaces.get_mut(route)
             && let Some(t) = &mut i.transport
         {
-            match t.send(i.config.port, &frame.encode()) {
+            let bytes = frame.encode();
+            match t.send(i.config.port, &bytes) {
                 Ok(()) => {
+                    i.proxy.broadcast(&bytes, None);
                     self.tx += 1;
                     let name = self.interfaces[route].config.name.clone();
                     self.statistics.tx(&name);
@@ -822,6 +827,17 @@ impl Station {
                     }
                 }
             }
+            let i = &mut self.interfaces[id];
+            if i.config.proxy_port.is_some() && (self.stopping || i.transport.is_none()) {
+                i.proxy = Default::default();
+            } else if let (Some(t), Some(port)) = (&mut i.transport, i.config.proxy_port) {
+                i.proxy.poll(port, i.config.proxy_lan, now, |data| {
+                    if t.queued_frames() >= 8 || data.len() > 4096 {
+                        return Err(std::io::ErrorKind::WouldBlock.into());
+                    }
+                    t.send(i.config.port, data)
+                });
+            }
             let frames = match &mut self.interfaces[id].transport {
                 Some(t) => match t.poll() {
                     Ok(f) => f,
@@ -836,6 +852,7 @@ impl Station {
                 if kind & 15 != 0 || kind >> 4 != self.interfaces[id].config.port {
                     continue;
                 }
+                self.interfaces[id].proxy.broadcast(&bytes, None);
                 let decoded = (|| {
                     let source = Frame::peek_source(&bytes)?;
                     let dest = Frame::peek_destination(&bytes)?;
@@ -1690,6 +1707,17 @@ impl Station {
                         ("port", interface.port.to_string()),
                         ("priority", interface.priority.to_string()),
                         ("enabled", interface.enabled.to_string()),
+                        (
+                            "proxyPort",
+                            interface.proxy_port.unwrap_or_default().to_string(),
+                        ),
+                        (
+                            "proxyLan",
+                            js(&interface
+                                .proxy_lan
+                                .map(|ip| ip.to_string())
+                                .unwrap_or_default()),
+                        ),
                         ("beaconEnabled", interface.beacon_enabled.to_string()),
                         ("beaconPath", js(&path)),
                     ])
@@ -1815,6 +1843,11 @@ impl Station {
                     self.automatic.apply_config(&config, self.now());
                     for (interface, settings) in self.interfaces.iter_mut().zip(&config.interfaces)
                     {
+                        if interface.config.proxy_port != settings.proxy_port
+                            || interface.config.proxy_lan != settings.proxy_lan
+                        {
+                            interface.proxy = Default::default();
+                        }
                         interface.config = settings.clone();
                     }
                     self.engine.accept = config.accept && self.incoming_profile() != 4;
@@ -2163,7 +2196,12 @@ impl Station {
                                 .map_or(0, Transport::invalid_frames)
                                 .to_string(),
                         ),
-                        ("error", js(&i.error)),
+                        (
+                            "proxyPort",
+                            i.config.proxy_port.unwrap_or_default().to_string(),
+                        ),
+                        ("proxyClients", i.proxy.clients().to_string()),
+                        ("error", js(i.proxy.error.as_deref().unwrap_or(&i.error))),
                     ])
                 })),
             ),

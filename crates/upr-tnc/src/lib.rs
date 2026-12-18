@@ -90,6 +90,14 @@ impl Connection {
             written: 0,
         }
     }
+    /// Accepted KISS client. Keep its decoder and bounded queue independent.
+    pub fn from_client(socket: TcpStream) -> io::Result<Self> {
+        socket.set_nonblocking(true)?;
+        socket.set_nodelay(true)?;
+        let mut client = Self::new(Box::new(socket));
+        client.decoder = Decoder::with_limit(Direction::ToTnc, MAX_KISS);
+        Ok(client)
+    }
     /// May block on device setup. Call from the connector worker.
     pub fn open(endpoint: &Endpoint) -> io::Result<Self> {
         endpoint.open().map(Self::new)
