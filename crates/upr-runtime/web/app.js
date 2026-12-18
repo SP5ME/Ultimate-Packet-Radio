@@ -38,9 +38,59 @@ staticTranslations['Wyświetl pasek obecności operatora']='Show operator presen
 staticTranslations['Zaloguj się, aby otworzyć stację.']='Log in to open the station.';staticTranslations['Konto operatora']='Operator account';staticTranslations['Zmień login i hasło']='Change login and password';staticTranslations['Wyloguj']='Log out';
 staticTranslations['Status połączenia z TNC']='TNC connection status';staticTranslations['Interfejsy TNC']='TNC interfaces';staticTranslations['Telegram']='Telegram';staticTranslations['Włącz powiadomienia Telegram']='Enable Telegram notifications';staticTranslations['Włącz powiadomienia Telegram']='Enable Telegram notifications';staticTranslations['Token bota Telegram']='Telegram bot token';staticTranslations['Czat lub kanał']='Chat or channel';staticTranslations['Zapisz token']='Save token';staticTranslations['Wykryj czat']='Discover chat';staticTranslations['Wyślij test']='Send test';staticTranslations['Jak podłączyć Telegram?']='How to connect Telegram?';staticTranslations['Wyłączony']='Disabled';staticTranslations['Brak tokenu']='Token missing';staticTranslations['Oczekiwanie na czat']='Waiting for chat';staticTranslations['Skonfigurowany']='Configured';staticTranslations['Powiadomienia']='Notifications';staticTranslations['W aplikacji']='In app';staticTranslations['Dymek']='System notification';staticTranslations['Dźwięk']='Sound';staticTranslations['Nowe połączenie']='New connection';staticTranslations['Nowe połączenie przychodzące']='Incoming connection';staticTranslations['Nowe połączenie wychodzące']='Outgoing connection';staticTranslations['Nowa wiadomość w terminalu']='New terminal message';staticTranslations['Rozłączenie']='Disconnected';staticTranslations['Nowa wiadomość MailBox']='New MailBox message';staticTranslations['Odebrany plik YAPP']='YAPP file received';staticTranslations['Utrata połączenia z TNC']='TNC connection lost';staticTranslations['Błąd krytyczny stacji']='Critical station error';staticTranslations['Wybierz kanały dla każdego zdarzenia. Dymki i dźwięki działają w aplikacji desktopowej, a statusy są dostępne także w panelu WWW.']='Choose channels for each event. System notifications and sounds work in the desktop app; statuses are also available in the web panel.';staticTranslations['Brak']='None';staticTranslations['1 dzwonek']='1 tone';staticTranslations['2 dzwonki']='2 tones';staticTranslations['3 dzwonki']='3 tones';staticTranslations['Panel WWW i dostęp']='Web panel and access';staticTranslations['Dostęp operatora']='Operator access';staticTranslations['Statystyki']='Statistics';
 staticTranslations['Znajdź trasę']='Find route';staticTranslations['Wpisz znak stacji.']='Enter a station callsign.';staticTranslations['Trasa do stacji jest nieznana. Wprowadź ręcznie parametry.']='The route to the station is unknown. Enter the parameters manually.';
+Object.assign(staticTranslations, {
+  "Wybierz stację, aby rozpocząć": "Choose a station to connect",
+  "Gotowy na nową łączność": "Ready to connect",
+  "Połącz się ze stacją lub poczekaj na połączenie przychodzące.": "Connect to a station or wait for an incoming connection.",
+  "Źródło ramki może znajdować się za digipeaterem. Proponowana trasa nie gwarantuje zestawienia połączenia.": "The sender may be behind a digipeater. The suggested route may fail.",
+  "Odbiór działa również przy zamkniętej przeglądarce": "Reception continues when the browser is closed",
+  "+ Nowa wiadomość": "+ New message",
+  "Wysłane": "Sent",
+  "Każdy status": "Any status",
+  "Odśwież ↻": "Refresh ↻",
+  "Zapis wymaga rozłączenia sesji": "Disconnect sessions before saving",
+  "Próby N2": "N2 retries",
+  "Nowa łączność": "New connection",
+  "Połącz wybraną sesję ze stacją AX.25.": "Connect the selected session to an AX.25 station.",
+  "Połącz ze stacją ↗": "Connect to station ↗",
+  "Treść": "Body",
+  "KISS · status połączenia z TNC": "KISS · TNC connection status",
+  "Wyślij plik YAPP": "Send YAPP file",
+  "Szukaj w nadawcy, adresacie, temacie i treści": "Search sender, recipient, subject and body",
+  "Wpisz wiadomość do stacji…": "Enter a message to the station…",
+  "Ponów połączenie": "Reconnect",
+  "wykryj automatycznie lub wpisz @kanał": "Detect automatically or enter @channel",
+  "Stan komunikacji panelu WWW z API stacji; nie oznacza połączenia radiowego z TNC.": "Web panel connection to the station API. Check TNC status separately.",
+  "YAPP 1.1 · wysyłanie z sesji: do 16 MiB · odbiór: do 1 GiB. Pliki są przechowywane na serwerze.": "YAPP 1.1 · send up to 16 MiB · receive up to 1 GiB. Files are stored on the server.",
+  "Niezależna stacja packet radio": "Standalone packet radio station"
+});
+Object.assign(staticTranslations, {
+  "Wyślij": "Send",
+  "Enter wysyła wiadomość": "Press Enter to send",
+  "Ścieżka digi": "Digipeater path",
+  "Treść broadcastu": "Broadcast message",
+  "Największe": "Largest",
+  "Nie odebrano jeszcze żadnych plików": "No files received yet",
+  "Nowe połączenie przychodzące": "New incoming connection",
+  "Nowe połączenie wychodzące": "New outgoing connection",
+  "Nowa wiadomość w terminalu": "New terminal message",
+  "Rozłączenie": "Disconnection",
+  "Nowa wiadomość MailBox": "New MailBox message",
+  "Połączenie z TNC": "TNC connected",
+  "Rozłączenie TNC": "TNC disconnected",
+  "Błąd krytyczny stacji": "Critical station error",
+  "Panel połączony": "Panel connected"
+});
 function translateDom(){const reverse=Object.fromEntries(Object.entries(staticTranslations).map(([pl,en])=>[en,pl]));const map=state.language==='pl'?reverse:staticTranslations;const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);nodes.forEach(n=>{
  if(n.parentElement.closest('textarea,pre,tbody,#history,.monitor-body,#notification-center,#peer,#read-dialog,#notification-list,#notification-latest,#error,.interface-title,.message,.session,.toast'))return;
- const value=n.nodeValue.trim();if(Object.hasOwn(map,value))n.nodeValue=n.nodeValue.replace(value,map[value]);});}
+ const value=n.nodeValue.trim();if(Object.hasOwn(map,value))n.nodeValue=n.nodeValue.replace(value,map[value]);});
+ for(const element of document.querySelectorAll('[title],[placeholder],[aria-label]')){
+   for(const attribute of ['title','placeholder','aria-label']){
+     const value=element.getAttribute(attribute);
+     if(Object.hasOwn(map,value))element.setAttribute(attribute,map[value]);
+   }
+ }
+}
 function applyCatalog(){const c=state.catalog;if(!c['view.terminal.heading'])return;setText('.nav-label',c['nav.station']);setText('.sidebar-bottom strong',c['nav.packet']);setText('.sidebar-bottom p',c['nav.subtitle']);const nav={terminal:'Terminal',stats:'Statystyki',monitor:'Monitor',heard:'MHeard',mail:'MailBox',files:'YAPP',interfaces:'TNC interfaces',settings:'Ustawienia',diagnostics:'Diagnostyka'};Object.entries(nav).forEach(([view,fallback])=>{const b=document.querySelector(`[data-view="${view}"]`);if(b){const text=[...b.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());if(text)text.textContent=` ${c[`view.${view}.title`]||fallback} `;}});const v=names[state.view];if(v){$('page-name').textContent=c[`view.${state.view}.title`]||v[0];$('heading').replaceChildren(document.createTextNode(c[`view.${state.view}.heading`]||v[1]),node('span','','.'));$('subtitle').textContent=c[`view.${state.view}.subtitle`]||v[2];}setText('.settings-form .panel-head h2',c['settings.title']);setText('#config-save',c['settings.save']);setText('#interface-add',c['settings.add']);setText('#config-import',c['settings.import']);setText('#config-export',c['settings.export']);setLabel('settings-callsign',c['settings.callsign']);setLabel('settings-myname',c['settings.myname']);setLabel('settings-language',c['settings.language']);translateDom();fixSettingsHeadings();}
 function node(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function svgIcon(id,cls='icon'){const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.classList.add(...cls.split(/\s+/).filter(Boolean));icon.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href',`/icons.svg#${id}`);icon.append(use);return icon;}
@@ -351,7 +401,7 @@ function renderInterfacesTable(container,items){
   if(container.dataset.renderKey===key)return;
   const wrap=node('div','table-wrap'),table=node('table','interfaces-table');
   const head=node('thead'),header=node('tr');
-  ['Nazwa','Opis','Adres / urządzenie','Status',c['tx.queued'],c['tx.written'],c['tx.invalid'],'Błąd']
+  ['Nazwa','Opis','Adres / urządzenie','Status',c['tx.queued'],c['tx.written'],c['tx.invalid'],state.language==='pl'?'Błąd':'Error']
     .forEach(label=>header.append(node('th','',label)));
   header.children[5].title=c['tx.hint'];
   head.append(header);
@@ -847,7 +897,7 @@ document.addEventListener('visibilitychange',sendHeartbeat);
 heartbeatTimer=setInterval(sendHeartbeat,30000);
 request('config/details').then(details=>loadLanguage(details.language)).catch(()=>loadLanguage('en'));
 function ensureDiagnostics(){if($('view-diagnostics'))return;const nav=node('button','nav');nav.dataset.view='diagnostics';nav.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#pulse"></use></svg> Diagnostyka';nav.addEventListener('click',()=>showView('diagnostics'));document.querySelector('nav').append(nav);const view=node('section','view');view.id='view-diagnostics';view.hidden=true;const panel=node('section','panel');panel.innerHTML='<div class="panel-head"><h2>Diagnostyka stacji</h2><button id="diagnostics-refresh" class="button secondary small" type="button">Odśwież</button></div><div class="panel-content"><div id="diagnostics-body" class="monitor-body">Ładowanie…</div></div>';view.append(panel);document.querySelector('main').append(view);$('diagnostics-refresh').onclick=()=>guard(loadDiagnostics);}
-async function loadDiagnostics(){ensureDiagnostics();const [s,w,b]=await Promise.all([request('state',{method:'GET'}),request('web/details'),request('build-info',{method:'GET'})]);const values=[`Wersja aplikacji: ${b.version}`,`Znak stacji: ${s.callsign||'nie ustawiono'}`,`Czas pracy: ${s.uptime}s`,`RX / TX: ${s.rx} / ${s.tx}`,`Sesje aktywne: ${s.sessions.filter(x=>x.state!=='Idle').length} / ${s.sessions.length}`,`Interfejsy: ${s.interfaces.filter(x=>x.online).length} online / ${s.interfaces.length}`,`Plik WWW: ${w.path}`,`Nasłuch WWW: ${w.bind}`,`Plik tokenu: ${w.tokenFile||'brak (tylko lokalny dostęp)'}`];rows($('diagnostics-body'),values.map(x=>node('div','',x)));
+async function loadDiagnostics(){ensureDiagnostics();const [s,w,b]=await Promise.all([request('state',{method:'GET'}),request('web/details'),request('build-info',{method:'GET'})]);const c=state.catalog;const values=[`${c['diagnostics.version']}: ${b.version}`,`${c['diagnostics.call']}: ${s.callsign||c['diagnostics.unset']}`,`${c['diagnostics.uptime']}: ${s.uptime}s`,`RX / TX: ${s.rx} / ${s.tx}`,`${c['diagnostics.sessions']}: ${s.sessions.filter(x=>x.state!=='Idle').length} / ${s.sessions.length}`,`${c['diagnostics.interfaces']}: ${s.interfaces.filter(x=>x.online).length} online / ${s.interfaces.length}`,`${c['diagnostics.webFile']}: ${w.path}`,`${c['diagnostics.bind']}: ${w.bind}`,`${c['diagnostics.token']}: ${w.tokenFile||c['diagnostics.local']}`];rows($('diagnostics-body'),values.map(x=>node('div','',x)));
   const entries=await request('diagnostics/ax25');
   const body=$('diagnostics-body');
   body.append(node('h3','',state.catalog['diag.ax25']));
@@ -894,7 +944,7 @@ async function loadFiles(){
   if(!toolbar){toolbar=node('div','files-toolbar');toolbar.id='files-toolbar';const search=node('input');search.type='search';search.placeholder='Szukaj pliku';search.id='files-search';const sort=node('select');sort.id='files-sort';sort.innerHTML='<option value="name">Nazwa</option><option value="newest">Najnowsze</option><option value="largest">Największe</option>';const views=node('div','files-view-toggle');const listView=button('Lista',()=>{state.filesView='list';localStorage.setItem('yapp-view','list');loadFiles();});listView.id='files-view-list';const gridView=button('Kafelki',()=>{state.filesView='grid';localStorage.setItem('yapp-view','grid');loadFiles();});gridView.id='files-view-grid';views.append(listView,gridView);toolbar.append(search,sort,views);list.parentElement.insertBefore(toolbar,list);}
   state.filesView=state.filesView||localStorage.getItem('yapp-view')||'list';$('files-view-list').classList.toggle('active',state.filesView==='list');$('files-view-grid').classList.toggle('active',state.filesView==='grid');list.className=`files-list ${state.filesView==='grid'?'files-list-grid':'files-list-list'}`;
   const query=($('files-search')?.value||'').trim().toLowerCase();const sortBy=$('files-sort')?.value||'name';const filtered=files.filter(f=>String(f.name).toLowerCase().includes(query)).slice().sort((a,b)=>sortBy==='newest'?Number(b.modified||0)-Number(a.modified||0):sortBy==='largest'?Number(b.size||0)-Number(a.size||0):String(a.name).localeCompare(String(b.name)));
-  let summary=$('files-summary');if(!summary){summary=node('div','files-summary');summary.id='files-summary';list.parentElement.insertBefore(summary,list);}summary.textContent=meta?`Pliki: ${meta.count} / ${meta.maxFiles} · zajęte miejsce: ${Number(meta.usedBytes||0).toLocaleString()} B`:'';
+  let summary=$('files-summary');if(!summary){summary=node('div','files-summary');summary.id='files-summary';list.parentElement.insertBefore(summary,list);}summary.textContent=meta?`${state.language==='pl'?'Pliki':'Files'}: ${meta.count} / ${meta.maxFiles} · ${state.language==='pl'?'zajęte miejsce':'space used'}: ${Number(meta.usedBytes||0).toLocaleString(state.language)} B`:'';
   let listHeader=$('files-list-header');if(!listHeader){listHeader=node('div','files-list-header');listHeader.id='files-list-header';listHeader.innerHTML='<span>Typ</span><span>Nazwa</span><span>Rozmiar</span><span>Odebrano</span><span>Akcje</span>';list.parentElement.insertBefore(listHeader,list);}listHeader.hidden=state.filesView!=='list';
   const items=filtered.map(f=>{const row=node('div','file-row');const date=f.modified?new Date(Number(f.modified)*1000).toLocaleString():'';const kind=node('span','file-type-icon',yappFileKind(f.name));const info=node('div','file-info');info.append(node('strong','',f.name));const size=node('span','file-size',Number(f.size||0).toLocaleString()+' B');const received=node('span','file-date',date);const actions=node('div','file-actions');actions.append(button('Podgląd',()=>previewYappFile(f.name)),button('Pobierz ↓',async()=>{const res=await fetch('/api/file?'+new URLSearchParams({name:f.name}),{headers:headers()});if(!res.ok)throw Error('Nie udało się pobrać pliku');download(await res.blob(),f.name);}));const del=button('Usuń',async()=>{if(active)throw Error('Nie można usuwać pliku podczas aktywnego transferu');await request('files/delete',{body:{name:f.name}});await loadFiles();});del.disabled=active;actions.append(del);row.append(kind,info,size,received,actions);return row;});
   rows(list,items.length?items:[node('div','quiet-empty','Nie odebrano jeszcze żadnych plików')]);
