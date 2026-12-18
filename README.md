@@ -1,97 +1,50 @@
-# Ultimate Packet Radio (UPR) — rodzina aplikacji packet radio
+# Ultimate Packet Radio (UPR)
 
 [English version](#english-version)
 
-Ultimate Packet Radio (UPR) to rodzina powiązanych aplikacji i narzędzi dla krótkofalowców
-korzystających z packet radio, AX.25 oraz transportu KISS. Projekty są
-rozdzielone na osobne repozytoria, ale mają wspólną nazwę, branding i kierunek
-rozwoju.
+Ultimate Packet Radio to rodzina aplikacji packet radio dla krótkofalowców. W tym repozytorium rozwijamy nową generację UPR Station i UPR Terminal na wspólnym silniku AX.25/KISS napisanym w Rust.
 
-## Aktualny stan
+| Aplikacja | Przeznaczenie | Pakiety testowe |
+| --- | --- | --- |
+| **UPR Terminal** | Samodzielna aplikacja desktopowa operatora. Łączy się bezpośrednio z TNC. | Windows x64 (`*-setup.exe`), Linux (`.deb`) i macOS (`.dmg`). [Terminal desktop][desktop-ci] |
+| **UPR Station** | Stacja bez środowiska graficznego, zarządzana przez panel WWW. | Linux x86_64, ARM64 i ARMv7, w tym odpowiednie konfiguracje Raspberry Pi. [Station Linux][station-ci] |
 
-Opublikowane są obecnie repozytoria `UPR Station` i `UPR Terminal`. Ta strona
-będzie uzupełniana dopiero wtedy, gdy dany projekt zostanie przeznaczony do
-publikacji i będzie miał potwierdzony adres repozytorium.
+## Pobieranie i pierwsze uruchomienie
 
-| Projekt | Aktualny stan | Repozytorium | Ostatni release do pobrania |
-| --- | --- | --- | --- |
-| **UPR Terminal** | Desktopowa aplikacja packet radio z interfejsem Tauri dla Windows 10/11 x86-64, Windows 10 32-bit, macOS 10.15+ i Linux x86-64, z obsługą AX.25/KISS. | [GitHub](https://github.com/SP5ME/UPR-Terminal) | [Pobierz najnowszy release](https://github.com/SP5ME/UPR-Terminal/releases/latest) |
-| **UPR Station** | Serwerowa aplikacja packet radio dla Linuksa, bez GUI systemowego, z panelem WWW oraz obsługą AX.25/KISS. | [GitHub](https://github.com/SP5ME/UPR-Station) | [Pobierz najnowszy release](https://github.com/SP5ME/UPR-Station/releases/latest) |
-| **UPR Node** | Wczesny zalążek projektu. Zakres i forma publikacji nie są jeszcze ustalone. | Jeszcze nieopublikowany | — |
+Otwórz ostatni udany przebieg odpowiedniego workflow dla wersji, którą chcesz sprawdzić. W sekcji **Artifacts** pobierz pakiet pasujący do systemu i architektury. GitHub udostępnia artefakty czasowo jako archiwa ZIP i może wymagać zalogowania. W Windows wypakuj ZIP i uruchom `*-setup.exe`. To kompilacje do testów, których stan opisuje [status projektu](docs/PROJECT-STATUS.md).
 
-Foldery robocze, materiały pomocnicze i projekty wewnętrzne nie są automatycznie
-traktowane jako osobne produkty ani repozytoria publiczne. Lista oraz linki będą
-aktualizowane ręcznie zgodnie z aktualną decyzją dotyczącą publikacji.
+W ustawieniach wpisz własny znak wywoławczy i skonfiguruj interfejs TNC. Aplikacje obsługują KISS przez TCP/IP, Serial/USB i BLE oraz pozwalają korzystać z wielu interfejsów i sesji AX.25. Angielski jest językiem domyślnym, a polski można wybrać w ustawieniach.
 
-## Wspólne założenia
+Natywne skanowanie BLE pozwala wybrać urządzenie z listy i rozpoznać znany profil GATT. Właściciel potwierdził na Windows połączenie z Radtelem z firmware Ferrite i dwukierunkową wymianę wiadomości z BBS. Wyniki dla innych urządzeń i pełna zgodność AX.25 wymagają osobnej weryfikacji.
 
-- projekty korzystają z technologii i protokołów stosowanych w packet radio;
-- AX.25 jest podstawą komunikacji radiowej, a KISS jednym z obsługiwanych
-  sposobów komunikacji z modemem lub TNC;
-- poszczególne aplikacje mają różne role i mogą być rozwijane niezależnie;
-- nazwy, podział projektów i zakres publikacji mogą zmieniać się wraz z rozwojem;
-- funkcje dostępne w konkretnym projekcie należy sprawdzać w jego własnej
-  dokumentacji i pliku README.
+## TNC Proxy
 
-## Status
+W ustawieniach wybranego interfejsu możesz włączyć **TNC Proxy · KISS TCP**, aby inne programy mogły współdzielić ten TNC. Proxy jest domyślnie wyłączone. Po włączeniu nasłuchuje lokalnie, np. na `127.0.0.1:8100`. Klient używa portu KISS 0. Dostęp z LAN wymaga osobnego włączenia i wskazania prywatnego adresu IPv4 komputera. KISS nie uwierzytelnia klientów, a podłączony program może nadawać. Więcej w [instrukcji testów](docs/MANUAL-TESTS.md#tnc-proxy).
 
-Projekty są rozwijane niezależnie i mogą znajdować się na różnych etapach
-dojrzałości. Aktualny status, ograniczenia oraz instrukcje uruchomienia są
-opisane w repozytoriach poszczególnych aplikacji.
+Zobacz też [dokumentację desktopową](apps/desktop/README.md) i [zasady licencjonowania](docs/LICENSING.md). Własny kod nowej generacji UPR jest objęty licencją [GPL-3.0-only](LICENSE).
 
-## Dla użytkowników i współtwórców
+## English version
 
-To repozytorium pełni funkcję strony głównej rodziny Ultimate Packet Radio (UPR). Szczegółowy
-kod, konfiguracja, budowanie i zgłaszanie problemów powinny być prowadzone w
-odpowiednim repozytorium projektu.
+Ultimate Packet Radio is a suite of amateur packet radio applications. This repository hosts the new generation of UPR Station and UPR Terminal, built on a shared Rust AX.25/KISS engine.
 
----
+| Application | Purpose | Test packages |
+| --- | --- | --- |
+| **UPR Terminal** | Standalone desktop operator application that connects directly to a TNC. | Windows x64 (`*-setup.exe`), Linux (`.deb`) and macOS (`.dmg`). [Terminal desktop][desktop-ci] |
+| **UPR Station** | Headless station managed through a web panel. | Linux x86_64, ARM64 and ARMv7, including suitable Raspberry Pi configurations. [Station Linux][station-ci] |
 
-<a id="english-version"></a>
+### Download and setup
 
-# Ultimate Packet Radio (UPR) — packet radio application family
+Open the latest successful workflow run for the version you want to test. Under **Artifacts**, download the package for your operating system and architecture. GitHub serves artifacts as ZIP archives for a limited time and may require sign-in. On Windows, extract the ZIP and run `*-setup.exe`. These are test builds. See the [project status](docs/PROJECT-STATUS.md) for current validation results.
 
-Ultimate Packet Radio (UPR) is a family of related applications and tools for amateur radio
-operators using packet radio, AX.25 and KISS transport. The projects are kept
-in separate repositories, while sharing a common name, branding and overall
-direction.
+In settings, enter your callsign and configure a TNC interface. Both applications support KISS over TCP/IP, serial/USB and BLE, with multiple TNC interfaces and AX.25 sessions. English is the default language. Polish is available in settings.
 
-## Current status
+Native BLE scanning lists nearby devices and recognizes known GATT profiles. The project owner verified a Windows connection to a Radtel radio running Ferrite and exchanged messages with a BBS in both directions. Other devices and full AX.25 conformance need separate validation.
 
-The `UPR Station` and `UPR Terminal` application repositories are currently
-published. This page will be expanded only when a project is explicitly
-selected for publication and its repository address has been confirmed.
+### TNC Proxy
 
-| Project | Current status | Repository | Latest release download |
-| --- | --- | --- | --- |
-| **UPR Terminal** | A desktop packet radio application with a Tauri interface for Windows 10/11 x86-64, Windows 10 32-bit, macOS 10.15+ and Linux x86-64, with AX.25/KISS support. | [GitHub](https://github.com/SP5ME/UPR-Terminal) | [Download latest release](https://github.com/SP5ME/UPR-Terminal/releases/latest) |
-| **UPR Station** | A Linux server application for packet radio, without a system GUI, with a web panel and AX.25/KISS support. | [GitHub](https://github.com/SP5ME/UPR-Station) | [Download latest release](https://github.com/SP5ME/UPR-Station/releases/latest) |
-| **UPR Node** | An early project seed. Its scope and publication form have not yet been decided. | Not published yet | — |
+Enable **TNC Proxy · KISS TCP** on an individual interface to share its TNC with other applications. The proxy is off by default. When enabled, it listens on loopback, for example `127.0.0.1:8100`. Clients use KISS port 0. LAN access requires explicit opt-in and the computer's private IPv4 address. KISS clients are unauthenticated and can transmit. See the [manual tests](docs/MANUAL-TESTS.md#tnc-proxy) for details.
 
-Working folders, supporting materials and internal projects are not
-automatically treated as separate products or public repositories. The list and
-links will be updated manually according to the current publication decisions.
+See the [desktop documentation](apps/desktop/README.md) and [licensing notes](docs/LICENSING.md). UPR-owned code in the new generation is licensed under [GPL-3.0-only](LICENSE).
 
-## Shared principles
-
-- the projects use technologies and protocols used in packet radio;
-- AX.25 is the basis for radio communication, while KISS is one of the
-  supported ways to communicate with a modem or TNC;
-- individual applications have different roles and can be developed
-  independently;
-- project names, boundaries and publication scope may change as development
-  progresses;
-- features available in a particular project should be verified in that
-  project's own documentation and README.
-
-## Status
-
-The projects are developed independently and may be at different maturity
-levels. Current status, limitations and setup instructions are documented in
-the repositories of the individual applications.
-
-## For users and contributors
-
-This repository is the home page for the Ultimate Packet Radio (UPR) family. Detailed code,
-configuration, build instructions and issue tracking should be handled in the
-repository of the relevant project.
+[desktop-ci]: https://github.com/SP5ME/Ultimate-Packet-Radio/actions/workflows/desktop.yml
+[station-ci]: https://github.com/SP5ME/Ultimate-Packet-Radio/actions/workflows/station.yml
