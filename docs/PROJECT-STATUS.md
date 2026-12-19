@@ -1,6 +1,6 @@
 # Stabilizacja Station i Terminala
 
-Wspólne wydanie v0.1.5 obejmuje [instalator Station i README](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/6) oraz [poprawki Monitora EN/PL](https://github.com/SP5ME/Ultimate-Packet-Radio/pull/7). Oba PR scalono do main. [Pakiety i źródła](https://github.com/SP5ME/Ultimate-Packet-Radio/releases/tag/v0.1.5).
+Wersja v0.1.6 obejmuje [zmiany Terminala i Station](CHANGELOG.md#v016). Powiadomienia o nowych wydaniach wymagają jednorazowego ręcznego przejścia z v0.1.5.
 
 **Następny krok** — [próby właściciela](MANUAL-TESTS.md). Po zgłoszeniu odtwórz błąd na wskazanej wersji, dodaj regresję i popraw tylko właściwy komponent. Bez dużej przebudowy, scalania i wydania.
 

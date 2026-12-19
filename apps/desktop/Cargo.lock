@@ -4363,7 +4363,7 @@ dependencies = [
 
 [[package]]
 name = "ultimatepr-station-desktop"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "getrandom 0.3.4",
  "rfd",
@@ -4444,7 +4444,7 @@ version = "0.1.0"
 
 [[package]]
 name = "upr-runtime"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "argon2",
  "getrandom 0.3.4",

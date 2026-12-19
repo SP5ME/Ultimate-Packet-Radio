@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.6
+
 ### Added / Dodano
 - Optional one-time GitHub release check at startup with a direct download link. / Opcjonalne sprawdzenie wydania na GitHubie raz przy starcie z przyciskiem pobierania.
 
