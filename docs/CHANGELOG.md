@@ -11,6 +11,7 @@
 - **Terminal, Station** — W zakładce Interfejsy TNC można ponownie połączyć wybrany TNC bez przerywania pracy pozostałych. Reset kończy sesje AX.25 i połączenia proxy tego interfejsu.
 
 ### Changed / Zmieniono
+- Ping with your own callsign checks for a repeat over the full digi path. / Ping własnego znaku sprawdza powrót ramki przez całą trasę digi.
 - Removed sample callsigns and paths from forms. / Usunięto przykładowe znaki i trasy z formularzy.
 
 - **Terminal, Station** — Po nawiązaniu połączenia wychodzącego kursor trafia do pola wiadomości w wybranej sesji. Połączenia przychodzące nie zmieniają położenia kursora.

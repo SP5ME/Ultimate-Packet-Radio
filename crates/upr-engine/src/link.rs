@@ -260,13 +260,20 @@ impl Engine {
             .map(Peer::snapshot)
     }
     fn create(&mut self, r: Route, remote: Address) -> Result<Peer, Error> {
+        if remote == self.local {
+            return Err(Error::Configuration);
+        }
+        self.new_peer(r, remote)
+    }
+
+    fn new_peer(&mut self, r: Route, remote: Address) -> Result<Peer, Error> {
         let binding = self
             .routes
             .iter()
             .find(|b| b.route == r)
             .ok_or(Error::Stale)?;
         let cfg = binding.config.ok_or(Error::Stale)?;
-        if remote.ssid > 15 || remote == self.local {
+        if remote.ssid > 15 {
             return Err(Error::Configuration);
         }
         self.next = self.next.checked_add(1).ok_or(Error::Full)?;
@@ -524,7 +531,12 @@ impl Engine {
         path: Vec<ax25::Hop>,
     ) -> ResultSet {
         self.validate_path(r, &path)?;
-        let mut p = self.create(r, remote)?;
+        // A routed self-probe is a single TEST command, never a session.
+        if remote == self.local && (path.is_empty() || path.iter().any(|h| h.address == self.local))
+        {
+            return Err(Error::Configuration);
+        }
+        let mut p = self.new_peer(r, remote)?;
         p.path = path;
         if p.cfg.revision == Revision::V20 || info.len() > 1024 {
             return Err(Error::Configuration);

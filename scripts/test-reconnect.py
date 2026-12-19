@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Run with Playwright and Chromium after building the Terminal radio_host example."""
+import select
 import socket
 import json
 import os
@@ -69,14 +70,16 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         page.locator("#ping-call").fill("PEER-2")
         page.locator("#ping-via").fill("DIGI-1")
         page.locator("#ping-start").click()
-        wire = bytearray()
-        while len(wire) < 3 or wire[-1] != 192:
-            chunk = peer.recv(256)
-            assert chunk
-            wire.extend(chunk)
-        assert wire[:2] == b"\xc0\x00"
-        data = wire[2:-1].replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb")
+        def read_probe():
+            wire = bytearray()
+            while len(wire) < 3 or wire[-1] != 192:
+                chunk = peer.recv(256)
+                assert chunk
+                wire.extend(chunk)
+            assert wire[:2] == b"\xc0\x00"
+            return wire[2:-1].replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb")
 
+        data = read_probe()
         def address(call, flags):
             return bytes(ord(c) << 1 for c in call.ljust(6)) + bytes([flags])
 
@@ -87,6 +90,30 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
                  + address("DIGI", 0xe3) + b"\xf3" + data[22:])
         peer.sendall(b"\xc0\x00" + reply.replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0")
         expect(page.locator("#ping-output")).to_contain_text("Verified echoes 1/1")
+        page.locator("#ping-call").fill("TEST-1")
+        page.locator("#ping-via").fill("")
+        page.locator("#ping-start").click()
+        expect(page.locator("#ping-output")).to_contain_text("Enter a digi path")
+        page.locator("#ping-via").fill("DIGI-1 DIGI-2")
+        page.locator("#ping-start").click()
+        probe = read_probe()
+        assert probe[:29] == (address("TEST", 0xe2) + address("TEST", 0x62)
+                              + address("DIGI", 0x62) + address("DIGI", 0x65) + b"\xf3")
+        def inject(frame):
+            peer.sendall(b"\xc0\x00" + frame.replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0")
+
+        inject(probe)
+        probe[20] |= 128
+        inject(probe)
+        probe[27] |= 128
+        stale = probe.copy()
+        stale[-1] ^= 1
+        inject(stale)
+        page.wait_for_timeout(900)
+        expect(page.locator("#ping-start")).to_be_disabled()
+        inject(probe)
+        expect(page.locator("#ping-output")).to_contain_text("Verified returns 1/1")
+        assert not select.select([peer], [], [], 0.3)[0]
         assert page.evaluate("state.snapshot.sessions.every(s=>s.state==='Idle')")
         page.locator("#ping-dialog [data-close]").click()
         peer.close()

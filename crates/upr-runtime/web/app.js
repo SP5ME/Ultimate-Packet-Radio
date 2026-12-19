@@ -700,6 +700,7 @@ pingForm.onsubmit=async event=>{
   const active=()=>run===pingRun&&pingDialog.open;
   const call=$('ping-call').value.trim().toUpperCase(),via=$('ping-via').value.trim().toUpperCase();
   const port=$('ping-interface').value,count=Number($('ping-count').value);
+  let repeat=false;
   const times=[];
   pingBusy(true);
   pingOutput.textContent='';
@@ -708,7 +709,8 @@ pingForm.onsubmit=async event=>{
     for(let seq=1;seq<=count&&active();seq++){
       const probe=await request('ping',{body:{call,via,interface:port}});
       if(!active())return;
-      pingLine('#'+seq+' '+pingText('queued')+' · '+probe.timeout/1000+' s');
+      repeat=probe.repeat;
+      pingLine('#'+seq+' '+pingText(repeat?'repeatQueued':'queued')+' · '+probe.timeout/1000+' s');
       let result;
       do{
         await new Promise(resolve=>setTimeout(resolve,400));
@@ -719,16 +721,16 @@ pingForm.onsubmit=async event=>{
       if(result.status==='lost'){pingLine(pingText('lost'));return;}
       if(result.status==='reply'){
         times.push(result.ms);
-        pingLine(pingText('reply')+' '+call+' · RTT '+result.ms+' ms');
+        pingLine((repeat?pingText('repeated'):pingText('reply')+' '+call)+' · RTT '+result.ms+' ms');
       }else pingLine(pingText(result.status));
       if(seq<count)await new Promise(resolve=>setTimeout(resolve,2000));
     }
     if(!active())return;
-    pingLine(pingText('matches')+' '+times.length+'/'+count);
+    pingLine(pingText(repeat?'returns':'matches')+' '+times.length+'/'+count);
     if(times.length)pingLine(pingText('stats')+' '+Math.min(...times)+' / '+Math.round(times.reduce((a,b)=>a+b)/times.length)+' / '+Math.max(...times)+' ms');
   }catch(e){
     if(!active())return;
-    const key={'Ping busy':'busy','Local ping':'local','Invalid ping path':'pathError','Invalid SSID':'invalid','Call must be 1-6 letters/digits with optional SSID 0-15':'invalid'}[e.message];
+    const key={'Ping busy':'busy','Self ping path':'selfPath','Local ping':'local','Invalid ping path':'pathError','Invalid SSID':'invalid','Call must be 1-6 letters/digits with optional SSID 0-15':'invalid'}[e.message];
     pingLine(key?pingText(key):friendlyErrorMessage(e));
   }finally{if(active())pingBusy(false);}
 };

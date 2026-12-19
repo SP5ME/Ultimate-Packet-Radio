@@ -31,6 +31,7 @@ use std::{
 
 const PING_TIMEOUT_MS: u64 = 15_000;
 struct Ping {
+    repeat_path: Option<Vec<Call>>,
     remote: Call,
     nonce: [u8; 8],
     started: u64,
@@ -41,6 +42,25 @@ impl Ping {
         self.reply.is_none() && now.saturating_sub(self.started) < PING_TIMEOUT_MS
     }
     fn observe(&mut self, frame: &Frame, local: &Call, now: u64) {
+        if let Some(path) = &self.repeat_path {
+            if self.pending(now)
+                && frame.control == 0xf3
+                && frame.command
+                && !frame.response
+                && frame.source == *local
+                && frame.destination == *local
+                && frame.info == self.nonce
+                && frame.path.len() == path.len()
+                && frame
+                    .path
+                    .iter()
+                    .zip(path)
+                    .all(|((call, h), expected)| *h && call == expected)
+            {
+                self.reply = Some((now.saturating_sub(self.started), true));
+            }
+            return;
+        }
         // AX.25 §4.3.3.8. A TEST response may omit the information field.
         if self.pending(now)
             && frame.control == 0xf3
@@ -1213,11 +1233,10 @@ impl Station {
                     .as_ref()
                     .ok_or("Configure your callsign first")?;
                 let remote: Call = get("call").trim().parse()?;
-                if remote == *local
-                    || self
-                        .mailbox_engine
-                        .as_ref()
-                        .is_some_and(|e| remote == e.local)
+                if self
+                    .mailbox_engine
+                    .as_ref()
+                    .is_some_and(|e| remote == e.local)
                 {
                     return Err("Local ping".into());
                 }
@@ -1227,6 +1246,10 @@ impl Station {
                     .take(9)
                     .map(str::parse)
                     .collect::<Result<Vec<Call>, _>>()?;
+                let repeat = remote == *local;
+                if repeat && (path.is_empty() || path.contains(local)) {
+                    return Err("Self ping path".into());
+                }
                 if path.len() > 8 {
                     return Err("Invalid ping path".into());
                 }
@@ -1243,6 +1266,7 @@ impl Station {
                     .map_err(|e| e.to_string())?;
                 i.proxy.broadcast(&bytes, None);
                 let ping = Ping {
+                    repeat_path: repeat.then_some(path),
                     remote,
                     nonce,
                     started: now,
@@ -1252,6 +1276,7 @@ impl Station {
                 i.ping = Some(ping);
                 self.record_tx(route, &frame.summary(), false);
                 return Ok(Reply::json(json::object([
+                    ("repeat", repeat.to_string()),
                     ("key", js(&key)),
                     ("timeout", PING_TIMEOUT_MS.to_string()),
                 ])));
@@ -2784,6 +2809,7 @@ mod configuration_tests {
         let local: Call = "LOCAL".parse().unwrap();
         let remote: Call = "PEER-2".parse().unwrap();
         let mut ping = Ping {
+            repeat_path: None,
             remote: remote.clone(),
             nonce: *b"12345678",
             started: 500,
