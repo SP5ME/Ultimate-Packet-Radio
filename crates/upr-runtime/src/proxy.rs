@@ -20,21 +20,33 @@ impl Proxy {
         self.peers.iter().flatten().count()
     }
 
-    pub fn broadcast(&mut self, data: &[u8], except: Option<usize>) {
+    #[cfg(test)]
+    pub(crate) fn address(&self) -> std::net::SocketAddr {
+        self.listeners[0].local_addr().unwrap()
+    }
+
+    /// True if at least one client accepted the frame into its queue.
+    pub fn broadcast(&mut self, data: &[u8], except: Option<usize>) -> bool {
+        let mut forwarded = false;
         for (index, slot) in self.peers.iter_mut().enumerate() {
             if Some(index) != except
                 && let Some(peer) = slot
-                && peer
+            {
+                if peer
                     .enqueue(Packet {
                         port: 0,
                         command: Command::Data(data.to_vec()),
                     })
                     .is_err()
-            {
-                // A slow reader must never stall the radio thread.
-                *slot = None;
+                {
+                    // A slow reader must never stall the radio thread.
+                    *slot = None;
+                } else {
+                    forwarded = true;
+                }
             }
         }
+        forwarded
     }
 
     fn listen(port: u16, lan: Option<Ipv4Addr>) -> io::Result<Vec<TcpListener>> {

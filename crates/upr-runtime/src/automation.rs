@@ -136,6 +136,7 @@ pub struct Automation {
     beacon_interfaces: Vec<(String, bool, Vec<crate::ax25::Call>)>,
     interval: u64,
     next_beacon: u64,
+    mailbox_due: Option<(u64, Vec<String>)>,
     input: [Input; SESSIONS],
     closing: [Option<u64>; SESSIONS],
 }
@@ -145,6 +146,7 @@ impl Automation {
         let interval = config.beacon_seconds * 1000;
         if self.interval != interval || self.beacon != config.beacon {
             self.next_beacon = now + interval;
+            self.mailbox_due = None;
         }
         self.name = config.myname.clone();
         self.locator = config.locator.clone();
@@ -183,6 +185,7 @@ impl Automation {
                 })
                 .collect(),
             interval: config.beacon_seconds * 1000,
+            mailbox_due: None,
             next_beacon: now + config.beacon_seconds * 1000,
             input: std::array::from_fn(|_| Input::default()),
             closing: [None; SESSIONS],
@@ -418,15 +421,54 @@ impl Automation {
             info: info.to_vec(),
         }
     }
-    pub fn beacon_events(
+    pub fn station_beacon(
+        &mut self,
+        engine: &Engine,
+        now: u64,
+        ports: &[(String, String, bool)],
+    ) -> Result<Vec<Event>, String> {
+        let events = self.beacon_events(engine, ports, None)?;
+        self.next_beacon = now + self.interval;
+        self.mailbox_due = self.beacon.then(|| {
+            let names = events
+                .iter()
+                .filter_map(|event| match event {
+                    Event::TransmitOn(id, _) => Some(ports[*id].0.clone()),
+                    _ => None,
+                })
+                .collect();
+            (now + self.interval / 2, names)
+        });
+        Ok(events)
+    }
+
+    pub fn mailbox_beacon(
+        &mut self,
+        engine: &Engine,
+        now: u64,
+        ports: &[(String, String, bool)],
+    ) -> Result<Vec<Event>, String> {
+        if self
+            .mailbox_due
+            .as_ref()
+            .is_some_and(|(due, _)| now >= *due)
+            && let Some((_, names)) = self.mailbox_due.take()
+        {
+            return self.beacon_events(engine, ports, Some(&names));
+        }
+        Ok(Vec::new())
+    }
+
+    fn beacon_events(
         &self,
         engine: &Engine,
         ports: &[(String, String, bool)],
+        selected: Option<&[String]>,
     ) -> Result<Vec<Event>, String> {
         let info = self.beacon_info(engine)?;
         let mut events = Vec::new();
         for (index, (name, _, online)) in ports.iter().enumerate() {
-            if !online {
+            if !online || selected.is_some_and(|names| !names.contains(name)) {
                 continue;
             }
             if let Some((_, true, path)) = self
@@ -492,13 +534,81 @@ impl Automation {
         }
         if !ports.iter().any(|(_, _, online)| *online) || quitting {
             self.next_beacon = now + self.interval;
+            self.mailbox_due = None;
         } else if self.beacon && now >= self.next_beacon {
             self.next_beacon = now + self.interval;
-            match self.beacon_events(engine, ports) {
+            self.mailbox_due = None;
+            match self.station_beacon(engine, now, ports) {
                 Ok(events) => out.extend(events),
                 Err(error) => out.push(Event::Notice(0, error)),
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manual_station_beacon_replaces_both_deadlines() {
+        let mut config = Config::parse("callsign=TEST-1\nbeacon_enabled=true\nbeacon_seconds=1800\ninterface_A=127.0.0.1:8001,0,0,true,A\ninterface_B=127.0.0.1:8002,0,0,true,B\n").unwrap();
+        let mut auto = Automation::new(
+            &config,
+            &crate::test_temp_dir("beacons").join("station.conf"),
+            0,
+        )
+        .unwrap();
+        let mut station = Engine::new("TEST-1".parse().unwrap());
+        let mail = Engine::new("TEST-2".parse().unwrap());
+        let mut ports = [
+            ("A".into(), String::new(), true),
+            ("B".into(), String::new(), false),
+        ];
+        let minute = 60_000;
+        let start = 30 * minute;
+        let events = auto.tick_on_interfaces(&mut station, start, &ports, false);
+        assert!(matches!(events.as_slice(), [Event::TransmitOn(0,f)] if f.source == station.local));
+        let manual = start + 10 * minute;
+        let events = auto.station_beacon(&station, manual, &ports).unwrap();
+        assert!(matches!(events.as_slice(), [Event::TransmitOn(0,f)] if f.source == station.local));
+        ports[1].2 = true;
+        for now in [manual, start + 15 * minute, manual + 15 * minute - 1] {
+            assert!(auto.mailbox_beacon(&mail, now, &ports).unwrap().is_empty());
+        }
+        let due = manual + 15 * minute;
+        let events = auto.mailbox_beacon(&mail, due, &ports).unwrap();
+        assert!(matches!(events.as_slice(), [Event::TransmitOn(0,f)] if f.source == mail.local));
+        assert!(
+            auto.mailbox_beacon(&mail, due + 1, &ports)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            auto.tick_on_interfaces(&mut station, start + 30 * minute, &ports, false)
+                .is_empty()
+        );
+        let next = manual + 30 * minute;
+        assert_eq!(
+            auto.tick_on_interfaces(&mut station, next, &ports, false)
+                .len(),
+            2
+        );
+        assert_eq!(
+            auto.mailbox_beacon(&mail, next + 15 * minute, &ports)
+                .unwrap()
+                .len(),
+            2
+        );
+        config.beacon = false;
+        auto.apply_config(&config, next + 16 * minute);
+        auto.station_beacon(&station, next + 17 * minute, &ports)
+            .unwrap();
+        assert!(
+            auto.mailbox_beacon(&mail, next + 32 * minute, &ports)
+                .unwrap()
+                .is_empty()
+        );
     }
 }

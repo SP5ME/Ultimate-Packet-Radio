@@ -1,5 +1,25 @@
 # Historia zmian
 
+## Unreleased
+
+### Added / Dodano
+
+- **Terminal, Station** — Monitor i eksport oznaczają prefiksem `PROXY` ramki klientów zakolejkowane do TNC oraz ramki odebrane z TNC zakolejkowane dla klientów. Liczniki TX uwzględniają ruch klientów.
+
+- **Terminal, Station** — W zakładce Interfejsy TNC można ponownie połączyć wybrany TNC bez przerywania pracy pozostałych. Reset kończy sesje AX.25 i połączenia proxy tego interfejsu.
+
+### Changed / Zmieniono
+
+- **Terminal, Station** — Po nawiązaniu połączenia wychodzącego kursor trafia do pola wiadomości w wybranej sesji. Połączenia przychodzące nie zmieniają położenia kursora.
+
+- **Terminal, Station** — Po błędach BLE kolejne próby następują po 1–30 s. Monitor pokazuje numer próby, czas oczekiwania i dostępny opis błędu. Windows ponawia też wyszukiwanie zapisanego urządzenia i żąda utrzymania aktywnego połączenia GATT, jeśli system na to pozwala.
+
+- **Terminal, Station** — Beacon MailBoxa przypada w połowie interwału stacji. Ręczne wysłanie nadaje tylko beacon stacji i rozpoczyna nowy cykl, jeśli automatyka jest włączona.
+
+### Fixed / Naprawiono
+
+- **Terminal, Station** — Błędy ustawień pojawiają się w dymku u góry okna. Można go zamknąć ręcznie. Znika też po 10 sekundach lub po zmianie zakładki.
+
 ## v0.1.5
 
 Pierwsze wspólne wydanie Terminala i Station. Dodano instalator Station przez curl z weryfikacją SHA-256, uzupełniono tłumaczenia Monitora i opublikowano instrukcje instalacji PL/EN.

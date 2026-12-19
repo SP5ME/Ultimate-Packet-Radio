@@ -85,6 +85,64 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         }""")
         page.locator("#monitor-view-export").click()
         assert page.evaluate("window.exportType") == "Text file"
+        page.evaluate("""() => {
+            showView('terminal');
+            const snapshot = structuredClone(state.snapshot);
+            const session = snapshot.sessions[0];
+            const update = (status, incoming=false) => {
+                Object.assign(session, {state:status, incoming, call:'TEST-2'});
+                render(snapshot);
+            };
+            const input = document.getElementById('message');
+            const other = document.getElementById('connect-open');
+            const check = expected => {
+                if(document.activeElement !== expected) throw Error('Unexpected focus: '+document.activeElement.id);
+            };
+            selectOutgoingSession(0);
+            other.focus();
+            update('Negotiating');
+            update('Connecting');
+            check(other);
+            update('Connected');
+            check(input);
+            other.focus();
+            update('Connected');
+            check(other);
+            update('Idle');
+            update('Connected', true);
+            check(other);
+            update('Idle');
+            selectOutgoingSession(0);
+            update('Connecting');
+            update('Connected', true);
+            check(other);
+        }""")
+        page.evaluate("showView('settings')")
+        page.wait_for_selector("#settings-tabs")
+        alert = page.locator("#error")
+        invalid = "error(Error('Call must be 1-6 letters/digits with optional SSID 0-15'))"
+        page.evaluate(invalid)
+        expect(alert).to_be_visible()
+        expect(alert).to_have_css("position", "fixed")
+        expect(alert).to_have_css("border-top-style", "solid")
+        page.set_viewport_size({"width": 390, "height": 520})
+        page.wait_for_timeout(5500)
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        expect(alert).to_be_in_viewport(ratio=0.99)
+        assert alert.bounding_box()["y"] < 40
+        expect(alert).to_be_hidden(timeout=5500)
+        page.evaluate(invalid)
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        alert.get_by_role("button", name="Dismiss error").click(timeout=2000)
+        expect(alert).to_be_hidden(timeout=500)
+        page.evaluate(invalid)
+        expect(alert).to_be_visible()
+        page.evaluate("selectSettingsTab(1)")
+        expect(alert).to_be_hidden(timeout=500)
+        page.evaluate(invalid)
+        expect(alert).to_be_visible()
+        page.evaluate("showView('terminal')")
+        expect(alert).to_be_hidden(timeout=500)
         assert not errors, errors
     finally:
         proc.terminate()

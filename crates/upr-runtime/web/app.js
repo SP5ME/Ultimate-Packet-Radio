@@ -224,7 +224,35 @@ function friendlyErrorMessage(exception){
   if(/required|wymag|required field|brak/i.test(raw))return 'Brakuje wymaganej wartości. Sprawdź wskazane pole i uzupełnij je.';
   return raw||'Nie udało się zapisać ustawień. Sprawdź wskazane pola i spróbuj ponownie.';
 }
-function error(e){const message=friendlyErrorMessage(e);$('error').textContent=message;$('error').hidden=false;focusSettingsError({...e,message});}
+function dismissError(){
+  clearTimeout(error.timer);
+  $('error').hidden=true;
+  $('error').textContent='';
+}
+function dismissSettingsMessages(){
+  dismissError();
+  clearTimeout(toast.timer);
+  $('toast').hidden=true;
+}
+function error(e){
+  dismissError();
+  const message=friendlyErrorMessage(e);
+  // Validation can select another tab before showing the new message.
+  focusSettingsError({...e,message});
+  $('error').textContent=message;
+  $('error').classList.toggle('settings-alert',state.view==='settings');
+  $('error').hidden=false;
+  if(state.view==='settings'){
+    const close=node('button','dismiss-alert');
+    close.type='button';
+    close.title=state.catalog['settings.dismissError'];
+    close.setAttribute('aria-label',close.title);
+    close.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#close"></use></svg>';
+    close.onclick=dismissError;
+    $('error').replaceChildren(node('span','',message),close);
+    error.timer=setTimeout(dismissError,10000);
+  }
+}
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,3500);}
 let notificationAudioContext=null;
 const notificationVolumeKey='upr-notification-volume';
@@ -340,7 +368,7 @@ $('notification-clear')?.addEventListener('click',()=>{state.notificationDismiss
 $('presence-bar-select')?.addEventListener('change',event=>setPresenceMode(event.target.value));
  $('settings-presence-bar')?.addEventListener('change',event=>{event.target.dataset.changed='true';renderPresenceBar({...state.webDetails,presenceBarEnabled:event.target.checked});});
 document.addEventListener('change',event=>{if(event.target?.id==='settings-presence-bar')event.target.dataset.changed='true';});
-async function guard(fn,onError){try{$('error').hidden=true;await fn();}catch(e){if(onError)onError(e);else error(e);}}
+async function guard(fn,onError){try{dismissError();await fn();}catch(e){if(onError)onError(e);else error(e);}}
 function headers(){const h={'X-Station-Request':'1'};if(state.token)h.Authorization=`Bearer ${state.token}`;return h;}
 async function request(path,{body,raw,query,method='POST'}={}){
   if(path==='web/details')method='POST';
@@ -400,6 +428,7 @@ function collapseSettingsSections(){
   document.querySelectorAll('#view-settings details').forEach(details=>{details.open=false;});
 }
 function showView(view){
+  if(state.view==='settings'&&view!==state.view)dismissSettingsMessages();
   if(view!=='settings')stopActiveScan?.();
   closeHelpPopover();
   if(view==='mail'&&!bool(state.snapshot?.mailboxEnabled))view='terminal';
@@ -409,6 +438,7 @@ function showView(view){
     delete $('heard-table').dataset.renderKey;
     if(state.snapshot)renderHeard(state.snapshot);
   }
+  if(view!=='terminal')pendingMessageFocus=null;
   state.view=view;
   document.querySelectorAll('.view').forEach(n=>n.hidden=n.id!==`view-${view}`);
   document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===view));
@@ -434,8 +464,47 @@ $('setup-note')?.addEventListener('click',()=>{showView('settings');setTimeout((
 $('setup-note')?.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();$('setup-note').click();}});
 document.addEventListener('click',event=>{const button=event.target.closest?.('[data-close]');const dialog=button?.closest('dialog');if(dialog?.open)dialog.close();});
 for(let i=0;i<8;i++){const b=button('',()=>selectSession(i),'session-tab');b.id=`tab-${i}`;b.role='tab';$('session-tabs').append(b);}
-function selectSession(id){state.drafts[state.selected]=$('message').value;state.selected=id;$('message').value=state.drafts[id];state.historyKey='';if(state.snapshot)render(state.snapshot);$('message').focus();}
+// Only the panel that requested this connection may claim focus.
+let pendingMessageFocus=null;
+function selectOutgoingSession(id){
+  selectSession(id);
+  pendingMessageFocus=id;
+}
+function focusOutgoingMessage(session){
+  if(pendingMessageFocus!==state.selected)return;
+  if(session.state==='Connecting'||session.state==='Negotiating')return;
+  pendingMessageFocus=null;
+  if(session.state==='Connected'&&session.incoming===false&&state.view==='terminal'
+      &&!$('message').disabled&&!document.querySelector('dialog[open]')){
+    $('message').focus({preventScroll:true});
+  }
+}
+function selectSession(id){pendingMessageFocus=null;state.drafts[state.selected]=$('message').value;state.selected=id;$('message').value=state.drafts[id];state.historyKey='';if(state.snapshot)render(state.snapshot);$('message').focus();}
 function rows(container,items){container.replaceChildren(...items);}
+const bleErrorKeys=new Map([
+  ["BLE startup timed out (35 s)","ble.error.timeout"],
+  ["BLE startup: ","ble.error.startup"],
+  ["helper stopped before GATT was ready","ble.error.stopped"],
+  ["device not found","ble.error.notFound"],
+  ["no Bluetooth adapter","ble.error.adapter"],
+  ["GATT connect: ","ble.error.connect"],
+  ["GATT discovery: ","ble.error.discovery"],
+  ["GATT subscribe: ","ble.error.subscribe"],
+  ["BLE device disconnected","ble.error.lost"],
+  ["disconnected during subscription","ble.error.duringSubscription"],
+  ["BLE notification channel closed","ble.error.closed"],
+  ["BLE stream lost","ble.error.stream"],
+  ["BLE receive queue full or closed","ble.error.queue"],
+  ["disconnected","ble.error.disconnected"],
+]);
+function interfaceErrorText(message){
+  if(!message)return '—';
+  if(!message.startsWith('BLE'))return message;
+  // Keep the platform diagnostic intact after the translated stage.
+  const text=message.replace(/^BLE startup: Error: /,'BLE startup: ').replace(/^BLE startup: "(.*)"$/, 'BLE startup: $1');
+  return text.replace(/^(BLE startup: |BLE: )?(GATT (?:connect|discovery|subscribe): )?(.*)$/,
+    (_,prefix='',stage='',detail)=>[prefix,stage,detail].map(part=>state.catalog[bleErrorKeys.get(part)]||part).join(''));
+}
 function renderInterfacesTable(container,items){
   if(!container)return;
   const c=state.catalog;
@@ -443,7 +512,7 @@ function renderInterfacesTable(container,items){
   if(container.dataset.renderKey===key)return;
   const wrap=node('div','table-wrap'),table=node('table','interfaces-table');
   const head=node('thead'),header=node('tr');
-  ['Nazwa','Opis','Adres / urządzenie','Status',c['tx.queued'],c['tx.written'],c['tx.invalid'],state.language==='pl'?'Błąd':'Error']
+  ['Nazwa','Opis','Adres / urządzenie','Status',c['tx.queued'],c['tx.written'],c['tx.invalid'],state.language==='pl'?'Błąd':'Error',c['tnc.reconnect']]
     .forEach(label=>header.append(node('th','',label)));
   header.children[5].title=c['tx.hint'];
   head.append(header);
@@ -456,7 +525,22 @@ function renderInterfacesTable(container,items){
       node('td','interface-endpoint-cell',(endpointLabelText(item.endpoint)||'—')+(item.proxyPort?' · TNC Proxy :'+item.proxyPort+' · '+tncText('clients')+' '+item.proxyClients:'')),
       node('td',`interface-status ${status[0]}`,status[1]),
       ...[item.queuedFrames,item.writtenFrames,item.invalidFrames].map(n=>node('td','',item.online?n:'—')),
-      node('td',item.error?'interface-error':'',item.error||'—'));
+      node('td',item.error?'interface-error':'',interfaceErrorText(item.error)));
+    const action=node('td'),button=node('button','text-button');
+    button.type='button';
+    button.title=c['tnc.reconnect']+' · '+item.name;
+    button.setAttribute('aria-label',button.title);
+    button.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>';
+    button.disabled=!item.enabled;
+    button.onclick=()=>guard(async()=>{
+      button.disabled=true;
+      try{
+        await request('reconnect',{body:{interface:item.id,name:item.name}});
+        toast(state.catalog['tnc.reconnecting']+' · '+item.name);
+      }finally{button.disabled=false;}
+    });
+    action.append(button);
+    row.append(action);
     body.append(row);
   }
   if(!items?.length){
@@ -512,6 +596,7 @@ function render(s){
   $('peer').textContent=session.call||sessionText('noPeer','No connection');
   $('peer-state').textContent=sessionText(session.state,session.state);$('session-dot').className='dot'+(session.state==='Connected'?' green':'');
   $('disconnect').hidden=session.state==='Idle';$('message').disabled=session.state!=='Connected'||!!session.transfer;$('send-button').disabled=$('message').disabled;$('upload-button').disabled=$('message').disabled||!bool(s.yappEnabled);$('queue').textContent=`${state.catalog['tx.pending']}: ${session.queued} B · ${state.catalog['tx.ack']}: ${session.txAcked}`;
+  focusOutgoingMessage(session);
   const key=JSON.stringify(session.history)+`|${state.language}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,session.history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' ')));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','',sessionText('ready','Ready to connect')),node('p','',sessionText('hint','Connect to a station or wait for an incoming connection.')));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
   $('transfer').hidden=!session.transfer;if(session.transfer){const t=session.transfer;const items=[node('span','',t.confirm?state.catalog['files.confirm']:`${t.sending?'↑':'↓'} ${t.name||'YAPP'} · ${t.done} / ${t.size} B`)];if(t.confirm){items.push(button(state.catalog['files.accept'],()=>request('yapp/accept',{body:{session:state.selected,accept:true}})),button(state.catalog['files.reject'],()=>request('yapp/accept',{body:{session:state.selected,accept:false}})));}else{const p=node('progress');p.max=t.size||1;p.value=t.done;items.push(p,button(state.catalog['files.cancel'],()=>request('yapp/cancel',{body:{session:state.selected}})));}rows($('transfer'),items);}
   renderBroadcastInterfaces(s.interfaces);renderInterfacesTable($('interfaces'),s.interfaces);
@@ -579,8 +664,8 @@ function renderHeard(snapshot){
 }
 function findConnectRoute(){const status=$('connect-route-status'),call=$('connect-call').value.trim();if(!call){status.textContent='Wpisz znak stacji.';$('connect-call').focus();return;}const heard=heardForCall(call);if(!heard){status.textContent='Trasa do stacji jest nieznana. Wprowadź ręcznie parametry.';return;}const iface=(state.snapshot?.interfaces||[]).find(item=>String(item.id)===String(heard.interface));if(!iface||!iface.online){status.textContent='Trasa do stacji jest nieznana. Wprowadź ręcznie parametry.';return;}$('connect-interface').value=String(iface.id);const route=reverseHeardRoute(heard);$('connect-via').value=route;status.textContent=route?`Znaleziono trasę: ${iface.name} · ${route}`:`Znaleziono interfejs: ${iface.name}`;}
 function openConnect(call='',route){$('connect-call').value=call;$('connect-via').value='';$('connect-route-status').textContent='';rows($('connect-interface'),(state.snapshot?.interfaces||[]).map(i=>{const o=node('option','',`${i.name}${i.online?'':' (offline)'}`);o.value=i.id;o.disabled=!i.online;return o;}));const preferred=route??state.snapshot?.interfaces.find(i=>i.online)?.id;if(preferred!==undefined)$('connect-interface').value=preferred;$('connect-dialog').showModal();$('connect-call').focus();}
-function connectDirect(call,route,entry){guard(async()=>{const interfaces=state.snapshot?.interfaces||[],heard=entry??heardForCall(call,route),preferred=route!==undefined?interfaces.find(item=>String(item.id)===String(route)&&item.online):interfaces.find(item=>heard&&String(item.id)===String(heard.interface)&&item.online)||interfaces.find(item=>item.online);if(!preferred)throw Error('Brak dostępnego interfejsu TNC.');const r=await request('connect',{body:{session:state.selected,call:call.trim(),interface:preferred.id,via:reverseHeardRoute(heard?.interface===preferred.id?heard:heardForCall(call,preferred.id))}});selectSession(r.session);showView('terminal');toast(`Rozpoczęto łączenie z ${call.trim()}`);});}
-$('connect-open').onclick=()=>openConnect();$('connect-find-route').onclick=findConnectRoute;$('connect-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const r=await request('connect',{body:{session:state.selected,call:$('connect-call').value.trim(),interface:$('connect-interface').value,via:$('connect-via').value}});selectSession(r.session);$('connect-dialog').close();toast('Rozpoczęto łączenie');});};
+function connectDirect(call,route,entry){guard(async()=>{const interfaces=state.snapshot?.interfaces||[],heard=entry??heardForCall(call,route),preferred=route!==undefined?interfaces.find(item=>String(item.id)===String(route)&&item.online):interfaces.find(item=>heard&&String(item.id)===String(heard.interface)&&item.online)||interfaces.find(item=>item.online);if(!preferred)throw Error('Brak dostępnego interfejsu TNC.');const r=await request('connect',{body:{session:state.selected,call:call.trim(),interface:preferred.id,via:reverseHeardRoute(heard?.interface===preferred.id?heard:heardForCall(call,preferred.id))}});selectOutgoingSession(r.session);showView('terminal');toast(`Rozpoczęto łączenie z ${call.trim()}`);});}
+$('connect-open').onclick=()=>openConnect();$('connect-find-route').onclick=findConnectRoute;$('connect-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const r=await request('connect',{body:{session:state.selected,call:$('connect-call').value.trim(),interface:$('connect-interface').value,via:$('connect-via').value}});selectOutgoingSession(r.session);$('connect-dialog').close();toast('Rozpoczęto łączenie');});};
 $('disconnect').onclick=()=>guard(()=>request('disconnect',{body:{session:state.selected}}));$('clear').onclick=()=>guard(()=>request('clear',{body:{session:state.selected}}));
 $('send-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const id=state.selected,text=$('message').value;if(!text.trim())return;await request('send',{body:{session:id,text}});state.drafts[id]='';if(state.selected===id&&$('message').value===text)$('message').value='';});};
 $('message').oninput=()=>state.drafts[state.selected]=$('message').value;
@@ -906,7 +991,10 @@ function collapseTemplateSettings(application){
 }
 function settingsTabItems(){const form=document.querySelector('.settings-form');if(!form)return[];const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch']};const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25'];const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];const byKey=key=>sections.find(element=>element.dataset.settingsKey===key);const items=order.map(type=>{const element=byKey(type);if(!element)return null;const [key,fallback]=labels[type];return {element,key,fallback,section:true};}).filter(Boolean);const web=byKey('web'),application=byKey('application');if(web||application)items.push({element:[web,application].filter(Boolean),key:'settings.application_web',fallback:'Aplikacja i WWW',section:true});return items;}
 function ensureSettingsTabs(force=false){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();let tabs=$('settings-tabs');if(tabs&&!force&&tabs.children.length===items.length)return;const previous=Number(tabs?.dataset.selected||0);if(tabs)tabs.remove();tabs=node('div','settings-tabs');tabs.id='settings-tabs';items.forEach((item,index)=>{const b=node('button','settings-tab');b.type='button';b.dataset.index=index;b.append(svgIcon(settingsTabIcons[item.key.replace(/^settings\./,'').replace('application_web','application')]||'cog-outline'),node('span','settings-tab-label',state.catalog[item.key]||item.fallback));b.onclick=()=>selectSettingsTab(index);tabs.append(b);});const anchor=Array.isArray(items[0]?.element)?items[0].element[0]:items[0]?.element;anchor?.before(tabs);selectSettingsTab(Math.min(previous,items.length-1));}
-function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs)tabs.dataset.selected=selected;form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector('.actions')?.toggleAttribute('hidden',!isSection);form.querySelector('.advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
+function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs){
+    if(state.view==='settings'&&Number(tabs.dataset.selected||0)!==selected)dismissSettingsMessages();
+    tabs.dataset.selected=selected;
+  }form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector('.actions')?.toggleAttribute('hidden',!isSection);form.querySelector('.advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
 function refreshSettingsTabs(){settingsTabItems().forEach((item,index)=>{const button=document.querySelector(`.settings-tab[data-index="${index}"]`);const label=button?.querySelector('.settings-tab-label');if(label)label.textContent=state.catalog[item.key]||item.fallback;});}
 function fixSettingsHeadings(){const keys={station:'settings.station',web:'settings.web',application:'settings.application',interfaces:'settings.interfaces',ax25:'settings.ax25',messages:'settings.messages',beacon:'settings.beacon',mailbox:'settings.mailbox',yapp:'settings.yapp'};ensureSettingsTabs();document.querySelectorAll('.settings-form .form-section[data-settings-key] h3').forEach(heading=>{const key=keys[heading.closest('.form-section').dataset.settingsKey];if(key&&state.catalog[key])heading.textContent=state.catalog[key];});refreshSettingsTabs();decorateSettingsSections();collapseApplicationSettings(document.querySelector('.settings-form .form-section[data-settings-key="application"]'));document.querySelectorAll('#interface-forms > .interface-form').forEach(syncInterfaceTransport);refreshInterfaceToggles();bindAllCardHelp();}
 @@station
