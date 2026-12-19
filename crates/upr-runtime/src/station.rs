@@ -125,6 +125,10 @@ pub struct Station {
     #[cfg(not(feature = "station"))]
     event_sender: Option<std::sync::mpsc::SyncSender<crate::station_events::StationEvent>>,
     mailbox_seen: u64,
+    mail_announcements: crate::mail_beacon::Inbox,
+    mail_beacon_due: u64,
+    mail_beacon_earliest: u64,
+    mail_beacon_pending: VecDeque<String>,
     presence_mode: String,
     absence_profile: u8,
     heartbeat_timeout: Duration,
@@ -242,7 +246,6 @@ impl Station {
             return;
         }
         let module_enabled = match kind {
-            NotificationKind::Mailbox => self.config.mailbox_enabled,
             NotificationKind::Yapp => self.config.yapp_enabled,
             _ => true,
         };
@@ -333,7 +336,6 @@ impl Station {
             return;
         }
         let module_enabled = match kind {
-            NotificationKind::Mailbox => self.config.mailbox_enabled,
             NotificationKind::Yapp => self.config.yapp_enabled,
             _ => true,
         };
@@ -381,7 +383,121 @@ impl Station {
             let _ = sender.try_send(StationEvent::Sound(rule.sound));
         }
     }
+    fn receive_mail_beacon(&mut self, frame: &Frame, interface: usize, now: u64) {
+        let Some(local) = &self.config.call else {
+            return;
+        };
+        if frame.control & 0xef != 0x03
+            || frame.pid != Some(0xf0)
+            || frame.destination.to_string() != "MAIL"
+            || frame.source == *local
+            || self.config.mailbox_call.as_ref() == Some(&frame.source)
+            || !frame.path.iter().all(|(_, repeated)| *repeated)
+            || !crate::mail_beacon::matches(&frame.info, local)
+        {
+            return;
+        }
+        let via = frame
+            .path
+            .iter()
+            .rev()
+            .map(|(call, _)| call.clone())
+            .collect();
+        if self.mail_announcements.observe(
+            &frame.source,
+            &self.interfaces[interface].config.name,
+            via,
+            now,
+        ) {
+            let title = if self.config.language == "pl" {
+                "Poczta oczekuje w BBS"
+            } else {
+                "Mail waiting at BBS"
+            };
+            self.notify(NotificationKind::Mailbox, title, frame.source.to_string());
+        }
+    }
+
+    fn send_mail_beacon(&mut self, now: u64, station_beacon_sent: bool) {
+        if self.stopping || !self.config.mail_beacon || !self.config.mailbox_enabled {
+            self.mail_beacon_pending.clear();
+            return;
+        }
+        if station_beacon_sent {
+            self.mail_beacon_earliest = self.mail_beacon_earliest.max(now + 5_000);
+            return;
+        }
+        if now < self.mail_beacon_earliest {
+            return;
+        }
+        let Some(source) = self.config.mailbox_call.clone() else {
+            return;
+        };
+        let routes: Vec<_> = self
+            .interfaces
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| {
+                i.config.beacon_enabled
+                    && i.transport.as_ref().is_some_and(|t| t.queued_frames() < 8)
+            })
+            .map(|(id, i)| (id, i.config.beacon_path.clone()))
+            .collect();
+        if routes.is_empty() {
+            return;
+        }
+        if self.mail_beacon_pending.is_empty() {
+            if now < self.mail_beacon_due {
+                return;
+            }
+            self.mail_beacon_due = now + self.config.beacon_seconds * 1000;
+            self.mail_beacon_pending = crate::mail_beacon::payloads(
+                &self.config.mail_beacon_header,
+                self.mailbox.messages(),
+            )
+            .into();
+        }
+        let Some(payload) = self.mail_beacon_pending.pop_front() else {
+            return;
+        };
+        self.mail_beacon_earliest = now
+            + if self.mail_beacon_pending.is_empty() {
+                60_000
+            } else {
+                5_000
+            };
+        let destination: Call = "MAIL".parse().expect("static callsign");
+        for (route, path) in routes {
+            self.transmit(
+                route,
+                Frame {
+                    source: source.clone(),
+                    destination: destination.clone(),
+                    path: path.into_iter().map(|call| (call, false)).collect(),
+                    command: true,
+                    response: false,
+                    control: 0x03,
+                    extended: false,
+                    pid: Some(0xf0),
+                    info: payload.as_bytes().to_vec(),
+                },
+                TxOwner::Mailbox,
+            );
+        }
+    }
+
     pub fn notify_mail(&mut self) {
+        if self.config.mailbox_enabled
+            && self.config.mail_beacon
+            && self.config.mail_beacon_on_new
+            && self.mailbox.messages().iter().any(|m| {
+                m.id > self.mailbox_seen
+                    && !m.read
+                    && matches!(m.message_type, MessageType::Personal | MessageType::Traffic)
+            })
+        {
+            self.mail_beacon_due = self.mail_beacon_due.min(self.now().saturating_add(5_000));
+        }
         let mailbox_events = self
             .mailbox
             .messages()
@@ -396,6 +512,9 @@ impl Station {
             .collect::<Vec<_>>();
         for m in self.mailbox.messages() {
             self.mailbox_seen = self.mailbox_seen.max(m.id);
+        }
+        if !self.config.mailbox_enabled {
+            return;
         }
         for (_, from, subject) in mailbox_events {
             self.notify(
@@ -454,6 +573,7 @@ impl Station {
         let yapp_auto_cleanup = config.yapp_auto_cleanup;
         let mheard_path = path.clone().with_file_name("mheard.dat");
         let heard = Heard::load(&mheard_path, Heard::current_utc(), config.interfaces.len());
+        let mail_beacon_due = config.beacon_seconds * 500;
         let mut s = Self {
             update: Default::default(),
             engine: engine(&config, false),
@@ -501,6 +621,10 @@ impl Station {
             #[cfg(not(feature = "station"))]
             event_sender: None,
             mailbox_seen,
+            mail_announcements: Default::default(),
+            mail_beacon_due,
+            mail_beacon_earliest: 0,
+            mail_beacon_pending: VecDeque::new(),
             presence_mode: web_settings.presence_mode,
             absence_profile: web_settings.absence_profile,
             heartbeat_timeout: Duration::from_secs(web_settings.heartbeat_timeout),
@@ -915,8 +1039,12 @@ impl Station {
         let ev = self
             .automatic
             .tick_on_interfaces(&mut self.engine, now, &ports, self.stopping);
+        let sent_station_beacon = !ev.is_empty();
         self.events(ev, 0, false);
-        if let Some(e) = &self.mailbox_engine {
+        self.send_mail_beacon(now, sent_station_beacon);
+        if !self.config.mail_beacon
+            && let Some(e) = &self.mailbox_engine
+        {
             match self.automatic.mailbox_beacon(e, now, &ports) {
                 Ok(ev) if !ev.is_empty() => self.events(ev, 0, true),
                 Err(error) => self.log("error", &error),
@@ -1066,6 +1194,7 @@ impl Station {
                 })();
                 match decoded {
                     Ok(MonitorFrame::Decoded(f)) => {
+                        self.receive_mail_beacon(&f, id, now);
                         if let Some(ping) = &mut self.interfaces[id].ping {
                             ping.observe(&f, &self.engine.local, now);
                         }
@@ -1473,6 +1602,8 @@ impl Station {
                 }
                 let ports = self.ports();
                 let ev = self.automatic.station_beacon(&self.engine, now, &ports)?;
+                self.mail_beacon_pending.clear();
+                self.mail_beacon_due = now + self.config.beacon_seconds * 500;
                 self.events(ev, 0, false);
             }
             "reconnect" => {
@@ -2101,6 +2232,12 @@ impl Station {
                     ),
                     ("ax25Modulo128", self.config.ax25_modulo_128.to_string()),
                     ("mailboxEnabled", self.config.mailbox_enabled.to_string()),
+                    ("mailBeacon", self.config.mail_beacon.to_string()),
+                    (
+                        "mailBeaconOnNew",
+                        self.config.mail_beacon_on_new.to_string(),
+                    ),
+                    ("mailBeaconHeader", js(&self.config.mail_beacon_header)),
                     (
                         "mailboxCall",
                         js(&self
@@ -2188,6 +2325,13 @@ impl Station {
                     self.engine.accept = config.accept && self.incoming_profile() != 4;
                     self.transfers.max_files = config.yapp_max_files;
                     self.transfers.auto_cleanup = config.yapp_auto_cleanup;
+                    if self.config.mail_beacon != config.mail_beacon
+                        || self.config.mail_beacon_header != config.mail_beacon_header
+                        || self.config.beacon_seconds != config.beacon_seconds
+                    {
+                        self.mail_beacon_pending.clear();
+                        self.mail_beacon_due = self.now() + config.beacon_seconds * 500;
+                    }
                     self.config = config;
                     self.raw = text;
                     return Ok(Reply::ok());
@@ -2611,6 +2755,10 @@ impl Station {
                 })),
             ),
             ("locator", js(&self.config.locator)),
+            (
+                "mailAnnouncements",
+                self.mail_announcements.snapshot(self.now()),
+            ),
             ("mailboxEnabled", self.config.mailbox_enabled.to_string()),
             (
                 "mailboxSessions",
@@ -3263,6 +3411,77 @@ mod tcp_audit {
             std::io::Error::from(std::io::ErrorKind::UnexpectedEof).to_string()
         );
         drop(s);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod mail_beacon_tests {
+    use super::*;
+    use std::{io::Read, net::TcpListener};
+
+    #[test]
+    fn unread_mail_is_sent_as_ui_to_mail_on_enabled_route() {
+        let root = crate::test_temp_dir("mail-beacon");
+        fs::create_dir_all(&root).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = listener.local_addr().unwrap().to_string();
+        let mut station=Station::from_text(root.join("station.conf"),
+            format!("callsign=LOCAL-1\nmailbox_enabled=true\nmailbox_callsign=BBS-8\nmail_beacon=true\ninterface_A={endpoint},0,0,true,Test\n"),
+            None).unwrap();
+        station.interfaces[0].transport = Some(Transport::connect(&endpoint).unwrap());
+        let (mut tnc, _) = listener.accept().unwrap();
+        tnc.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let from: Call = "PEER".parse().unwrap();
+        let id = station
+            .mailbox
+            .add(from.clone(), "ALPHA".parse().unwrap(), "subject", "body")
+            .unwrap();
+        station
+            .mailbox
+            .add(from, "BRAVO-1".parse().unwrap(), "subject", "body")
+            .unwrap();
+        station.mailbox.mark_read(id).unwrap();
+        station.send_mail_beacon(0, false);
+        assert_eq!(
+            station.interfaces[0]
+                .transport
+                .as_ref()
+                .unwrap()
+                .queued_frames(),
+            0
+        );
+        station.send_mail_beacon(300_000, false);
+        station.interfaces[0]
+            .transport
+            .as_mut()
+            .unwrap()
+            .poll()
+            .unwrap();
+        let mut wire = [0; 512];
+        let mut frames = vec![];
+        let mut decoder = upr_engine::kiss::Decoder::new(upr_engine::kiss::Direction::ToTnc);
+        while frames.is_empty() {
+            let count = tnc.read(&mut wire).unwrap();
+            assert!(count > 0);
+            decoder.feed(&wire[..count], |f| frames.push(f.unwrap()));
+        }
+        assert_eq!(frames.len(), 1);
+        let upr_engine::kiss::Command::Data(bytes) = &frames[0].command else {
+            panic!("expected data")
+        };
+        let frame = Frame::decode(bytes).unwrap();
+        assert_eq!(
+            (
+                frame.source.to_string(),
+                frame.destination.to_string(),
+                frame.control,
+                frame.pid
+            ),
+            ("BBS-8".into(), "MAIL".into(), 0x03, Some(0xf0))
+        );
+        assert_eq!(frame.info, b"Mail For: BRAVO-1");
+        drop(station);
         fs::remove_dir_all(root).unwrap();
     }
 }

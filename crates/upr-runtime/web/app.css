@@ -402,3 +402,7 @@ main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
   color:#733c22;
   font-size:12px;
 }
+
+.mail-announcements {padding:12px 16px;margin-bottom:16px}
+.mail-announcements ul {padding:0;margin:8px 0 0;list-style:none}
+.mail-announcements li {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0}

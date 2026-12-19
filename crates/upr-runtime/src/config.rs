@@ -73,6 +73,9 @@ pub struct Config {
     /// Allow modulo-128 link setup with SABME and accept incoming SABME.
     pub ax25_modulo_128: bool,
     pub mailbox_enabled: bool,
+    pub mail_beacon: bool,
+    pub mail_beacon_on_new: bool,
+    pub mail_beacon_header: String,
     pub mailbox_call: Option<Call>,
     pub yapp_enabled: bool,
     pub yapp_auto_receive: bool,
@@ -140,6 +143,9 @@ impl Config {
             ax25_autonegotiation: true,
             ax25_modulo_128: true,
             mailbox_enabled: false,
+            mail_beacon: false,
+            mail_beacon_on_new: false,
+            mail_beacon_header: "Mail For".into(),
             mailbox_call: None,
             yapp_enabled: false,
             yapp_auto_receive: false,
@@ -447,6 +453,27 @@ impl Config {
                         .parse()
                         .map_err(|_| "ax25_modulo_128 must be true/false")?;
                     has_modulo_128_key = true;
+                }
+                "mail_beacon" => {
+                    c.mail_beacon = value
+                        .parse()
+                        .map_err(|_| "mail_beacon must be true/false")?
+                }
+                "mail_beacon_on_new" => {
+                    c.mail_beacon_on_new = value
+                        .parse()
+                        .map_err(|_| "mail_beacon_on_new must be true/false")?
+                }
+                "mail_beacon_header" => {
+                    let header = value.trim_end_matches(':').trim();
+                    if header.is_empty()
+                        || header.len() > 64
+                        || header.contains(':')
+                        || header.chars().any(char::is_control)
+                    {
+                        return Err("Invalid Mail Beacon header".into());
+                    }
+                    c.mail_beacon_header = header.into();
                 }
                 "mailbox_enabled" => {
                     c.mailbox_enabled = value
@@ -770,6 +797,9 @@ pub fn encode(config: &Config) -> String {
         format!("ax25_autonegotiation={}", config.ax25_autonegotiation),
         format!("ax25_modulo_128={}", config.ax25_modulo_128),
         format!("mailbox_enabled={}", config.mailbox_enabled),
+        format!("mail_beacon={}", config.mail_beacon),
+        format!("mail_beacon_on_new={}", config.mail_beacon_on_new),
+        format!("mail_beacon_header={}", config.mail_beacon_header),
         format!(
             "mailbox_callsign={}",
             config

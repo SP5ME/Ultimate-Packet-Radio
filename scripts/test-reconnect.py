@@ -92,6 +92,22 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         page.evaluate("showView('terminal')")
         expect(page.locator("#interfaces .online")).to_have_count(1)
         expect(page.locator("#connect-open + #ping-open + #beacon")).to_be_visible()
+        def address(call, flags):
+            return bytes(ord(c) << 1 for c in call.ljust(6)) + bytes([flags])
+
+        # Independent UI vector heard on a station with local MailBox disabled.
+        beacon = (address("MAIL", 0xe0) + address("BBS", 0x70)
+                  + address("DIGI", 0xe3) + b"\x03\xf0Poczta dla: TEST")
+        for _ in range(2):
+            peer.sendall(b"\xc0\x00" + beacon + b"\xc0")
+        announcement = page.locator("#mail-announcements")
+        expect(announcement).to_contain_text("BBS-8")
+        page.wait_for_function("""() => state.snapshot.notifications.filter(
+            n=>n.kind==='mailbox' && n.body==='BBS-8').length===1""")
+        announcement.get_by_role("button", name="Connect to BBS").click()
+        expect(page.locator("#connect-call")).to_have_value("BBS-8")
+        expect(page.locator("#connect-via")).to_have_value("DIGI-1")
+        page.locator("#connect-dialog [data-close]").first.click()
         page.locator("#ping-open").click(timeout=3000)
         for field in ("ping-call", "ping-via", "connect-call", "connect-via", "settings-callsign"):
             inputs = page.locator(f"#{field}").all()
@@ -109,9 +125,6 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
             return wire[2:-1].replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb")
 
         data = read_probe()
-        def address(call, flags):
-            return bytes(ord(c) << 1 for c in call.ljust(6)) + bytes([flags])
-
         assert data[:22] == (address("PEER", 0xe4) + address("TEST", 0x62)
                              + address("DIGI", 0x63) + b"\xf3")
         assert len(data) == 30

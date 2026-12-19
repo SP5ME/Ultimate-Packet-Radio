@@ -8,6 +8,7 @@ pub mod digipeat;
 pub mod i18n;
 pub use upr_engine::kiss;
 pub mod link;
+mod mail_beacon;
 pub mod mailbox;
 pub mod mheard;
 #[cfg(feature = "station")]
