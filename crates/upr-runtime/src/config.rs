@@ -52,6 +52,7 @@ pub struct Config {
     /// Optional Maidenhead locator for the station and message templates.
     pub locator: String,
     pub welcome: bool,
+    pub check_updates: bool,
     pub goodbye: bool,
     pub remote_commands: bool,
     pub beacon: bool,
@@ -120,6 +121,7 @@ impl Config {
             myname: String::new(),
             locator: String::new(),
             welcome: true,
+            check_updates: true,
             goodbye: true,
             remote_commands: true,
             beacon: true,
@@ -293,6 +295,11 @@ impl Config {
                         return Err("Locator must use Maidenhead form such as JO92aa".into());
                     }
                     c.locator = value.to_ascii_uppercase();
+                }
+                "check_updates" => {
+                    c.check_updates = value
+                        .parse()
+                        .map_err(|_| "check_updates must be true/false")?
                 }
                 "welcome_enabled" => {
                     c.welcome = value
@@ -747,6 +754,7 @@ pub fn encode(config: &Config) -> String {
         format!("myname={}", config.myname),
         format!("locator={}", config.locator),
         format!("language={}", config.language),
+        format!("check_updates={}", config.check_updates),
         format!("welcome_enabled={}", config.welcome),
         format!("goodbye_enabled={}", config.goodbye),
         format!("remote_commands={}", config.remote_commands),

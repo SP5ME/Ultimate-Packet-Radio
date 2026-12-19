@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
     data = Path(work) / "data"
     data.mkdir()
     (data / "station.conf").write_text(
-        f"callsign=TEST-1\ninterface_A=127.0.0.1:{port},0,0,true,Test\n"
+        f"check_updates=false\ncallsign=TEST-1\ninterface_A=127.0.0.1:{port},0,0,true,Test\n"
         f"interface_B=127.0.0.1:{port},0,0,false,Disabled\n"
     )
     proc = subprocess.Popen(
@@ -42,6 +42,25 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         ).replace("__UPR_BEARER__", json.dumps(token)))
         page.goto(url)
         page.wait_for_selector("#server-light.online")
+        page.evaluate("showView('settings')")
+        expect(page.locator("#settings-updates")).not_to_be_checked()
+        assert "check_updates=false" in page.evaluate("settingsConfigText()")
+        page.evaluate("showView('terminal')")
+        page.evaluate("loadLanguage('pl')")
+        # Inject only the snapshot locally. No network request or installer download.
+        page.evaluate("""() => {
+            const update={id:'fixture',current:'0.1.5',latest:'0.1.6',
+                          file:'UPR-Terminal-Windows-x64-setup.exe'};
+            renderUpdate(update);
+            const notice=document.querySelector('#update-notice');
+            const link=notice.querySelector('a');
+            if(link.textContent!=='Pobierz'||link.href!==
+                'https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.6/'+update.file)
+                throw Error('Wrong installer link');
+            notice.querySelector('button').click();
+            renderUpdate(update);
+            if(document.querySelector('#update-notice'))throw Error('Dismissal lost');
+        }""")
         page.evaluate("showView('interfaces')")
         peer, _ = listener.accept()
         peer.settimeout(5)

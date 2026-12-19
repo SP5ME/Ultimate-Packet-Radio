@@ -376,3 +376,7 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 @media(max-width:480px){.ping-fields {grid-template-columns:1fr}}
 
 main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
+#update-notice{position:fixed;right:16px;bottom:16px;z-index:100;padding:16px;display:grid;gap:10px;max-width:calc(100vw - 32px);box-shadow:0 6px 24px #13211826}
+#update-notice .actions{flex-wrap:wrap}
+#update-notice a{padding:8px 12px;color:inherit;text-decoration:underline;border-radius:6px}
+#update-notice a.primary{background:#d7ebb6;text-decoration:none}

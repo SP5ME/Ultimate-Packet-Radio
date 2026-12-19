@@ -1,4 +1,9 @@
 {
+  "update.check": "Sprawdzaj aktualizacje przy uruchomieniu",
+  "update.title": "Dostępna aktualizacja",
+  "update.download": "Pobierz",
+  "update.notes": "Co nowego?",
+  "update.close": "Zamknij",
   "ping.call": "Znak stacji docelowej",
   "ping.interface": "Interfejs TNC",
   "ping.via": "Ścieżka digi (opcjonalna)",

@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added / Dodano
+- Optional one-time GitHub release check at startup with a direct download link. / Opcjonalne sprawdzenie wydania na GitHubie raz przy starcie z przyciskiem pobierania.
 
 - **Terminal, Station** — Ping AX.25 TEST z wyborem TNC i opcjonalną trasą digi. Jedna lub cztery próby bez otwierania sesji. Limit 15 s na próbę i odstęp 2 s między próbami to ustawienia UPR. RTT liczymy od zakolejkowania do odbioru odpowiedzi. Pusta odpowiedź nie potwierdza echa.
 

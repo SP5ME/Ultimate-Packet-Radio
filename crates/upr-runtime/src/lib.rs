@@ -18,6 +18,7 @@ pub mod storage;
 #[cfg(feature = "station")]
 pub mod telegram;
 pub mod transport;
+mod update;
 pub mod yapp;
 
 #[cfg(test)]

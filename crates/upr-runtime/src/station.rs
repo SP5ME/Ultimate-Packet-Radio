@@ -88,6 +88,7 @@ struct Interface {
     error: String,
 }
 pub struct Station {
+    update: crate::update::Update,
     config: Config,
     path: PathBuf,
     web_path: PathBuf,
@@ -408,7 +409,11 @@ impl Station {
 
     pub fn new_with_web_config(path: PathBuf, web_path: Option<PathBuf>) -> Result<Self, String> {
         let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        Self::from_text(path, raw, web_path)
+        let s = Self::from_text(path, raw, web_path)?;
+        if s.config.check_updates {
+            s.update.start();
+        }
+        Ok(s)
     }
     fn from_text(path: PathBuf, raw: String, web_path: Option<PathBuf>) -> Result<Self, String> {
         let config = Config::parse(&raw)?;
@@ -451,6 +456,7 @@ impl Station {
         let mheard_path = path.clone().with_file_name("mheard.dat");
         let heard = Heard::load(&mheard_path, Heard::current_utc(), config.interfaces.len());
         let mut s = Self {
+            update: Default::default(),
             engine: engine(&config, false),
             mailbox_engine: config.mailbox_enabled.then(|| engine(&config, true)),
             automatic: Automation::new(&config, &path, 0)?,
@@ -1999,6 +2005,7 @@ impl Station {
                     ("myname", js(&self.config.myname)),
                     ("locator", js(&self.config.locator)),
                     ("language", js(&self.config.language)),
+                    ("checkUpdates", self.config.check_updates.to_string()),
                     ("welcome", self.config.welcome.to_string()),
                     ("goodbye", self.config.goodbye.to_string()),
                     ("remoteCommands", self.config.remote_commands.to_string()),
@@ -2118,6 +2125,7 @@ impl Station {
                 next.set_mqtt_discovery_sender(self.mqtt_discovery_sender.clone());
                 #[cfg(not(feature = "station"))]
                 next.set_events(self.event_sender.clone());
+                next.update = self.update.clone();
                 *self = next;
             }
             "templates" => {
@@ -2428,6 +2436,7 @@ impl Station {
             ("rx", self.rx.to_string()),
             ("tx", self.tx.to_string()),
             ("stopping", self.stopping.to_string()),
+            ("update", self.update.snapshot(self.config.check_updates)),
             ("sessions", sessions),
             (
                 "interfaces",
