@@ -1,5 +1,11 @@
 # Historia zmian
 
+## Unreleased
+
+### Added / Dodano
+
+- **Terminal, Station** — W zakładce Interfejsy TNC można ponownie połączyć wybrany TNC bez przerywania pracy pozostałych. Reset kończy sesje AX.25 i połączenia proxy tego interfejsu.
+
 ## v0.1.5
 
 Pierwsze wspólne wydanie Terminala i Station. Dodano instalator Station przez curl z weryfikacją SHA-256, uzupełniono tłumaczenia Monitora i opublikowano instrukcje instalacji PL/EN.

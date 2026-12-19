@@ -144,6 +144,8 @@
   "panel.connecting": "Łączenie z panelem…",
   "panel.clear": "Wyczyść",
   "tx.pending": "Oczekujące",
+  "tnc.reconnect": "Połącz ponownie",
+  "tnc.reconnecting": "Ponawiam połączenie",
   "tx.queued": "KISS w kolejce",
   "tx.written": "Zapisane KISS",
   "tx.ack": "Potwierdzone ramki I",

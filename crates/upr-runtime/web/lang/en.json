@@ -144,6 +144,8 @@
   "panel.connecting": "Connecting to panel…",
   "panel.clear": "Clear",
   "tx.pending": "Pending",
+  "tnc.reconnect": "Reconnect",
+  "tnc.reconnecting": "Reconnecting",
   "tx.queued": "Queued KISS",
   "tx.written": "Written KISS",
   "tx.ack": "I frames acknowledged",

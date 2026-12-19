@@ -556,14 +556,19 @@ impl Station {
                 format!("Interfejs {name} · {error}"),
             );
         }
-        self.interfaces[id].proxy = Default::default();
-        self.interfaces[id].transport = None;
-        self.interfaces[id].error = error.clone();
-        self.interfaces[id].connector.reset(retry);
         self.log(
             "error",
             &format!("TNC {}: {error}", self.interfaces[id].config.name),
         );
+        self.reset_interface(id, retry, error);
+    }
+
+    fn reset_interface(&mut self, id: usize, retry: u64, error: String) {
+        let interface = &mut self.interfaces[id];
+        interface.proxy = Default::default();
+        interface.transport = None;
+        interface.error = error;
+        interface.connector.reset(retry);
         let ev = self.engine.interface_lost(id);
         self.events(ev, id, false);
         if let Some(e) = &mut self.mailbox_engine {
@@ -1224,6 +1229,23 @@ impl Station {
                     let ev = self.automatic.beacon_events(e, &ports)?;
                     self.events(ev, 0, true);
                 }
+            }
+            "reconnect" => {
+                let id = get("interface")
+                    .parse::<usize>()
+                    .map_err(|_| "Invalid interface")?;
+                let interface = self.interfaces.get(id).ok_or("Invalid interface")?;
+                if !interface.config.enabled || interface.config.name != get("name") {
+                    return Err("Interface disabled or changed".into());
+                }
+                if self.config.call.is_none() {
+                    return Err("Set a callsign first".into());
+                }
+                self.log(
+                    "info",
+                    &format!("TNC {}: manual reconnect", interface.config.name),
+                );
+                self.reset_interface(id, now, String::new());
             }
             "retry" => {
                 for i in &mut self.interfaces {
@@ -2609,6 +2631,54 @@ mod configuration_tests {
         let log = String::from_utf8(reply.body).unwrap();
         assert!(
             log.contains("Reset 100") && !log.contains("Reset 0") && log.contains("DecodeError")
+        );
+        drop(station);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn reconnect_reopens_only_selected_tnc() {
+        let root = crate::test_temp_dir("reconnect");
+        fs::create_dir_all(&root).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let text = format!(
+            "callsign=TEST-1\ninterface_A={addr},0,0,true,First\ninterface_B={addr},0,0,true,Second\ninterface_C={addr},0,0,false,Third\n"
+        );
+        let mut station = Station::from_text(root.join("station.conf"), text, None).unwrap();
+        let mut peers = Vec::new();
+        for i in &mut station.interfaces[..2] {
+            i.transport = Some(Transport::connect(&addr).unwrap());
+            peers.push(listener.accept().unwrap().0);
+        }
+        let reconnect = |id: &str, name: &str| {
+            let mut r = request("reconnect", "");
+            r.fields.insert("interface".into(), id.into());
+            r.fields.insert("name".into(), name.into());
+            r
+        };
+        for (id, name) in [("0", "B"), ("2", "C"), ("9", "A")] {
+            assert!(station.command(reconnect(id, name)).is_err());
+        }
+        assert!(station.interfaces[0].transport.is_some());
+        station.command(reconnect("0", "A")).unwrap();
+        assert!(station.interfaces[0].transport.is_none());
+        assert!(station.interfaces[1].transport.is_some());
+        station.command(reconnect("0", "A")).unwrap();
+        for _ in 0..200 {
+            station.tick();
+            if station.interfaces[0].transport.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(station.interfaces[0].transport.is_some());
+        listener.set_nonblocking(true).unwrap();
+        assert!(listener.accept().is_ok());
+        peers[1].set_nonblocking(true).unwrap();
+        assert_eq!(
+            peers[1].peek(&mut [0]).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
         );
         drop(station);
         fs::remove_dir_all(root).unwrap();

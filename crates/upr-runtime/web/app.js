@@ -443,7 +443,7 @@ function renderInterfacesTable(container,items){
   if(container.dataset.renderKey===key)return;
   const wrap=node('div','table-wrap'),table=node('table','interfaces-table');
   const head=node('thead'),header=node('tr');
-  ['Nazwa','Opis','Adres / urządzenie','Status',c['tx.queued'],c['tx.written'],c['tx.invalid'],state.language==='pl'?'Błąd':'Error']
+  ['Nazwa','Opis','Adres / urządzenie','Status',c['tx.queued'],c['tx.written'],c['tx.invalid'],state.language==='pl'?'Błąd':'Error',c['tnc.reconnect']]
     .forEach(label=>header.append(node('th','',label)));
   header.children[5].title=c['tx.hint'];
   head.append(header);
@@ -457,6 +457,21 @@ function renderInterfacesTable(container,items){
       node('td',`interface-status ${status[0]}`,status[1]),
       ...[item.queuedFrames,item.writtenFrames,item.invalidFrames].map(n=>node('td','',item.online?n:'—')),
       node('td',item.error?'interface-error':'',item.error||'—'));
+    const action=node('td'),button=node('button','text-button');
+    button.type='button';
+    button.title=c['tnc.reconnect']+' · '+item.name;
+    button.setAttribute('aria-label',button.title);
+    button.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>';
+    button.disabled=!item.enabled;
+    button.onclick=()=>guard(async()=>{
+      button.disabled=true;
+      try{
+        await request('reconnect',{body:{interface:item.id,name:item.name}});
+        toast(state.catalog['tnc.reconnecting']+' · '+item.name);
+      }finally{button.disabled=false;}
+    });
+    action.append(button);
+    row.append(action);
     body.append(row);
   }
   if(!items?.length){
