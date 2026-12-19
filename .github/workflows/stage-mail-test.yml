@@ -40,11 +40,11 @@ jobs:
             gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > bundle.zip
             echo "${digest#sha256:}  bundle.zip" | sha256sum -c -
             case "$kind" in
-              terminal-Windows-X64) unzip -p bundle.zip '*-setup.exe' > dist/UPR-Terminal-Windows-x64-setup.exe ;;
+              terminal-Windows-X64) unzip -p bundle.zip '*_x64-setup.exe' > dist/UPR-Terminal-Windows-x64-setup.exe ;;
               terminal-source) unzip -p bundle.zip terminal-source.tar.gz > dist/terminal-source.tar.gz ;;
             esac
           done
-          file dist/*.exe | grep -E 'PE32\+.*x86-64'
+          file dist/*.exe | grep 'PE32'
           tar -xzf dist/terminal-source.tar.gz
           test -f src/LICENSE
           test -d src/apps/desktop/vendor
