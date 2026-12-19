@@ -576,6 +576,14 @@ impl Station {
             self.events(ev, id, true);
         }
     }
+    fn record_tx(&mut self, route: usize, summary: &str, proxy: bool) {
+        self.tx += 1;
+        let name = &self.interfaces[route].config.name;
+        self.statistics.tx(name);
+        let prefix = if proxy { "PROXY " } else { "" };
+        self.log("tx", &format!("{prefix}[{name}] {summary}"));
+    }
+
     fn transmit(&mut self, route: usize, frame: Frame) {
         if let Some(i) = self.interfaces.get_mut(route)
             && let Some(t) = &mut i.transport
@@ -584,17 +592,7 @@ impl Station {
             match t.send(i.config.port, &bytes) {
                 Ok(()) => {
                     i.proxy.broadcast(&bytes, None);
-                    self.tx += 1;
-                    let name = self.interfaces[route].config.name.clone();
-                    self.statistics.tx(&name);
-                    self.log(
-                        "tx",
-                        &format!(
-                            "[{}] {}",
-                            self.interfaces[route].config.name,
-                            frame.summary()
-                        ),
-                    );
+                    self.record_tx(route, &frame.summary(), false);
                 }
                 Err(e) => self.lost(route, e.to_string()),
             }
@@ -878,14 +876,32 @@ impl Station {
             if i.config.proxy_port.is_some() && (self.stopping || i.transport.is_none()) {
                 i.proxy = Default::default();
             } else if let (Some(t), Some(port)) = (&mut i.transport, i.config.proxy_port) {
+                let mut summaries = Vec::new();
                 i.proxy.poll(port, i.config.proxy_lan, now, |data| {
                     if t.queued_frames() >= 8 || data.len() > 4096 {
                         return Err(std::io::ErrorKind::WouldBlock.into());
                     }
-                    t.send(i.config.port, data)
+                    t.send(i.config.port, data)?;
+                    // The proxy client owns its sequence mode. Only U frames
+                    // have an unambiguous control field without session state.
+                    let summary = match Frame::decode(data) {
+                        Ok(f) if f.control & 3 == 3 => f.summary(),
+                        Ok(f) => {
+                            format!("{} > {} [AX.25] {} B", f.source, f.destination, data.len())
+                        }
+                        Err(_) => format!("[KISS DATA] {} B", data.len()),
+                    };
+                    summaries.push(summary);
+                    Ok(())
                 });
+                for summary in summaries {
+                    self.record_tx(id, &summary, true);
+                }
             }
-            let before = i.transport.as_ref().map_or(0, Transport::invalid_frames);
+            let before = self.interfaces[id]
+                .transport
+                .as_ref()
+                .map_or(0, Transport::invalid_frames);
             let frames = match &mut self.interfaces[id].transport {
                 Some(t) => match t.poll() {
                     Ok(f) => f,
@@ -913,7 +929,8 @@ impl Station {
                 if kind & 15 != 0 || kind >> 4 != self.interfaces[id].config.port {
                     continue;
                 }
-                self.interfaces[id].proxy.broadcast(&bytes, None);
+                let forwarded = self.interfaces[id].proxy.broadcast(&bytes, None);
+                let prefix = if forwarded { "PROXY " } else { "" };
                 let decoded = (|| {
                     let source = Frame::peek_source(&bytes)?;
                     let dest = Frame::peek_destination(&bytes)?;
@@ -936,7 +953,7 @@ impl Station {
                         self.log(
                             "rx",
                             &format!(
-                                "[{}] {} {}",
+                                "{prefix}[{}] {} {}",
                                 self.interfaces[id].config.name,
                                 f.summary(),
                                 String::from_utf8_lossy(&f.info)
@@ -972,6 +989,14 @@ impl Station {
                             }
                         }
                     }
+                    Err(e) if forwarded => self.log(
+                        "rx",
+                        &format!(
+                            "PROXY [{}] [KISS DATA] {} B · {e}",
+                            self.interfaces[id].config.name,
+                            bytes.len()
+                        ),
+                    ),
                     Err(e) => self.log("error", e),
                 }
                 let mail = self.mailbox_engine.as_ref().is_some_and(|e| {
@@ -2635,6 +2660,70 @@ mod configuration_tests {
         let log = String::from_utf8(reply.body).unwrap();
         assert!(
             log.contains("Reset 100") && !log.contains("Reset 0") && log.contains("DecodeError")
+        );
+        drop(station);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn proxy_monitor_marks_each_direction_once() {
+        use std::{
+            io::Write,
+            net::{TcpListener, TcpStream},
+        };
+        let root = crate::test_temp_dir("proxy-monitor");
+        fs::create_dir_all(&root).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let mut station = Station::from_text(
+            root.join("station.conf"),
+            format!("callsign=TEST-1\ninterface_A={addr},0,0,true,Test\n"),
+            None,
+        )
+        .unwrap();
+        station.statistics.set_enabled(true);
+        station.interfaces[0].config.proxy_port = Some(0);
+        station.interfaces[0].transport = Some(Transport::connect(&addr).unwrap());
+        let (mut radio, _) = listener.accept().unwrap();
+        station.tick();
+        let address = station.interfaces[0].proxy.address();
+        let mut client = TcpStream::connect(address).unwrap();
+        let _other = TcpStream::connect(address).unwrap();
+        station.tick();
+        station.tick();
+        assert_eq!(station.interfaces[0].proxy.clients(), 2);
+        let wire = [
+            0xc0, 0, 0x86, 0xa2, 0x40, 0x40, 0x40, 0x40, 0xe0, 0x9c, 0x60, 0x86, 0x82, 0x98, 0x98,
+            0x63, 3, 0xf0, 65, 0xc0,
+        ];
+        client.write_all(&[0xc0, 1, 30, 0xc0]).unwrap();
+        client.write_all(&wire).unwrap();
+        radio.write_all(&wire).unwrap();
+        for _ in 0..100 {
+            station.tick();
+            if station.tx == 1 && station.rx == 1 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!((station.tx, station.rx), (1, 1));
+        assert_eq!(
+            station
+                .monitor
+                .text()
+                .matches("PROXY [A] N0CALL-1 > CQ")
+                .count(),
+            2
+        );
+        let json = station.monitor.json();
+        for kind in ["tx", "rx"] {
+            assert!(json.contains(&format!(r#""kind":"{kind}""#)));
+        }
+        assert!(
+            station
+                .statistics
+                .snapshot()
+                .contains(r#""name":"A","rx":1,"tx":1"#)
         );
         drop(station);
         fs::remove_dir_all(root).unwrap();

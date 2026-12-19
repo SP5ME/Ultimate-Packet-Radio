@@ -4,6 +4,8 @@
 
 ### Added / Dodano
 
+- **Terminal, Station** — Monitor i eksport oznaczają prefiksem `PROXY` ramki klientów zakolejkowane do TNC oraz ramki odebrane z TNC zakolejkowane dla klientów. Liczniki TX uwzględniają ruch klientów.
+
 - **Terminal, Station** — W zakładce Interfejsy TNC można ponownie połączyć wybrany TNC bez przerywania pracy pozostałych. Reset kończy sesje AX.25 i połączenia proxy tego interfejsu.
 
 ### Changed / Zmieniono
