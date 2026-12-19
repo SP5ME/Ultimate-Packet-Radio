@@ -6,6 +6,10 @@
 
 - **Terminal, Station** — W zakładce Interfejsy TNC można ponownie połączyć wybrany TNC bez przerywania pracy pozostałych. Reset kończy sesje AX.25 i połączenia proxy tego interfejsu.
 
+### Changed / Zmieniono
+
+- **Terminal, Station** — Beacon MailBoxa przypada w połowie interwału stacji. Ręczne wysłanie nadaje tylko beacon stacji i rozpoczyna nowy cykl, jeśli automatyka jest włączona.
+
 ## v0.1.5
 
 Pierwsze wspólne wydanie Terminala i Station. Dodano instalator Station przez curl z weryfikacją SHA-256, uzupełniono tłumaczenia Monitora i opublikowano instrukcje instalacji PL/EN.

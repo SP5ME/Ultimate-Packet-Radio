@@ -828,13 +828,13 @@ impl Station {
         let ev = self
             .automatic
             .tick_on_interfaces(&mut self.engine, now, &ports, self.stopping);
-        let beacon=ev.iter().any(|e|matches!(e,Event::TransmitOn(_,f) if f.control==3 && f.destination==self.config.beacon_to));
         self.events(ev, 0, false);
-        if beacon
-            && let Some(e) = &self.mailbox_engine
-            && let Ok(ev) = self.automatic.beacon_events(e, &ports)
-        {
-            self.events(ev, 0, true);
+        if let Some(e) = &self.mailbox_engine {
+            match self.automatic.mailbox_beacon(e, now, &ports) {
+                Ok(ev) if !ev.is_empty() => self.events(ev, 0, true),
+                Err(error) => self.log("error", &error),
+                _ => {}
+            }
         }
         for id in 0..self.interfaces.len() {
             let i = &mut self.interfaces[id];
@@ -1223,12 +1223,8 @@ impl Station {
                     return Err("Configure your callsign first".into());
                 }
                 let ports = self.ports();
-                let ev = self.automatic.beacon_events(&self.engine, &ports)?;
+                let ev = self.automatic.station_beacon(&self.engine, now, &ports)?;
                 self.events(ev, 0, false);
-                if let Some(e) = &self.mailbox_engine {
-                    let ev = self.automatic.beacon_events(e, &ports)?;
-                    self.events(ev, 0, true);
-                }
             }
             "reconnect" => {
                 let id = get("interface")
