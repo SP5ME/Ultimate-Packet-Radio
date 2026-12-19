@@ -211,6 +211,7 @@ function friendlyErrorMessage(exception){
   const monitorErrors={
     'TNC interface is offline':'monitor.offline',
     'Invalid interface':'monitor.invalid',
+    'Call must be 1-6 letters/digits with optional SSID 0-15':'error.callsign',
     'Configure your callsign first':'monitor.callsign',
     'Broadcast path allows at most 8 digipeaters':'monitor.pathLimit',
     'Broadcast message must contain 1-256 UTF-8 bytes':'monitor.length',
@@ -236,23 +237,24 @@ function dismissSettingsMessages(){
 }
 function error(e){
   dismissError();
-  const message=friendlyErrorMessage(e);
-  // Validation can select another tab before showing the new message.
-  focusSettingsError({...e,message});
-  $('error').textContent=message;
-  $('error').classList.toggle('settings-alert',state.view==='settings');
-  $('error').hidden=false;
-  if(state.view==='settings'){
-    const close=node('button','dismiss-alert');
-    close.type='button';
-    close.title=state.catalog['settings.dismissError'];
-    close.setAttribute('aria-label',close.title);
-    close.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#close"></use></svg>';
-    close.onclick=dismissError;
-    $('error').replaceChildren(node('span','',message),close);
-    error.timer=setTimeout(dismissError,10000);
-  }
+  focusSettingsError(e);
+  const alert=$('error');
+  const dialog=[...document.querySelectorAll('dialog:modal')].at(-1);
+  if(dialog)dialog.append(alert);
+  else if(alert.closest('dialog'))document.querySelector('main').append(alert);
+  const close=node('button','dismiss-alert');
+  close.type='button';
+  close.title=state.catalog['settings.dismissError']||'Dismiss error';
+  close.setAttribute('aria-label',close.title);
+  close.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#close"></use></svg>';
+  close.onclick=dismissError;
+  alert.replaceChildren(node('span','',friendlyErrorMessage(e)),close);
+  alert.hidden=false;
+  error.timer=setTimeout(dismissError,10000);
 }
+document.addEventListener('close',event=>{
+  if(event.target instanceof HTMLDialogElement&&event.target.contains($('error')))dismissError();
+},true);
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,3500);}
 let notificationAudioContext=null;
 const notificationVolumeKey='upr-notification-volume';
@@ -430,7 +432,7 @@ function collapseSettingsSections(){
   document.querySelectorAll('#view-settings details').forEach(details=>{details.open=false;});
 }
 function showView(view){
-  if(state.view==='settings'&&view!==state.view)dismissSettingsMessages();
+  if(view!==state.view)dismissSettingsMessages();
   if(view!=='settings')stopActiveScan?.();
   closeHelpPopover();
   if(view==='mail'&&!bool(state.snapshot?.mailboxEnabled))view='terminal';

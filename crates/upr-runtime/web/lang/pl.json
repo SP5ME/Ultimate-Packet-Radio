@@ -29,6 +29,7 @@
   "ping.pathError": "Podaj maksymalnie 8 digipeaterów.",
   "ping.matches": "Potwierdzone echa",
   "ping.stats": "RTT min/śr./maks.",
+  "error.callsign": "Znak musi mieć od 1 do 6 liter lub cyfr. Opcjonalny SSID może mieć wartość od 0 do 15.",
   "settings.dismissError": "Zamknij komunikat",
   "monitor.destination": "Cel, np. CQ",
   "monitor.via": "Ścieżka digi, opcjonalnie",

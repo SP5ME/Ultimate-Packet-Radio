@@ -311,9 +311,9 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 #diagnostics-body summary {cursor:pointer;white-space:normal}
 #diagnostics-body code {display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 
-#error.settings-alert {
+#error {
   position:fixed;
-  z-index:20;
+  z-index:101;
   top:calc(16px + env(safe-area-inset-top, 0px));
   left:50%;
   transform:translateX(-50%);
@@ -333,13 +333,13 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
   line-height:1.45;
 }
 
-#error.settings-alert:not([hidden]) {
+#error:not([hidden]) {
   display:flex;
   align-items:flex-start;
   gap:12px;
   padding:10px 12px 10px 18px;
 }
-#error.settings-alert span {padding:6px 0}
+#error span {padding:6px 0}
 .dismiss-alert {
   position:sticky;
   top:0;

@@ -29,6 +29,7 @@
   "ping.pathError": "Use at most 8 digipeaters.",
   "ping.matches": "Verified echoes",
   "ping.stats": "RTT min/avg/max",
+  "error.callsign": "Use 1–6 letters or digits, with an optional SSID from 0 to 15.",
   "settings.dismissError": "Dismiss error",
   "monitor.destination": "Destination, e.g. CQ",
   "monitor.via": "Digipeater path (optional)",
