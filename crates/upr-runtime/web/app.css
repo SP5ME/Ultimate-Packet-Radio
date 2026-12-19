@@ -374,3 +374,5 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 #ping-form small {color:var(--muted)}
 .terminal-head-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 @media(max-width:480px){.ping-fields {grid-template-columns:1fr}}
+
+main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
