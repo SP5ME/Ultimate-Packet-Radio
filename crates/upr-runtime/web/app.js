@@ -224,7 +224,25 @@ function friendlyErrorMessage(exception){
   if(/required|wymag|required field|brak/i.test(raw))return 'Brakuje wymaganej wartości. Sprawdź wskazane pole i uzupełnij je.';
   return raw||'Nie udało się zapisać ustawień. Sprawdź wskazane pola i spróbuj ponownie.';
 }
-function error(e){const message=friendlyErrorMessage(e);$('error').textContent=message;$('error').hidden=false;focusSettingsError({...e,message});}
+function dismissError(){
+  clearTimeout(error.timer);
+  $('error').hidden=true;
+  $('error').textContent='';
+}
+function dismissSettingsMessages(){
+  dismissError();
+  clearTimeout(toast.timer);
+  $('toast').hidden=true;
+}
+function error(e){
+  dismissError();
+  const message=friendlyErrorMessage(e);
+  // Validation can select another tab before showing the new message.
+  focusSettingsError({...e,message});
+  $('error').textContent=message;
+  $('error').hidden=false;
+  if(state.view==='settings')error.timer=setTimeout(dismissError,5000);
+}
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,3500);}
 let notificationAudioContext=null;
 const notificationVolumeKey='upr-notification-volume';
@@ -340,7 +358,7 @@ $('notification-clear')?.addEventListener('click',()=>{state.notificationDismiss
 $('presence-bar-select')?.addEventListener('change',event=>setPresenceMode(event.target.value));
  $('settings-presence-bar')?.addEventListener('change',event=>{event.target.dataset.changed='true';renderPresenceBar({...state.webDetails,presenceBarEnabled:event.target.checked});});
 document.addEventListener('change',event=>{if(event.target?.id==='settings-presence-bar')event.target.dataset.changed='true';});
-async function guard(fn,onError){try{$('error').hidden=true;await fn();}catch(e){if(onError)onError(e);else error(e);}}
+async function guard(fn,onError){try{dismissError();await fn();}catch(e){if(onError)onError(e);else error(e);}}
 function headers(){const h={'X-Station-Request':'1'};if(state.token)h.Authorization=`Bearer ${state.token}`;return h;}
 async function request(path,{body,raw,query,method='POST'}={}){
   if(path==='web/details')method='POST';
@@ -400,6 +418,7 @@ function collapseSettingsSections(){
   document.querySelectorAll('#view-settings details').forEach(details=>{details.open=false;});
 }
 function showView(view){
+  if(state.view==='settings'&&view!==state.view)dismissSettingsMessages();
   if(view!=='settings')stopActiveScan?.();
   closeHelpPopover();
   if(view==='mail'&&!bool(state.snapshot?.mailboxEnabled))view='terminal';
@@ -962,7 +981,10 @@ function collapseTemplateSettings(application){
 }
 function settingsTabItems(){const form=document.querySelector('.settings-form');if(!form)return[];const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch']};const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25'];const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];const byKey=key=>sections.find(element=>element.dataset.settingsKey===key);const items=order.map(type=>{const element=byKey(type);if(!element)return null;const [key,fallback]=labels[type];return {element,key,fallback,section:true};}).filter(Boolean);const web=byKey('web'),application=byKey('application');if(web||application)items.push({element:[web,application].filter(Boolean),key:'settings.application_web',fallback:'Aplikacja i WWW',section:true});return items;}
 function ensureSettingsTabs(force=false){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();let tabs=$('settings-tabs');if(tabs&&!force&&tabs.children.length===items.length)return;const previous=Number(tabs?.dataset.selected||0);if(tabs)tabs.remove();tabs=node('div','settings-tabs');tabs.id='settings-tabs';items.forEach((item,index)=>{const b=node('button','settings-tab');b.type='button';b.dataset.index=index;b.append(svgIcon(settingsTabIcons[item.key.replace(/^settings\./,'').replace('application_web','application')]||'cog-outline'),node('span','settings-tab-label',state.catalog[item.key]||item.fallback));b.onclick=()=>selectSettingsTab(index);tabs.append(b);});const anchor=Array.isArray(items[0]?.element)?items[0].element[0]:items[0]?.element;anchor?.before(tabs);selectSettingsTab(Math.min(previous,items.length-1));}
-function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs)tabs.dataset.selected=selected;form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector('.actions')?.toggleAttribute('hidden',!isSection);form.querySelector('.advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
+function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs){
+    if(state.view==='settings'&&Number(tabs.dataset.selected||0)!==selected)dismissSettingsMessages();
+    tabs.dataset.selected=selected;
+  }form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector('.actions')?.toggleAttribute('hidden',!isSection);form.querySelector('.advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
 function refreshSettingsTabs(){settingsTabItems().forEach((item,index)=>{const button=document.querySelector(`.settings-tab[data-index="${index}"]`);const label=button?.querySelector('.settings-tab-label');if(label)label.textContent=state.catalog[item.key]||item.fallback;});}
 function fixSettingsHeadings(){const keys={station:'settings.station',web:'settings.web',application:'settings.application',interfaces:'settings.interfaces',ax25:'settings.ax25',messages:'settings.messages',beacon:'settings.beacon',mailbox:'settings.mailbox',yapp:'settings.yapp'};ensureSettingsTabs();document.querySelectorAll('.settings-form .form-section[data-settings-key] h3').forEach(heading=>{const key=keys[heading.closest('.form-section').dataset.settingsKey];if(key&&state.catalog[key])heading.textContent=state.catalog[key];});refreshSettingsTabs();decorateSettingsSections();collapseApplicationSettings(document.querySelector('.settings-form .form-section[data-settings-key="application"]'));document.querySelectorAll('#interface-forms > .interface-form').forEach(syncInterfaceTransport);refreshInterfaceToggles();bindAllCardHelp();}
 @@station

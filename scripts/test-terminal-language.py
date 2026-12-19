@@ -117,6 +117,21 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
             update('Connected', true);
             check(other);
         }""")
+        page.evaluate("showView('settings')")
+        page.wait_for_selector("#settings-tabs")
+        alert = page.locator("#error")
+        invalid = "error(Error('Call must be 1-6 letters/digits with optional SSID 0-15'))"
+        page.evaluate(invalid)
+        expect(alert).to_be_visible()
+        expect(alert).to_be_hidden(timeout=6500)
+        page.evaluate(invalid)
+        expect(alert).to_be_visible()
+        page.evaluate("selectSettingsTab(1)")
+        expect(alert).to_be_hidden(timeout=500)
+        page.evaluate(invalid)
+        expect(alert).to_be_visible()
+        page.evaluate("showView('terminal')")
+        expect(alert).to_be_hidden(timeout=500)
         assert not errors, errors
     finally:
         proc.terminate()

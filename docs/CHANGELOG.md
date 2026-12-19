@@ -16,6 +16,10 @@
 
 - **Terminal, Station** — Beacon MailBoxa przypada w połowie interwału stacji. Ręczne wysłanie nadaje tylko beacon stacji i rozpoczyna nowy cykl, jeśli automatyka jest włączona.
 
+### Fixed / Naprawiono
+
+- **Terminal, Station** — Komunikaty błędów ustawień znikają po 5 sekundach lub po zmianie zakładki.
+
 ## v0.1.5
 
 Pierwsze wspólne wydanie Terminala i Station. Dodano instalator Station przez curl z weryfikacją SHA-256, uzupełniono tłumaczenia Monitora i opublikowano instrukcje instalacji PL/EN.
