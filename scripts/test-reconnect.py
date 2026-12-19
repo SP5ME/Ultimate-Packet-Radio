@@ -45,22 +45,32 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         page.evaluate("showView('settings')")
         expect(page.locator("#settings-updates")).not_to_be_checked()
         assert "check_updates=false" in page.evaluate("settingsConfigText()")
-        page.evaluate("showView('terminal')")
+        # Simulate the asynchronous release result while settings are open.
+        def newer_release(route):
+            response = route.fetch()
+            snapshot = response.json()
+            assert snapshot["update"] is None
+            snapshot["update"] = dict(id="fixture", current="0.1.5", latest="0.1.6",
+                                      file="UPR-Terminal-Windows-x64-setup.exe")
+            route.fulfill(response=response, json=snapshot)
+
+        page.route("**/api/state", newer_release)
         page.evaluate("loadLanguage('pl')")
-        # Inject only the snapshot locally. No network request or installer download.
-        page.evaluate("""() => {
-            const update={id:'fixture',current:'0.1.5',latest:'0.1.6',
-                          file:'UPR-Terminal-Windows-x64-setup.exe'};
-            renderUpdate(update);
-            const notice=document.querySelector('#update-notice');
-            const link=notice.querySelector('a');
-            if(link.textContent!=='Pobierz'||link.href!==
-                'https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/v0.1.6/'+update.file)
-                throw Error('Wrong installer link');
-            notice.querySelector('button').click();
-            renderUpdate(update);
-            if(document.querySelector('#update-notice'))throw Error('Dismissal lost');
-        }""")
+        notice = page.locator("#update-notice")
+        expect(notice).to_contain_text("Dostępna aktualizacja")
+        asset = ("https://github.com/SP5ME/Ultimate-Packet-Radio/releases/download/"
+                 "v0.1.6/UPR-Terminal-Windows-x64-setup.exe")
+        # Intercept the download before it leaves the test browser.
+        page.context.route(asset, lambda route: route.fulfill(status=204))
+        with page.context.expect_event("request", predicate=lambda r: r.url == asset, timeout=4000):
+            notice.get_by_text("Pobierz", exact=True).click()
+        page.evaluate("loadLanguage('en')")
+        expect(notice).to_contain_text("Update available")
+        notice.get_by_text("Close", exact=True).click()
+        with page.expect_response("**/api/state"):
+            page.evaluate("showView('terminal')")
+        expect(notice).to_have_count(0)
+        page.unroute("**/api/state", newer_release)
         page.evaluate("showView('interfaces')")
         peer, _ = listener.accept()
         peer.settimeout(5)
