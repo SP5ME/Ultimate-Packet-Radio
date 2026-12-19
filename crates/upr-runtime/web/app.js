@@ -240,8 +240,9 @@ function error(e){
   // Validation can select another tab before showing the new message.
   focusSettingsError({...e,message});
   $('error').textContent=message;
+  $('error').classList.toggle('settings-alert',state.view==='settings');
   $('error').hidden=false;
-  if(state.view==='settings')error.timer=setTimeout(dismissError,5000);
+  if(state.view==='settings')error.timer=setTimeout(dismissError,10000);
 }
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,3500);}
 let notificationAudioContext=null;

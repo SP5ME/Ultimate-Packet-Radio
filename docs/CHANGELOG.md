@@ -18,7 +18,7 @@
 
 ### Fixed / Naprawiono
 
-- **Terminal, Station** — Komunikaty błędów ustawień znikają po 5 sekundach lub po zmianie zakładki.
+- **Terminal, Station** — Błędy ustawień pojawiają się w dymku u dołu okna i znikają po 10 sekundach lub po zmianie zakładki.
 
 ## v0.1.5
 

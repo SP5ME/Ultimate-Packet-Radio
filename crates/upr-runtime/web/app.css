@@ -310,3 +310,25 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 .tnc-proxy small {display:block;margin-top:8px;line-height:1.4}
 #diagnostics-body summary {cursor:pointer;white-space:normal}
 #diagnostics-body code {display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+
+#error.settings-alert {
+  position:fixed;
+  z-index:20;
+  bottom:calc(24px + env(safe-area-inset-bottom, 0px));
+  left:50%;
+  transform:translateX(-50%);
+  box-sizing:border-box;
+  width:max-content;
+  max-width:min(32rem, calc(100vw - 32px));
+  max-height:35vh;
+  overflow:auto;
+  overflow-wrap:anywhere;
+  margin:0;
+  padding:14px 20px;
+  border:1px solid #bc7755;
+  border-radius:10px;
+  box-shadow:0 5px 24px #0002;
+  color:#733c22;
+  font-size:14px;
+  line-height:1.45;
+}
