@@ -36,7 +36,7 @@ function localizeNotificationRows(){
     }
   });
 }
-async function loadLanguage(code){const selected=/^[a-z]{2}(?:-[a-z]{2})?$/.test(code||'')?code:'en';let catalog;try{catalog=await fetch(`/lang/${selected}.json`).then(r=>r.ok?r.json():Promise.reject());}catch{catalog=selected==='en'?{}:await fetch('/lang/en.json').then(r=>r.json());}closeHelpPopover();state.language=selected;document.documentElement.lang=selected;state.catalog=catalog;applyCatalog();renderUpdate(state.snapshot?.update);localizeNotificationRows();normalizeNotificationLabels();
+async function loadLanguage(code){const selected=/^[a-z]{2}(?:-[a-z]{2})?$/.test(code||'')?code:'en';let catalog;try{catalog=await fetch(`/lang/${selected}.json`).then(r=>r.ok?r.json():Promise.reject());}catch{catalog=selected==='en'?{}:await fetch('/lang/en.json').then(r=>r.json());}closeHelpPopover();state.language=selected;document.documentElement.lang=selected;state.catalog=catalog;applyCatalog();renderSettingsStatus();renderUpdate(state.snapshot?.update);localizeNotificationRows();normalizeNotificationLabels();
  refreshMonitorControls();
  if(state.fileResult)renderFiles(state.fileResult);
  document.querySelectorAll('[data-upr-text]').forEach(item=>{item.textContent=catalog[item.dataset.uprText]||item.textContent;});
@@ -177,7 +177,7 @@ function focusSettingsError(exception){
   let field=exception?.field;
   const message=String(exception?.message||exception||'');
   if(!field){
-    if(/callsign|znak/i.test(message))field=$('settings-callsign');
+    if(/callsign|znak|^Call must/i.test(message))field=$('settings-callsign');
     else if(/locator|lokator/i.test(message))field=$('settings-locator');
     else if(/KISS port|Port KISS/i.test(message))field=document.querySelector('#interface-forms .if-port');
     else if(/priority|Priorytet/i.test(message))field=document.querySelector('#interface-forms .if-priority');
@@ -204,8 +204,31 @@ function focusSettingsError(exception){
     setTimeout(()=>card.classList.remove('settings-error-target'),5000);
     requestAnimationFrame(()=>{const rect=card.getBoundingClientRect();window.scrollTo({top:Math.max(0,window.scrollY+rect.top-18),behavior:'smooth'});});
   }
+  if(field)showSettingsFieldError(field,friendlyErrorMessage(exception));
   focusSettingsField(field,{scroll:false});
 }
+let clearSettingsFieldError=()=>{};
+function showSettingsFieldError(field,message){
+  clearSettingsFieldError();
+  const help=node('span','settings-field-error',message);
+  help.id='settings-field-error';
+  const describedBy=field.getAttribute('aria-describedby');
+  const invalid=field.getAttribute('aria-invalid');
+  field.setAttribute('aria-invalid','true');
+  field.setAttribute('aria-describedby',[describedBy,help.id].filter(Boolean).join(' '));
+  field.after(help);
+  clearSettingsFieldError=()=>{
+    help.remove();
+    for(const [attribute,value] of [['aria-describedby',describedBy],['aria-invalid',invalid]]){
+      if(value===null)field.removeAttribute(attribute);
+      else field.setAttribute(attribute,value);
+    }
+    field.removeEventListener('input',clearSettingsFieldError);
+    clearSettingsFieldError=()=>{};
+  };
+  field.addEventListener('input',clearSettingsFieldError,{once:true});
+}
+
 function friendlyErrorMessage(exception){
   const raw=String(exception?.message||exception||'');
   const monitorErrors={
@@ -431,12 +454,71 @@ function collapseSettingsSections(){
   });
   document.querySelectorAll('#view-settings details').forEach(details=>{details.open=false;});
 }
-function showView(view){
-  if(view!==state.view)dismissSettingsMessages();
+const settingsForm=document.querySelector('.settings-form');
+const settingsFooter=node('footer','settings-footer');
+const settingsStatus=node('span');
+settingsStatus.setAttribute('role','status');
+settingsFooter.append(settingsStatus,$('config-save'));
+$('view-settings').append(settingsFooter);
+let savedSettings=null;
+
+function settingsDraft(){
+  // Station preferences and local desktop settings have separate save endpoints.
+  const preferences=[...settingsForm.querySelectorAll('input[id^="settings-"],select[id^="settings-"],textarea[id^="settings-"]')]
+    .filter(field=>field.id!=='settings-desktop-autostart'&&!['button','file','hidden'].includes(field.type))
+    .map(field=>[field.id,field.type==='checkbox'?field.checked:field.value]);
+  return JSON.stringify([settingsConfigText(),preferences]);
+}
+function settingsDirty(){
+  return savedSettings!==null&&settingsDraft()!==savedSettings;
+}
+function renderSettingsStatus(){
+  settingsStatus.textContent=settingsDirty()?state.catalog['settings.unsaved']||'Unsaved changes':'';
+  $('config-save').disabled=savedSettings===null||settingsForm.inert||state.configSaveInProgress;
+}
+async function confirmLeaveSettings(){
+  const dialog=node('dialog');
+  const title=node('h2','',state.catalog['settings.unsaved']);
+  title.id='settings-leave-title';
+  dialog.setAttribute('aria-labelledby',title.id);
+  const form=node('form','actions');
+  form.method='dialog';
+  for(const [value,key] of [['stay','stay'],['discard','discard'],['save','save']]){
+    const button=node('button','button '+(value==='save'?'primary':'secondary'),state.catalog['settings.'+key]);
+    button.type='submit';
+    button.value=value;
+    if(value==='stay')button.autofocus=true;
+    form.append(button);
+  }
+  dialog.append(title,form);
+  document.body.append(dialog);
+  return new Promise(resolve=>{
+    dialog.addEventListener('close',()=>{
+      const result=dialog.returnValue;
+      dialog.remove();
+      resolve(result);
+    },{once:true});
+    dialog.showModal();
+  });
+}
+
+async function leaveSettings(view){
+  const choice=await confirmLeaveSettings();
+  if(choice==='save'&&!await saveAllConfiguration())return;
+  if(choice==='save'||choice==='discard')showView(view,true);
+}
+
+function showView(view, leaveConfirmed=false){
+  if(view==='mail'&&!bool(state.snapshot?.mailboxEnabled))view='terminal';
+  if(view===state.view&&view==='settings')return;
+  if(state.view==='settings'&&!leaveConfirmed){
+    if(state.configSaveInProgress||settingsForm.inert)return;
+    if(settingsDirty()){guard(()=>leaveSettings(view));return;}
+  }
+  if(view!==state.view){dismissSettingsMessages();clearSettingsFieldError();}
   if(view!=='settings')stopActiveScan?.();
   closeHelpPopover();
-  if(view==='mail'&&!bool(state.snapshot?.mailboxEnabled))view='terminal';
-  if(state.view==='settings'||view==='settings')collapseSettingsSections();
+  if(view==='settings')collapseSettingsSections();
   if(state.view==='heard'&&view!=='heard'){
     heardExpanded.clear();
     delete $('heard-table').dataset.renderKey;
@@ -452,10 +534,16 @@ function showView(view){
   window.scrollTo({top:0,left:0,behavior:'auto'});
   document.documentElement.scrollTop=0;document.body.scrollTop=0;
   if(view==='settings')guard(async()=>{
-    const form=document.querySelector('.settings-form');
-    if(form.inert)return;
-    form.inert=true;
-    try{await loadSettings();}finally{form.inert=false;}
+    settingsForm.inert=true;
+    savedSettings=null;
+    renderSettingsStatus();
+    try{
+      await loadSettings();
+      savedSettings=settingsDraft();
+    }finally{
+      settingsForm.inert=false;
+      renderSettingsStatus();
+    }
   });
   if(view==='files')guard(loadFiles);
   if(view==='diagnostics')guard(loadDiagnostics);
@@ -577,7 +665,7 @@ function formatHeardAge(seconds, relative=true){
 function render(s){
   if(state.language)setTimeout(translateDom,0);
   const hasActive=s.sessions.some(session=>session.state!=='Idle')||Number(s.mailboxSessions||0)>0;
-  if($('config-save')){$('config-save').disabled=false;$('config-save').title=hasActive?'Zmiana ustawień wymagających przebudowy konfiguracji wyświetli prośbę o rozłączenie':'';}
+  if($('config-save')){$('config-save').title=hasActive?'Zmiana ustawień wymagających przebudowy konfiguracji wyświetli prośbę o rozłączenie':'';}
   state.snapshot=s;syncMailboxView(s);renderNotifications(s);if(!state.configText&&$('config-text')?.value)state.configText=$('config-text').value;$('callsign').textContent=s.callsign||'NIE USTAWIONO';$('brand-callsign').textContent=s.callsign||'—';$('operator').textContent=s.operator||'Operator stacji';$('setup-note').hidden=!!s.callsign;
   const online=s.interfaces.filter(i=>i.online).length,active=s.sessions.filter(i=>i.state!=='Idle').length;
   $('tnc-stat').replaceChildren(document.createTextNode(`${online} `),node('em','',`/ ${s.interfaces.length}`));$('tnc-caption').textContent=online?'Połączone z TNC':'Brak połączenia z TNC';$('session-stat').replaceChildren(document.createTextNode(`${active} `),node('em','','/ 8'));$('rx-stat').textContent=s.rx;$('tx-stat').textContent=s.tx;$('uptime').textContent=`${state.catalog["diagnostics.uptime"]}: ${Math.floor(s.uptime/3600)}h ${Math.floor(s.uptime/60)%60}m`;
@@ -860,7 +948,17 @@ function ensureConfigRestartDialog(){
   dialog.innerHTML='<div class="dialog-head"><h2>Wymagane rozłączenie</h2><button type="button" class="close" aria-label="Zamknij"><svg class="icon" aria-hidden="true"><use href="/icons.svg#close-circle-outline"></use></svg></button></div><p>Zmieniono krytyczne dane konfiguracji. Zapisanie wymaga rozłączenia aktywnych sesji terminala lub MailBoxa.</p><div class="actions"><button type="button" class="button primary" data-config-restart-confirm>Rozłącz i zapisz</button><button type="button" class="button secondary" data-config-restart-cancel>Anuluj</button></div>';
   document.body.append(dialog);return dialog;
 }
-function confirmConfigRestart(){const dialog=ensureConfigRestartDialog();return new Promise(resolve=>{const finish=value=>{dialog.close();resolve(value);};dialog.querySelector('[data-config-restart-confirm]').onclick=()=>finish(true);dialog.querySelector('[data-config-restart-cancel]').onclick=()=>finish(false);dialog.querySelector('.close').onclick=()=>finish(false);dialog.showModal();});}
+function confirmConfigRestart(){
+  const dialog=ensureConfigRestartDialog();
+  dialog.returnValue='';
+  dialog.querySelector('[data-config-restart-confirm]').onclick=()=>dialog.close('confirm');
+  dialog.querySelector('[data-config-restart-cancel]').onclick=()=>dialog.close();
+  dialog.querySelector('.close').onclick=()=>dialog.close();
+  return new Promise(resolve=>{
+    dialog.addEventListener('close',()=>resolve(dialog.returnValue==='confirm'),{once:true});
+    dialog.showModal();
+  });
+}
 async function waitForSessionsClosed(){for(let attempt=0;attempt<40;attempt++){const snapshot=await request('state',{method:'GET'});state.snapshot=snapshot;if(!activeSessions(snapshot))return;await new Promise(resolve=>setTimeout(resolve,250));}throw Error('Sesje nie zostały rozłączone w wymaganym czasie. Konfiguracja nie została zapisana.');}
 async function saveStationConfiguration(force=false){
   await ensureStationSettingsLoaded();
@@ -900,15 +998,20 @@ async function refreshConfigurationUi(){
   render(refreshed);
   await syncStatsView();
 }async function saveAllConfiguration(force=false){
-  if(state.configSaveInProgress)return false;
+  if(state.configSaveInProgress||settingsForm.inert)return false;
+  clearSettingsFieldError();
   state.configSaveInProgress=true;
+  settingsForm.inert=true;
+  renderSettingsStatus();
 @@station
-  try{const saved=await saveStationConfiguration(force);if(!saved)return false;const webResult=await saveWebConfiguration();await refreshConfigurationUi();collapseSettingsSections();toast(webResult?.restartRequired==='true'||webResult?.restartRequired===true?'Ustawienia zapisane. Zrestartuj aplikację, aby zastosować zmiany dostępu WWW.':'Ustawienia zapisane.');return true;}finally{state.configSaveInProgress=false;}
+  try{const saved=await saveStationConfiguration(force);if(!saved)return false;const webResult=await saveWebConfiguration();await refreshConfigurationUi();savedSettings=settingsDraft();toast(webResult?.restartRequired==='true'||webResult?.restartRequired===true?'Ustawienia zapisane. Zrestartuj aplikację, aby zastosować zmiany dostępu WWW.':'Ustawienia zapisane.');return true;}finally{state.configSaveInProgress=false;settingsForm.inert=false;renderSettingsStatus();}
 @@terminal
-  try{const saved=await saveStationConfiguration(force);if(!saved)return false;const webResult=await saveLocalPreferences();await refreshConfigurationUi();collapseSettingsSections();toast(webResult?.restartRequired==='true'||webResult?.restartRequired===true?'Ustawienia zapisane. Zrestartuj aplikację, aby zastosować zmiany dostępu WWW.':'Ustawienia zapisane.');return true;}finally{state.configSaveInProgress=false;}
+  try{const saved=await saveStationConfiguration(force);if(!saved)return false;const webResult=await saveLocalPreferences();await refreshConfigurationUi();savedSettings=settingsDraft();toast(webResult?.restartRequired==='true'||webResult?.restartRequired===true?'Ustawienia zapisane. Zrestartuj aplikację, aby zastosować zmiany dostępu WWW.':'Ustawienia zapisane.');return true;}finally{state.configSaveInProgress=false;settingsForm.inert=false;renderSettingsStatus();}
 @@end
 }
 $('config-save').onclick=()=>guard(()=>saveAllConfiguration(false));
+for(const type of ['input','change'])settingsForm.addEventListener(type,renderSettingsStatus);
+new MutationObserver(renderSettingsStatus).observe($('interface-forms'),{childList:true,subtree:true});
 $('settings-language').addEventListener('change',()=>guard(()=>loadLanguage($('settings-language').value)));
 $('config-export').onclick=()=>guard(()=>saveExport('config','station.conf','Konfiguracja wyeksportowana.'));
 const settingsHelp={
@@ -1067,7 +1170,7 @@ function collapseTemplateSettings(application){
 function settingsTabItems(){const form=document.querySelector('.settings-form');if(!form)return[];const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch']};const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25'];const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];const byKey=key=>sections.find(element=>element.dataset.settingsKey===key);const items=order.map(type=>{const element=byKey(type);if(!element)return null;const [key,fallback]=labels[type];return {element,key,fallback,section:true};}).filter(Boolean);const web=byKey('web'),application=byKey('application');if(web||application)items.push({element:[web,application].filter(Boolean),key:'settings.application_web',fallback:'Aplikacja i WWW',section:true});return items;}
 function ensureSettingsTabs(force=false){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();let tabs=$('settings-tabs');if(tabs&&!force&&tabs.children.length===items.length)return;const previous=Number(tabs?.dataset.selected||0);if(tabs)tabs.remove();tabs=node('div','settings-tabs');tabs.id='settings-tabs';items.forEach((item,index)=>{const b=node('button','settings-tab');b.type='button';b.dataset.index=index;b.append(svgIcon(settingsTabIcons[item.key.replace(/^settings\./,'').replace('application_web','application')]||'cog-outline'),node('span','settings-tab-label',state.catalog[item.key]||item.fallback));b.onclick=()=>selectSettingsTab(index);tabs.append(b);});const anchor=Array.isArray(items[0]?.element)?items[0].element[0]:items[0]?.element;anchor?.before(tabs);selectSettingsTab(Math.min(previous,items.length-1));}
 function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs){
-    if(state.view==='settings'&&Number(tabs.dataset.selected||0)!==selected)dismissSettingsMessages();
+    if(state.view==='settings'&&Number(tabs.dataset.selected||0)!==selected){dismissSettingsMessages();stopActiveScan?.();}
     tabs.dataset.selected=selected;
   }form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector('.actions')?.toggleAttribute('hidden',!isSection);form.querySelector('.advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
 function refreshSettingsTabs(){settingsTabItems().forEach((item,index)=>{const button=document.querySelector(`.settings-tab[data-index="${index}"]`);const label=button?.querySelector('.settings-tab-label');if(label)label.textContent=state.catalog[item.key]||item.fallback;});}
@@ -1579,7 +1682,7 @@ setInterval(syncSettingsRuntime,500);
 @@station
   loadSettings=async function(){ensureNotificationRows();await oldLoadSettings();syncNotificationChannels();};
 @@terminal
-  loadSettings=async function(){ensureNotificationRows();await oldLoadSettings();syncNotificationChannels();await loadDesktopApplicationSettings();};
+  loadSettings=async function(){ensureNotificationRows();await oldLoadSettings();syncNotificationChannels();await loadDesktopApplicationSettings().catch(error);};
 @@end
   document.addEventListener('DOMContentLoaded',ensureNotificationRows);
 })();

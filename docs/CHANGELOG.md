@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ustawienia zachowują edycję między sekcjami i proszą o decyzję przed opuszczeniem widoku. / Settings retain edits between sections and prompt before leaving.
+
 - Błędy formularzy wyświetlają się jako zamykane dymki w każdej zakładce. / Form errors appear as dismissible notices on all tabs.
 
 ## v0.1.6
