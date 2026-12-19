@@ -409,6 +409,7 @@ function showView(view){
     delete $('heard-table').dataset.renderKey;
     if(state.snapshot)renderHeard(state.snapshot);
   }
+  if(view!=='terminal')pendingMessageFocus=null;
   state.view=view;
   document.querySelectorAll('.view').forEach(n=>n.hidden=n.id!==`view-${view}`);
   document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===view));
@@ -434,7 +435,22 @@ $('setup-note')?.addEventListener('click',()=>{showView('settings');setTimeout((
 $('setup-note')?.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();$('setup-note').click();}});
 document.addEventListener('click',event=>{const button=event.target.closest?.('[data-close]');const dialog=button?.closest('dialog');if(dialog?.open)dialog.close();});
 for(let i=0;i<8;i++){const b=button('',()=>selectSession(i),'session-tab');b.id=`tab-${i}`;b.role='tab';$('session-tabs').append(b);}
-function selectSession(id){state.drafts[state.selected]=$('message').value;state.selected=id;$('message').value=state.drafts[id];state.historyKey='';if(state.snapshot)render(state.snapshot);$('message').focus();}
+// Only the panel that requested this connection may claim focus.
+let pendingMessageFocus=null;
+function selectOutgoingSession(id){
+  selectSession(id);
+  pendingMessageFocus=id;
+}
+function focusOutgoingMessage(session){
+  if(pendingMessageFocus!==state.selected)return;
+  if(session.state==='Connecting'||session.state==='Negotiating')return;
+  pendingMessageFocus=null;
+  if(session.state==='Connected'&&session.incoming===false&&state.view==='terminal'
+      &&!$('message').disabled&&!document.querySelector('dialog[open]')){
+    $('message').focus({preventScroll:true});
+  }
+}
+function selectSession(id){pendingMessageFocus=null;state.drafts[state.selected]=$('message').value;state.selected=id;$('message').value=state.drafts[id];state.historyKey='';if(state.snapshot)render(state.snapshot);$('message').focus();}
 function rows(container,items){container.replaceChildren(...items);}
 const bleErrorKeys=new Map([
   ["BLE startup timed out (35 s)","ble.error.timeout"],
@@ -551,6 +567,7 @@ function render(s){
   $('peer').textContent=session.call||sessionText('noPeer','No connection');
   $('peer-state').textContent=sessionText(session.state,session.state);$('session-dot').className='dot'+(session.state==='Connected'?' green':'');
   $('disconnect').hidden=session.state==='Idle';$('message').disabled=session.state!=='Connected'||!!session.transfer;$('send-button').disabled=$('message').disabled;$('upload-button').disabled=$('message').disabled||!bool(s.yappEnabled);$('queue').textContent=`${state.catalog['tx.pending']}: ${session.queued} B · ${state.catalog['tx.ack']}: ${session.txAcked}`;
+  focusOutgoingMessage(session);
   const key=JSON.stringify(session.history)+`|${state.language}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,session.history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' ')));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','',sessionText('ready','Ready to connect')),node('p','',sessionText('hint','Connect to a station or wait for an incoming connection.')));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
   $('transfer').hidden=!session.transfer;if(session.transfer){const t=session.transfer;const items=[node('span','',t.confirm?state.catalog['files.confirm']:`${t.sending?'↑':'↓'} ${t.name||'YAPP'} · ${t.done} / ${t.size} B`)];if(t.confirm){items.push(button(state.catalog['files.accept'],()=>request('yapp/accept',{body:{session:state.selected,accept:true}})),button(state.catalog['files.reject'],()=>request('yapp/accept',{body:{session:state.selected,accept:false}})));}else{const p=node('progress');p.max=t.size||1;p.value=t.done;items.push(p,button(state.catalog['files.cancel'],()=>request('yapp/cancel',{body:{session:state.selected}})));}rows($('transfer'),items);}
   renderBroadcastInterfaces(s.interfaces);renderInterfacesTable($('interfaces'),s.interfaces);
@@ -618,8 +635,8 @@ function renderHeard(snapshot){
 }
 function findConnectRoute(){const status=$('connect-route-status'),call=$('connect-call').value.trim();if(!call){status.textContent='Wpisz znak stacji.';$('connect-call').focus();return;}const heard=heardForCall(call);if(!heard){status.textContent='Trasa do stacji jest nieznana. Wprowadź ręcznie parametry.';return;}const iface=(state.snapshot?.interfaces||[]).find(item=>String(item.id)===String(heard.interface));if(!iface||!iface.online){status.textContent='Trasa do stacji jest nieznana. Wprowadź ręcznie parametry.';return;}$('connect-interface').value=String(iface.id);const route=reverseHeardRoute(heard);$('connect-via').value=route;status.textContent=route?`Znaleziono trasę: ${iface.name} · ${route}`:`Znaleziono interfejs: ${iface.name}`;}
 function openConnect(call='',route){$('connect-call').value=call;$('connect-via').value='';$('connect-route-status').textContent='';rows($('connect-interface'),(state.snapshot?.interfaces||[]).map(i=>{const o=node('option','',`${i.name}${i.online?'':' (offline)'}`);o.value=i.id;o.disabled=!i.online;return o;}));const preferred=route??state.snapshot?.interfaces.find(i=>i.online)?.id;if(preferred!==undefined)$('connect-interface').value=preferred;$('connect-dialog').showModal();$('connect-call').focus();}
-function connectDirect(call,route,entry){guard(async()=>{const interfaces=state.snapshot?.interfaces||[],heard=entry??heardForCall(call,route),preferred=route!==undefined?interfaces.find(item=>String(item.id)===String(route)&&item.online):interfaces.find(item=>heard&&String(item.id)===String(heard.interface)&&item.online)||interfaces.find(item=>item.online);if(!preferred)throw Error('Brak dostępnego interfejsu TNC.');const r=await request('connect',{body:{session:state.selected,call:call.trim(),interface:preferred.id,via:reverseHeardRoute(heard?.interface===preferred.id?heard:heardForCall(call,preferred.id))}});selectSession(r.session);showView('terminal');toast(`Rozpoczęto łączenie z ${call.trim()}`);});}
-$('connect-open').onclick=()=>openConnect();$('connect-find-route').onclick=findConnectRoute;$('connect-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const r=await request('connect',{body:{session:state.selected,call:$('connect-call').value.trim(),interface:$('connect-interface').value,via:$('connect-via').value}});selectSession(r.session);$('connect-dialog').close();toast('Rozpoczęto łączenie');});};
+function connectDirect(call,route,entry){guard(async()=>{const interfaces=state.snapshot?.interfaces||[],heard=entry??heardForCall(call,route),preferred=route!==undefined?interfaces.find(item=>String(item.id)===String(route)&&item.online):interfaces.find(item=>heard&&String(item.id)===String(heard.interface)&&item.online)||interfaces.find(item=>item.online);if(!preferred)throw Error('Brak dostępnego interfejsu TNC.');const r=await request('connect',{body:{session:state.selected,call:call.trim(),interface:preferred.id,via:reverseHeardRoute(heard?.interface===preferred.id?heard:heardForCall(call,preferred.id))}});selectOutgoingSession(r.session);showView('terminal');toast(`Rozpoczęto łączenie z ${call.trim()}`);});}
+$('connect-open').onclick=()=>openConnect();$('connect-find-route').onclick=findConnectRoute;$('connect-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const r=await request('connect',{body:{session:state.selected,call:$('connect-call').value.trim(),interface:$('connect-interface').value,via:$('connect-via').value}});selectOutgoingSession(r.session);$('connect-dialog').close();toast('Rozpoczęto łączenie');});};
 $('disconnect').onclick=()=>guard(()=>request('disconnect',{body:{session:state.selected}}));$('clear').onclick=()=>guard(()=>request('clear',{body:{session:state.selected}}));
 $('send-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const id=state.selected,text=$('message').value;if(!text.trim())return;await request('send',{body:{session:id,text}});state.drafts[id]='';if(state.selected===id&&$('message').value===text)$('message').value='';});};
 $('message').oninput=()=>state.drafts[state.selected]=$('message').value;

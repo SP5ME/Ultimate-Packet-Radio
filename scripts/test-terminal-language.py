@@ -85,6 +85,38 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         }""")
         page.locator("#monitor-view-export").click()
         assert page.evaluate("window.exportType") == "Text file"
+        page.evaluate("""() => {
+            showView('terminal');
+            const snapshot = structuredClone(state.snapshot);
+            const session = snapshot.sessions[0];
+            const update = (status, incoming=false) => {
+                Object.assign(session, {state:status, incoming, call:'TEST-2'});
+                render(snapshot);
+            };
+            const input = document.getElementById('message');
+            const other = document.getElementById('connect-open');
+            const check = expected => {
+                if(document.activeElement !== expected) throw Error('Unexpected focus: '+document.activeElement.id);
+            };
+            selectOutgoingSession(0);
+            other.focus();
+            update('Negotiating');
+            update('Connecting');
+            check(other);
+            update('Connected');
+            check(input);
+            other.focus();
+            update('Connected');
+            check(other);
+            update('Idle');
+            update('Connected', true);
+            check(other);
+            update('Idle');
+            selectOutgoingSession(0);
+            update('Connecting');
+            update('Connected', true);
+            check(other);
+        }""")
         assert not errors, errors
     finally:
         proc.terminate()

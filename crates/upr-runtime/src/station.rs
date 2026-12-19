@@ -2268,6 +2268,12 @@ impl Station {
                     s.as_ref()
                         .map_or("null".into(), |s| s.interface.to_string()),
                 ),
+                (
+                    "incoming",
+                    s.as_ref()
+                        .is_some_and(|session| session.incoming)
+                        .to_string(),
+                ),
                 ("txAcked", s.as_ref().map_or(0, |s| s.tx_acked).to_string()),
                 ("queued", s.as_ref().map_or(0, |s| s.buffered()).to_string()),
                 ("history", self.histories[id].json()),

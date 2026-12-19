@@ -10,6 +10,8 @@
 
 ### Changed / Zmieniono
 
+- **Terminal, Station** — Po nawiązaniu połączenia wychodzącego kursor trafia do pola wiadomości w wybranej sesji. Połączenia przychodzące nie zmieniają położenia kursora.
+
 - **Terminal, Station** — Po błędach BLE kolejne próby następują po 1–30 s. Monitor pokazuje numer próby, czas oczekiwania i dostępny opis błędu. Windows ponawia też wyszukiwanie zapisanego urządzenia i żąda utrzymania aktywnego połączenia GATT, jeśli system na to pozwala.
 
 - **Terminal, Station** — Beacon MailBoxa przypada w połowie interwału stacji. Ręczne wysłanie nadaje tylko beacon stacji i rozpoczyna nowy cykl, jeśli automatyka jest włączona.
