@@ -243,10 +243,13 @@ impl Automation {
         let mut extra = vec![];
         for event in &events {
             match event {
-                Event::Established(id) => {
+                Event::Established(id) | Event::Restored(id) => {
                     self.input[*id] = Input::default();
                     self.closing[*id] = None;
-                    if self.welcome && engine.sessions[*id].as_ref().is_some_and(|s| s.incoming) {
+                    if matches!(event, Event::Established(_))
+                        && self.welcome
+                        && engine.sessions[*id].as_ref().is_some_and(|s| s.incoming)
+                    {
                         let data = self.message(engine, *id, 0);
                         Self::send(engine, *id, &data, now, &mut extra);
                     }

@@ -128,6 +128,8 @@
   "view.settings.heading": "Twoja stacja, Twoje zasady",
   "view.settings.subtitle": "Konfiguracja połączeń, usług i wiadomości.",
   "session.connecting": "Łączenie z",
+  "session.exists": "Sesja z {call} już istnieje",
+  "session.restored": "Po resecie przywrócono połączenie z",
   "session.connected": "Połączono z",
   "session.disconnected": "Rozłączono z",
   "diag.ax25": "Diagnostyka AX.25 i KISS",

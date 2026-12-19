@@ -128,6 +128,8 @@
   "view.settings.heading": "Your station, your rules",
   "view.settings.subtitle": "Connections, services and message settings.",
   "session.connecting": "Connecting to",
+  "session.exists": "Session with {call} already exists",
+  "session.restored": "Link restored after reset:",
   "session.connected": "Connected to",
   "session.disconnected": "Disconnected from",
   "diag.ax25": "AX.25 and KISS diagnostics",

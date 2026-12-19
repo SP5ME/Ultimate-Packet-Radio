@@ -335,7 +335,9 @@ const sessionStatusTranslations={
   'TCP lost; session and queued data cleared':'Utracono TCP; sesja zamknięta i usunięto dane z kolejki'
 };
 function translateSessionStatus(text){
-  for(const [prefix,key] of [['Connecting to ','connecting'],['Connected to ','connected'],['Disconnected from ','disconnected']]){
+  const existing=/^Session with ([A-Z0-9-]+) already exists$/.exec(text);
+  if(existing)return state.catalog['session.exists']?.replace('{call}',existing[1])||text;
+  for(const [prefix,key] of [['Link restored after reset: ','restored'],['Connecting to ','connecting'],['Connected to ','connected'],['Disconnected from ','disconnected']]){
     if(text.startsWith(prefix))return (state.catalog['session.'+key]||prefix.trim())+' '+text.slice(prefix.length);
   }
   if(state.language!=='pl')return text;if(sessionStatusTranslations[text])return sessionStatusTranslations[text];if(text.startsWith('YAPP: '))return`YAPP: ${text.slice(6)}`;if(text.startsWith('YAPP stopped: '))return`YAPP zatrzymany: ${text.slice(14)}`;if(text.startsWith('YAPP received: '))return`YAPP odebrany: ${text.slice(15)}`;if(text.startsWith('YAPP sent: '))return`YAPP wysłany: ${text.slice(11)}`;if(text==='Incoming YAPP: operator approval required')return'Przychodzący YAPP: wymagana zgoda operatora';if(text==='YAPP timeout')return'Przekroczono czas YAPP';return text;}

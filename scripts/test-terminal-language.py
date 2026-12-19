@@ -44,6 +44,10 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         for lang in ["pl", "en"] * 2:
             page.evaluate("lang=>loadLanguage(lang)", lang)
             en = lang == "en"
+            assert page.evaluate("translateSessionStatus('Session with PEER-1 already exists')") == (
+                "Session with PEER-1 already exists" if en else "Sesja z PEER-1 już istnieje")
+            assert page.evaluate("translateSessionStatus('Link restored after reset: PEER-1')") == (
+                "Link restored after reset: PEER-1" if en else "Po resecie przywrócono połączenie z PEER-1")
             hints = (["Destination, e.g. CQ", "Digipeater path (optional)",
                       "Enter a broadcast message…"] if en else
                      ["Cel, np. CQ", "Ścieżka digi, opcjonalnie", "Wpisz wiadomość broadcast…"])

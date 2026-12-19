@@ -21,6 +21,7 @@ pub enum State {
 
 pub struct Session {
     id: SessionId,
+    announced: bool,
     pub incoming: bool,
     pub interface: usize,
     pub remote: Call,
@@ -38,6 +39,7 @@ impl Session {
 #[derive(Debug)]
 pub enum Event {
     Established(usize),
+    Restored(usize),
     Transmit(Frame),
     TransmitOn(usize, Frame),
     Status(usize, String),
@@ -202,6 +204,7 @@ impl Engine {
                 .expect("Admission requires a free slot");
             let session = self.sessions[slot].get_or_insert_with(|| Session {
                 id,
+                announced: false,
                 incoming: selected.is_none(),
                 interface: route.interface.0 as usize,
                 remote: Call::from_address(peer),
@@ -248,11 +251,16 @@ impl Engine {
                 }
                 Radio::Connected(id) => {
                     if let Some(slot) = self.slot(id)
-                        && let Some(s) = &self.sessions[slot]
+                        && let Some(s) = &mut self.sessions[slot]
                         && s.state == State::Connected
                     {
-                        out.push(Event::Status(slot, format!("Connected to {}", s.remote)));
-                        out.push(Event::Established(slot));
+                        if s.announced {
+                            out.push(Event::Restored(slot));
+                        } else {
+                            s.announced = true;
+                            out.push(Event::Status(slot, format!("Connected to {}", s.remote)));
+                            out.push(Event::Established(slot));
+                        }
                     }
                 }
                 Radio::Closed(id) => {
@@ -520,6 +528,34 @@ mod tests {
                 .any(|e| matches!(e,Event::Established(id) if *id==slot))
         );
         slot
+    }
+
+    #[test]
+    fn late_ua_resets_link_without_a_second_session_or_greeting() {
+        let mut a = radio("LOCAL");
+        let mut b = radio("PEER");
+        let (slot, events) = a
+            .connect_selected_on(0, b.local.clone(), vec![], 0, 0)
+            .unwrap();
+        let sabm = wire(events, 0);
+        let retry = wire(a.tick(5000), 0);
+        assert_eq!(sabm.encode(), retry.encode());
+        let ua = wire(b.receive(sabm, 9000), 0);
+        assert!(
+            a.receive(ua.clone(), 9000)
+                .iter()
+                .any(|e| matches!(e, Event::Established(_)))
+        );
+        let reset = wire(a.receive(ua, 11000), 0);
+        assert_eq!(reset.control, 0x3f);
+        let confirm = wire(b.receive(reset, 12000), 0);
+        assert!(matches!(a.receive(confirm,13000).as_slice(),[Event::Restored(i)] if *i==slot));
+        let (existing, events) = a
+            .connect_selected_on(1, b.local.clone(), vec![], 14000, 0)
+            .unwrap();
+        assert_eq!(existing, slot);
+        assert!(matches!(events.as_slice(),[Event::Notice(i,_)] if *i==slot));
+        assert!(a.tick(19000).is_empty());
     }
 
     #[test]

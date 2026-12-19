@@ -755,6 +755,12 @@ impl Station {
                         TxOwner::Terminal
                     },
                 ),
+                Event::Restored(id) => {
+                    if !mail && let Some(s) = &self.engine.sessions[id] {
+                        self.histories[id]
+                            .note("info", &format!("Link restored after reset: {}", s.remote));
+                    }
+                }
                 Event::Established(id) if mail => {
                     let e = self.mailbox_engine.as_mut().unwrap();
                     let greeting = self.mail_protocol.connected(id, &e.local);
