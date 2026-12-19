@@ -160,10 +160,10 @@ fn retries_exhaustion_and_reset() {
     let mut e = engine(cfg);
     e.connect(R, addr("B")).unwrap();
     let id = e.session(R, addr("B")).unwrap();
-    for t in [5000, 10000] {
+    for t in [5000, 15250] {
         assert_eq!(tails(&e.tick(t).unwrap()), [vec![63]])
     }
-    assert!(e.tick(15000).unwrap().contains(&Event::Closed(id)));
+    assert!(e.tick(25750).unwrap().contains(&Event::Closed(id)));
     rx(&mut e, true, &[63]);
     let id = e.session(R, addr("B")).unwrap();
     e.send(id, 240, b"x").unwrap();
@@ -174,7 +174,7 @@ fn retries_exhaustion_and_reset() {
     assert_eq!(e.snapshot(id).unwrap().vs, 0);
     assert!(rx(&mut e, true, &[63]).contains(&Event::Reset(id)));
     e.disconnect(id).unwrap();
-    assert_eq!(tails(&e.tick(20000).unwrap()), [vec![83]]);
+    assert_eq!(tails(&e.tick(30750).unwrap()), [vec![83]]);
     assert!(rx(&mut e, false, &[31]).contains(&Event::Closed(id)));
 }
 
@@ -622,7 +622,7 @@ fn routed_poll_missing_ack_then_tnc_reconnect() {
     assert_eq!(tx(&e.receive(R, &via(true, &[0x3f])).unwrap()), [0x73]);
     let id = e.session(R, addr("B")).unwrap();
     assert_eq!(tx(&e.send(id, 240, b"x").unwrap()), [0, 240, b'x']);
-    for t in [10000, 20000, 30000, 40000] {
+    for t in [10000, 30250, 50750, 71500] {
         assert_eq!(tx(&e.tick(t).unwrap()), [0x11]);
     }
     // Crossed polls. Answer the peer, but wait for its Final before resending.
@@ -657,15 +657,20 @@ fn recovery_exhaustion_sends_dm_without_final_before_close() {
         cfg.params.n2 = 2;
         let (mut e, id) = open(cfg);
         e.send(id, 240, b"x").unwrap();
-        for t in [5000, 10000] {
+        let (second, exhausted) = if revision == Revision::September2017 {
+            (15250, 25750)
+        } else {
+            (10000, 15000)
+        };
+        for t in [5000, second] {
             assert_eq!(tails(&e.tick(t).unwrap()), [vec![0x11]]);
         }
-        let events = e.tick(15000).unwrap();
+        let events = e.tick(exhausted).unwrap();
         assert!(
             matches!(events.as_slice(),[Event::Fault(_,_,Error::Timeout),Event::Tx(_,b),Event::Closed(closed)]
             if *closed==id && b[6]&128==0 && b[13]&128!=0 && b[14..]==[0x0f])
         );
-        assert!(e.tick(20000).unwrap().is_empty());
+        assert!(e.tick(exhausted + 5000).unwrap().is_empty());
     }
 }
 
@@ -695,8 +700,8 @@ fn t1_follows_oldest_unacknowledged_write_and_poll() {
     e.queued(R, bytes, 5);
     assert!(e.tick(23000).unwrap().is_empty());
     e.written(R, 5);
-    assert!(e.tick(27999).unwrap().is_empty());
-    assert_eq!(tails(&e.tick(28000).unwrap()), [vec![0x11]]);
+    assert!(e.tick(33249).unwrap().is_empty());
+    assert_eq!(tails(&e.tick(33250).unwrap()), [vec![0x11]]);
 }
 
 #[test]
@@ -725,4 +730,17 @@ fn queued_setup_does_not_suspend_another_peer_or_survive_detach() {
     assert!(e.tick(11000).unwrap().is_empty());
     e.written(next, 1);
     assert_eq!(e.tick(16000).unwrap(), new);
+}
+
+#[test]
+fn first_ua_updates_t1_from_unambiguous_rtt() {
+    let mut e = engine(Config::default());
+    e.connect(R, addr("B")).unwrap();
+    let id = e.session(R, addr("B")).unwrap();
+    e.set_time(4000).unwrap();
+    rx(&mut e, false, &[0x73]);
+    e.send(id, 240, b"x").unwrap();
+    // SRT = (7 * 5000 + 4000) / 8, T1 = 2 * SRT.
+    assert!(e.tick(13749).unwrap().is_empty());
+    assert_eq!(tails(&e.tick(13750).unwrap()), [vec![0x11]]);
 }

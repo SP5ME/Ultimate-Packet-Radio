@@ -39,3 +39,9 @@ W [rewizji R](STANDARDS.md) należy porównać rysunki C4.2, C4.4 i C4.7b (Selec
 1. Uwzględnić estymację czasu i wydłużanie T1 po ponowieniach zgodnie z SDL. Sprawdzić również bezpośrednią trasę oraz XID/SABME. Nie ignorować wszystkich nieoczekiwanych UA.
 2. Przy resecie pokazać operatorowi liczbę niepotwierdzonych danych przed wyczyszczeniem stanu. Nie powtarzać automatycznie komend, które mogły już dotrzeć.
 3. Dla EOF zestawić równoczesne logi obu UPR, konsolę Dire Wolf i lokalny ślad TCP z kierunkiem FIN/RST. Porównać UPR i drugi terminal na identycznych ustawieniach T1, N2, ścieżki, XID i obciążenia. Oddzielić wynik próby bezpośredniej od trasy przez digi.
+
+## Poprawka T1
+
+Dla profilu R silnik mierzy RTT po UA uzyskanym bez retransmisji SABM(E). Używa wygładzania C4.7b i stosuje bazowy T1 trasy jako dolną granicę. Po wygaśnięciu T1 wybiera 2 × SRT + 250 ms × licznik ponowień. Zachowuje wynik w tej samej sesji po resecie. C5 i pomiar RTT dla ramek I pozostają poza zakresem tej poprawki.
+
+Test `python3 scripts/test-upr-pair.py --adaptive` sprawdza odzyskanie stabilnego połączenia i potwierdzoną wiadomość przy RTT 1,6 s bezpośrednio oraz 2,6 s przez digi. Tabela powyżej opisuje wcześniejszy kod. Pierwotne scenariusze diagnostyczne są w skrypcie z commitu 191eaa0.

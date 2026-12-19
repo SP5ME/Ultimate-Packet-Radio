@@ -6,7 +6,7 @@ use Supervisory::*;
 impl Peer {
     // §6.7.1.1: allow one direct round trip per radio leg. Keep
     // the negotiated T1 unchanged, including across link resets.
-    fn t1_ms(&self) -> u64 {
+    fn base_t1(&self) -> u64 {
         u64::from(self.s.tx.t1) * (1 + self.path.len() as u64)
     }
     pub(super) fn waiting_write(&self) -> bool {
@@ -17,7 +17,36 @@ impl Peer {
     }
     pub(super) fn arm(&mut self, now: u64) {
         let idle = self.s.state == Connected && (self.flight.is_empty() || self.s.peer_busy);
-        self.deadline = now.saturating_add(if idle { self.cfg.t3 } else { self.t1_ms() });
+        if idle {
+            self.t1_started = None;
+            self.deadline = now.saturating_add(self.cfg.t3);
+        } else {
+            self.start_t1(now);
+        }
+    }
+
+    fn start_t1(&mut self, now: u64) {
+        self.t1_started = Some(now);
+        self.deadline = now.saturating_add(self.next_t1.max(self.base_t1()));
+    }
+
+    // TAPR R C4.7b. An answer after a retry is ambiguous and supplies no RTT sample.
+    fn sample_t1(&mut self, now: u64) {
+        let Some(started) = self.t1_started.take() else {
+            return;
+        };
+        if self.cfg.revision == Revision::September2017
+            && self.s.retries == 0
+            && !self.waiting_write()
+            && now > started
+            && now <= self.deadline
+        {
+            let previous = self.smoothed_rtt.unwrap_or_else(|| self.base_t1());
+            let estimate =
+                ((7 * previous + now.saturating_sub(started)) / 8).min(u64::from(u16::MAX) * 9);
+            self.smoothed_rtt = Some(estimate);
+            self.next_t1 = 2 * estimate;
+        }
     }
     pub(super) fn clear_link(&mut self) {
         self.s.tx_acked = 0;
@@ -28,6 +57,7 @@ impl Peer {
         self.s.peer_busy = false;
         self.busy = false;
         self.reject = false;
+        self.t1_started = None;
         self.control_write = 0;
         self.flight.clear();
         self.queue.clear();
@@ -235,7 +265,10 @@ impl Peer {
                 }
             },
             Ua => match self.s.state {
-                Connecting if pf => self.ready(now),
+                Connecting if pf => {
+                    self.sample_t1(now);
+                    self.ready(now)
+                }
                 Closing if pf => self.close(),
                 Connected | Recovery => {
                     self.fault(Error::Protocol);
@@ -564,7 +597,7 @@ impl Peer {
                 },
             );
             if self.flight.is_empty() {
-                self.deadline = now.saturating_add(self.t1_ms())
+                self.start_t1(now)
             }
             self.flight.push_back(((pid, data), 0));
             self.s.vs = self.advance(self.s.vs)
@@ -604,6 +637,10 @@ impl Peer {
             return;
         }
         self.s.retries += 1;
+        if self.cfg.revision == Revision::September2017 && self.t1_started.is_some() {
+            let estimate = self.smoothed_rtt.unwrap_or_else(|| self.base_t1());
+            self.next_t1 = 2 * estimate + 250 * u64::from(self.s.retries);
+        }
         match self.s.state {
             Connecting => self.tx(Command, true, self.setup()),
             FrameReject(info) => self.tx(Response, false, Frmr(&info)),

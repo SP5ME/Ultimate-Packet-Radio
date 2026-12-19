@@ -25,6 +25,7 @@
 - **Terminal, Station** — Beacon MailBoxa przypada w połowie interwału stacji. Ręczne wysłanie nadaje tylko beacon stacji i rozpoczyna nowy cykl, jeśli automatyka jest włączona.
 
 ### Fixed / Naprawiono
+- AX.25 September 2017 uses the first clean UA to estimate RTT and increases T1 after timeout. / AX.25 w rewizji z 2017 r. szacuje RTT po UA bez ponowienia i wydłuża T1 po przekroczeniu czasu.
 - Show release notices even with settings open. / Powiadomienia o aktualizacji pojawiają się także w ustawieniach.
 - Distinguish link recovery from a new connection and localize duplicate session notices. / Rozróżniono przywrócenie łącza po resecie i nowe połączenie oraz przetłumaczono komunikat o istniejącej sesji.
 - AX.25 v2.2 sends DM on recovery exhaustion. T1 accounts for digi hops and completed KISS writes. TNC diagnostics include discarded RX counts and the monitor flags ambiguous S frames.

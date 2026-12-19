@@ -55,14 +55,15 @@ class Terminal:
 
 
 class Link:
-    def __init__(self, stack, t1=1000):
+    def __init__(self, stack, t1=1000, via=True):
+        self.via = via
         self.a = Terminal(stack, "ALPHA-1", t1)
         self.b = Terminal(stack, "BRAVO", t1)
         self.peers = {self.a.sock: self.a, self.b.sock: self.b}
         self.queue = []
         self.events = []
         self.start = time.monotonic()
-        self.a.api("connect", session=0, interface=0, call=self.b.call, via="DIGI")
+        self.a.api("connect", session=0, interface=0, call=self.b.call, via="DIGI" if via else "")
 
     def pump(self, seconds, delay=0.05, drop=None):
         end = time.monotonic() + seconds
@@ -80,14 +81,17 @@ class Link:
                 src.buf = pieces.pop()
                 for packet in filter(None, pieces):
                     raw = bytearray(packet.replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb"))
-                    assert raw[0] == 0 and raw[15:21] == bytes(c << 1 for c in b"DIGI  ")
-                    assert raw[21] == 0x61
+                    assert raw[0] == 0
+                    if self.via:
+                        assert raw[15:21] == bytes(c << 1 for c in b"DIGI  ")
+                        assert raw[21] == 0x61
                     now = time.monotonic()
-                    ctrl = raw[22]
+                    ctrl = raw[22 if self.via else 15]
                     self.events.append((round(now-self.start, 2), src.call, ctrl))
                     if drop and drop(src, ctrl):
                         continue
-                    raw[21] |= 128
+                    if self.via:
+                        raw[21] |= 128
                     wire = b"\xc0" + raw.replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0"
                     heapq.heappush(self.queue, (now+delay, len(self.events), dst, wire))
 
@@ -106,12 +110,12 @@ def losses():
             peer.api("send", session=0, text=msg)
         link.pump(.6, drop=lambda src, c: c & 1 == 0)
         assert not received(a) and not received(b)
-        link.pump(2.4)
+        link.pump(4)
         assert received(a) == ["right"] and received(b) == ["left"]
         assert a.session()["txAcked"] == b.session()["txAcked"] == 1
         a.api("send", session=0, text="once")
         link.pump(.6, drop=lambda src, c: src is b and c & 15 == 1)
-        link.pump(2.4)
+        link.pump(4)
         assert received(b) == ["left", "once"]
         assert a.session()["txAcked"] == 2
         print("losses", link.events, flush=True)
@@ -121,26 +125,6 @@ def losses():
         print("TCP FIN: Idle / Connected", flush=True)
 
 
-def latency(delay, t1, drop_second_ua=False, drop_first_i=False):
-    with ExitStack() as stack:
-        link = Link(stack, t1)
-
-        def suppress(src, ctrl):
-            if drop_first_i and ctrl & 1 == 0:
-                return sum(c & 1 == 0 for _, _, c in link.events) == 1
-            return drop_second_ua and ctrl == 115 and sum(
-                c == 115 for _, _, c in link.events) == 2
-        link.pump(2*delay+.65, delay, suppress)
-        a, b = link.a, link.b
-        assert a.session()["state"] == "Connected", (link.events, a.session())
-        a.api("send", session=0, text="during")
-        link.pump(9, delay, suppress)
-        print("delay", delay, "base T1", t1, "suppress second UA", drop_second_ua,
-              "drop first I", drop_first_i, "frames", [(t, hex(c)) for t, _, c in link.events],
-              "received", received(b), "acked", a.session()["txAcked"],
-              "queued", a.session()["queued"], flush=True)
-
-
 def setup_trace(delay, t1, duration):
     with ExitStack() as stack:
         link = Link(stack, t1)
@@ -148,17 +132,30 @@ def setup_trace(delay, t1, duration):
         print("setup", delay, t1, link.events, link.a.session(), link.b.session())
 
 
+def adaptive_setup():
+    for via, delay in [(False, .8), (True, 1.3)]:
+        with ExitStack() as stack:
+            link = Link(stack, via=via)
+            link.pump(8, delay)
+            assert [c for _, _, c in link.events] == [63, 115, 63, 115, 63, 115], link.events
+            assert link.a.session()["state"] == link.b.session()["state"] == "Connected"
+            link.a.api("send", session=0, text="stable")
+            link.pump(2 * delay + .5, delay)
+            assert received(link.b) == ["stable"]
+            assert link.a.session()["txAcked"] == 1
+            print("Adaptive T1 passed", "via digi" if via else "direct", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--setup", nargs=3, metavar=("ONE_WAY_SECONDS", "T1_MS", "SECONDS"))
+    parser.add_argument("--adaptive", action="store_true")
     options = parser.parse_args()
-    if options.setup:
+    if options.adaptive:
+        adaptive_setup()
+    elif options.setup:
         delay, t1, duration = options.setup
         setup_trace(float(delay), int(t1), float(duration))
     else:
         losses()
-        # Diagnostic experiments, not assertions that resets must persist.
-        latency(1.3, 1000)
-        latency(1.3, 1000, True)
-        latency(1.3, 2000)
-        latency(1.3, 1000, drop_first_i=True)
+        adaptive_setup()
