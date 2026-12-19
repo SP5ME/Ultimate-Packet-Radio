@@ -242,7 +242,16 @@ function error(e){
   $('error').textContent=message;
   $('error').classList.toggle('settings-alert',state.view==='settings');
   $('error').hidden=false;
-  if(state.view==='settings')error.timer=setTimeout(dismissError,10000);
+  if(state.view==='settings'){
+    const close=node('button','dismiss-alert');
+    close.type='button';
+    close.title=state.catalog['settings.dismissError'];
+    close.setAttribute('aria-label',close.title);
+    close.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#close"></use></svg>';
+    close.onclick=dismissError;
+    $('error').replaceChildren(node('span','',message),close);
+    error.timer=setTimeout(dismissError,10000);
+  }
 }
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,3500);}
 let notificationAudioContext=null;

@@ -1,4 +1,5 @@
 {
+  "settings.dismissError": "Dismiss error",
   "monitor.destination": "Destination, e.g. CQ",
   "monitor.via": "Digipeater path (optional)",
   "monitor.text": "Enter a broadcast message…",

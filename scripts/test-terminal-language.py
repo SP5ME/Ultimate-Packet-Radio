@@ -129,7 +129,12 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         page.wait_for_timeout(5500)
         page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
         expect(alert).to_be_in_viewport(ratio=0.99)
+        assert alert.bounding_box()["y"] < 40
         expect(alert).to_be_hidden(timeout=5500)
+        page.evaluate(invalid)
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        alert.get_by_role("button", name="Dismiss error").click(timeout=2000)
+        expect(alert).to_be_hidden(timeout=500)
         page.evaluate(invalid)
         expect(alert).to_be_visible()
         page.evaluate("selectSettingsTab(1)")

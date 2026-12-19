@@ -1,4 +1,5 @@
 {
+  "settings.dismissError": "Zamknij komunikat",
   "monitor.destination": "Cel, np. CQ",
   "monitor.via": "Ścieżka digi, opcjonalnie",
   "monitor.text": "Wpisz wiadomość broadcast…",

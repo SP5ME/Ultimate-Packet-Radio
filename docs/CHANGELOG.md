@@ -18,7 +18,7 @@
 
 ### Fixed / Naprawiono
 
-- **Terminal, Station** — Błędy ustawień pojawiają się w dymku u dołu okna i znikają po 10 sekundach lub po zmianie zakładki.
+- **Terminal, Station** — Błędy ustawień pojawiają się w dymku u góry okna. Można go zamknąć ręcznie. Znika też po 10 sekundach lub po zmianie zakładki.
 
 ## v0.1.5
 
