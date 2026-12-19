@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: UPR Terminal Windows test installer
+on:
+  push:
+    branches: [release/test-mail-beacon]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE: 3ec2ade20202f729d2443fdce595a9f0edaf3e5b
+      BUILD: c18d9b9688cbab0ee5a4e5dc9ed338437782b22b
+      TAG: terminal-0.1.6-test-3ec2ade
+    steps:
+      - name: Require successful PR builds with identical source tree
+        run: |
+          test "$(gh api "repos/$GH_REPO/commits/$SOURCE" --jq .commit.tree.sha)" = "$(gh api "repos/$GH_REPO/commits/$BUILD" --jq .commit.tree.sha)"
+          for id in 50550638178 50550638242; do
+            for i in {1..220}; do
+              gh api "repos/$GH_REPO/actions/runs/$id" > run.json
+              jq -e '.head_sha==env.SOURCE and .head_branch=="feature/tnc-reconnect" and .event=="pull_request" and .head_repository.full_name==env.GH_REPO' run.json
+              if jq -e '.status=="completed"' run.json >/dev/null; then break; fi
+              sleep 15
+            done
+            jq -e '.conclusion=="success"' run.json
+          done
+      - name: Verify the Windows installer and corresponding source
+        run: |
+          mkdir dist
+          gh api "repos/$GH_REPO/actions/runs/50550638242/artifacts" > artifacts.json
+          for kind in terminal-Windows-X64 terminal-source; do
+            jq -er --arg name "$kind-$BUILD" '.artifacts[]|select(.name==$name and (.expired|not))|[.id,.digest]|@tsv' artifacts.json > entry
+            test "$(wc -l < entry)" = 1
+            read -r artifact digest < entry
+            gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > bundle.zip
+            echo "${digest#sha256:}  bundle.zip" | sha256sum -c -
+            case "$kind" in
+              terminal-Windows-X64) unzip -p bundle.zip '*-setup.exe' > dist/UPR-Terminal-Windows-x64-setup.exe ;;
+              terminal-source) unzip -p bundle.zip terminal-source.tar.gz > dist/terminal-source.tar.gz ;;
+            esac
+          done
+          file dist/*.exe | grep -E 'PE32\+.*x86-64'
+          tar -xzf dist/terminal-source.tar.gz
+          test -f src/LICENSE
+          test -d src/apps/desktop/vendor
+          (cd src/apps/desktop && cargo metadata --format-version 1 --frozen >/dev/null)
+          (cd dist && sha256sum *.exe *.tar.gz > SHA256SUMS)
+      - name: Upload and publish the test build
+        run: |
+          gh release view "$TAG" --json isDraft,isPrerelease,targetCommitish,assets | jq -e '.isDraft and .isPrerelease and .targetCommitish==env.SOURCE and (.assets|length)==0'
+          gh release upload "$TAG" dist/*
+          gh release view "$TAG" --json assets --jq '.assets[]|select(.state=="uploaded")|.name' | sort > uploaded
+          ls dist | sort > expected
+          diff -u expected uploaded
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
