@@ -63,6 +63,9 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         expect(page.locator("#interfaces .online")).to_have_count(1)
         expect(page.locator("#connect-open + #ping-open + #beacon")).to_be_visible()
         page.locator("#ping-open").click(timeout=3000)
+        for field in ("ping-call", "ping-via", "connect-call", "connect-via", "settings-callsign"):
+            inputs = page.locator(f"#{field}").all()
+            assert inputs and all(not item.get_attribute("placeholder") for item in inputs), field
         page.locator("#ping-call").fill("PEER-2")
         page.locator("#ping-via").fill("DIGI-1")
         page.locator("#ping-start").click()

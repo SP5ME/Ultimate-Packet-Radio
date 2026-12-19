@@ -1247,11 +1247,6 @@ const importConfigFormBase=importConfigForm;
 importConfigForm=function(text){importConfigFormBase(text);checked('settings-modulo-128',text.split(/\r?\n/).some(line=>line.trim()==='ax25_modulo_128=true'));};
 
 // Keep all form examples neutral; real station data comes only from the user's profile.
-function sanitizePublicExamples(){document.querySelectorAll('input[placeholder]').forEach(input=>{
-  input.placeholder=input.placeholder.replace(/SR5DDD-10/g,'RMS-1').replace(/SR5DDD-1/g,'N0CALL-1');
-});}
-sanitizePublicExamples();
-new MutationObserver(sanitizePublicExamples).observe(document.body,{childList:true,subtree:true});
 
 async function testNotificationChannel(channel){
 @@station
