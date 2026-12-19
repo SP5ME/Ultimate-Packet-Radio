@@ -46,6 +46,9 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         peer.settimeout(5)
         for lang, label in [("pl", "Połącz ponownie"), ("en", "Reconnect")]:
             page.evaluate("lang=>loadLanguage(lang)", lang)
+            message = page.evaluate("""interfaceErrorText('BLE startup: Error: "GATT discovery: device not found"')""")
+            assert message == ("Uruchamianie BLE: Wykrywanie usług GATT: Nie znaleziono urządzenia"
+                               if lang == "pl" else "BLE startup: GATT discovery: device not found")
             button = page.get_by_role("button", name=label + " · A")
             expect(button).to_be_visible()
             expect(page.get_by_role("button", name=label + " · B")).to_be_disabled()

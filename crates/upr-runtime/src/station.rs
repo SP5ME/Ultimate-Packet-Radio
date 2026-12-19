@@ -863,6 +863,14 @@ impl Station {
                     }
                     Err(e) => {
                         i.error = e.to_string();
+                        if matches!(i.config.transport, TransportKind::Ble) {
+                            let (attempt, delay) = i.connector.ble_retry(now);
+                            let name = i.config.name.clone();
+                            self.log(
+                                "error",
+                                &format!("TNC {name} · BLE #{attempt} · +{delay}s · {e}"),
+                            );
+                        }
                     }
                 }
             }

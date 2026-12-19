@@ -436,6 +436,30 @@ document.addEventListener('click',event=>{const button=event.target.closest?.('[
 for(let i=0;i<8;i++){const b=button('',()=>selectSession(i),'session-tab');b.id=`tab-${i}`;b.role='tab';$('session-tabs').append(b);}
 function selectSession(id){state.drafts[state.selected]=$('message').value;state.selected=id;$('message').value=state.drafts[id];state.historyKey='';if(state.snapshot)render(state.snapshot);$('message').focus();}
 function rows(container,items){container.replaceChildren(...items);}
+const bleErrorKeys=new Map([
+  ["BLE startup timed out (35 s)","ble.error.timeout"],
+  ["BLE startup: ","ble.error.startup"],
+  ["helper stopped before GATT was ready","ble.error.stopped"],
+  ["device not found","ble.error.notFound"],
+  ["no Bluetooth adapter","ble.error.adapter"],
+  ["GATT connect: ","ble.error.connect"],
+  ["GATT discovery: ","ble.error.discovery"],
+  ["GATT subscribe: ","ble.error.subscribe"],
+  ["BLE device disconnected","ble.error.lost"],
+  ["disconnected during subscription","ble.error.duringSubscription"],
+  ["BLE notification channel closed","ble.error.closed"],
+  ["BLE stream lost","ble.error.stream"],
+  ["BLE receive queue full or closed","ble.error.queue"],
+  ["disconnected","ble.error.disconnected"],
+]);
+function interfaceErrorText(message){
+  if(!message)return '—';
+  if(!message.startsWith('BLE'))return message;
+  // Keep the platform diagnostic intact after the translated stage.
+  const text=message.replace(/^BLE startup: Error: /,'BLE startup: ').replace(/^BLE startup: "(.*)"$/, 'BLE startup: $1');
+  return text.replace(/^(BLE startup: |BLE: )?(GATT (?:connect|discovery|subscribe): )?(.*)$/,
+    (_,prefix='',stage='',detail)=>[prefix,stage,detail].map(part=>state.catalog[bleErrorKeys.get(part)]||part).join(''));
+}
 function renderInterfacesTable(container,items){
   if(!container)return;
   const c=state.catalog;
@@ -456,7 +480,7 @@ function renderInterfacesTable(container,items){
       node('td','interface-endpoint-cell',(endpointLabelText(item.endpoint)||'—')+(item.proxyPort?' · TNC Proxy :'+item.proxyPort+' · '+tncText('clients')+' '+item.proxyClients:'')),
       node('td',`interface-status ${status[0]}`,status[1]),
       ...[item.queuedFrames,item.writtenFrames,item.invalidFrames].map(n=>node('td','',item.online?n:'—')),
-      node('td',item.error?'interface-error':'',item.error||'—'));
+      node('td',item.error?'interface-error':'',interfaceErrorText(item.error)));
     const action=node('td'),button=node('button','text-button');
     button.type='button';
     button.title=c['tnc.reconnect']+' · '+item.name;

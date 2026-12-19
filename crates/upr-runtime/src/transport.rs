@@ -11,18 +11,23 @@ use std::{
 use upr_engine::kiss::{Command, Packet};
 use upr_tnc::{Connection, Endpoint};
 
-/// At most one background dial (including DNS). Failed attempts retry after 1 s.
+/// At most one background dial (including DNS). BLE retries alternate direct and scanned connections on Windows.
 /// Generation tags prevent a completed dial from restoring an obsolete configuration.
 #[derive(Default)]
 pub struct Connector {
     pending: Option<(u64, Receiver<io::Result<Transport>>)>,
     generation: u64,
     next_ms: u64,
+    ble_failures: u32,
 }
 impl Connector {
     pub fn reset(&mut self, next_ms: u64) {
         self.generation = self.generation.wrapping_add(1);
         self.next_ms = next_ms;
+        self.ble_failures = 0;
+    }
+    pub fn ble_retry(&self, now: u64) -> (u32, u64) {
+        (self.ble_failures, self.next_ms.saturating_sub(now) / 1000)
     }
     pub fn retry(&mut self, now: u64) {
         self.next_ms = now;
@@ -45,7 +50,15 @@ impl Connector {
             let current = *generation == self.generation;
             self.pending = None;
             if current {
-                self.next_ms = now.saturating_add(1000);
+                let delay = if result.is_err() && matches!(kind, TransportKind::Ble) {
+                    let delay = (1000_u64 << self.ble_failures.min(5)).min(30_000);
+                    self.ble_failures = self.ble_failures.saturating_add(1);
+                    delay
+                } else {
+                    self.ble_failures = 0;
+                    1000
+                };
+                self.next_ms = now.saturating_add(delay);
                 return Some(result);
             }
             // An obsolete socket is dropped here, never exposed to the caller.
@@ -53,11 +66,18 @@ impl Connector {
         if now >= self.next_ms {
             let (sender, receiver) = mpsc::sync_channel(1);
             let endpoint = endpoint.to_owned();
+            let rescan = cfg!(windows) && self.ble_failures % 2 == 1;
             match thread::Builder::new()
                 .name("kiss-transport-connect".into())
                 .spawn(move || {
                     let result = match kind {
                         TransportKind::Tcp => Transport::connect(&endpoint),
+                        TransportKind::Ble if rescan => {
+                            upr_tnc::ble::rescan(&endpoint).map(|connection| Transport {
+                                connection,
+                                invalid: 0,
+                            })
+                        }
                         TransportKind::Ble => Transport::connect_ble(&endpoint),
                         TransportKind::Serial => Transport::connect_serial(&endpoint, baud),
                     };
@@ -184,6 +204,25 @@ impl Transport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ble_backoff_is_bounded_and_manual_reset_is_immediate() {
+        let mut connector = Connector::default();
+        for (index, seconds) in [1, 2, 4, 8, 16, 30, 30].into_iter().enumerate() {
+            let (tx, rx) = mpsc::sync_channel(1);
+            connector.pending = Some((0, rx));
+            tx.send(Err(io::Error::other("offline"))).unwrap();
+            assert!(
+                connector
+                    .poll("unused", TransportKind::Ble, 0, 50)
+                    .unwrap()
+                    .is_err()
+            );
+            assert_eq!(connector.ble_retry(50), (index as u32 + 1, seconds));
+        }
+        connector.reset(51);
+        assert_eq!(connector.ble_retry(51), (0, 0));
+    }
+
     #[test]
     fn failed_attempt_waits_one_second_and_obsolete_results_are_discarded() {
         let mut connector = Connector::default();

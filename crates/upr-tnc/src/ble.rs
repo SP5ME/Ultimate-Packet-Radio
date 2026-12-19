@@ -22,6 +22,7 @@ impl Drop for Helper {
 
 struct Ble {
     helper: Helper,
+    reason: Receiver<String>,
     incoming: Receiver<Vec<u8>>,
     outgoing: SyncSender<Vec<u8>>,
     buffer: io::Cursor<Vec<u8>>,
@@ -212,6 +213,26 @@ pub fn discover(device: Option<&str>) -> io::Result<String> {
 /// Open a new generation. Keep existing file profiles on the original bridge
 /// unless an explicit native override was already configured.
 pub fn open(profile: &str) -> io::Result<Box<dyn crate::Stream>> {
+    open_with_scan(profile, false)
+}
+
+pub fn rescan(profile: &str) -> io::Result<crate::Connection> {
+    open_with_scan(profile, true).map(crate::Connection::new)
+}
+
+fn diagnostic(pipe: impl Read) -> String {
+    use std::io::BufRead;
+    let mut bytes = Vec::new();
+    let _ = io::BufReader::new(pipe.take(512)).read_until(b'\n', &mut bytes);
+    String::from_utf8_lossy(&bytes)
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+fn open_with_scan(profile: &str, rescan: bool) -> io::Result<Box<dyn crate::Stream>> {
     let mut command = if let Some(data) = inline(profile) {
         let mut command = native()?;
         command.args(["--profile", &data]);
@@ -229,12 +250,31 @@ pub fn open(profile: &str) -> io::Result<Box<dyn crate::Stream>> {
         command.args(["-I", "-u", "-c", BRIDGE, profile]);
         command
     };
+    if rescan {
+        command.env("UPR_BLE_RESCAN", "1");
+    }
+    spawn_bridge(command)
+}
+
+fn spawn_bridge(mut command: Command) -> io::Result<Box<dyn crate::Stream>> {
+    command.stderr(Stdio::piped());
     let mut helper = Helper(
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?,
     );
+    let mut stderr = helper.0.stderr.take().ok_or_else(lost)?;
+    let (report, reason) = mpsc::sync_channel(1);
+    thread::Builder::new()
+        .name("ble-diagnostic".into())
+        .spawn(move || {
+            let text = diagnostic(&mut stderr);
+            if !text.is_empty() {
+                let _ = report.send(text);
+            }
+            let _ = io::copy(&mut stderr, &mut io::sink());
+        })?;
     let stdin = helper.0.stdin.take().ok_or_else(lost)?;
     let stdout = helper.0.stdout.take().ok_or_else(lost)?;
     let (ready, status) = mpsc::sync_channel(1);
@@ -244,11 +284,21 @@ pub fn open(profile: &str) -> io::Result<Box<dyn crate::Stream>> {
         .spawn(move || receive(stdout, ready, rx))?;
     match status.recv_timeout(Duration::from_secs(35)) {
         Ok(true) => {}
-        Err(mpsc::RecvTimeoutError::Timeout) => return Err(ErrorKind::TimedOut.into()),
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            return Err(io::Error::new(
+                ErrorKind::TimedOut,
+                "BLE startup timed out (35 s)",
+            ));
+        }
         _ => {
             return Err(io::Error::new(
                 ErrorKind::NotConnected,
-                "BLE startup failed: check helper, profile and permissions",
+                format!(
+                    "BLE startup: {}",
+                    reason
+                        .recv_timeout(Duration::from_millis(250))
+                        .unwrap_or_else(|_| "helper stopped before GATT was ready".into())
+                ),
             ));
         }
     }
@@ -258,6 +308,7 @@ pub fn open(profile: &str) -> io::Result<Box<dyn crate::Stream>> {
         .spawn(move || transmit(stdin, tx))?;
     Ok(Box::new(Ble {
         helper,
+        reason,
         incoming,
         outgoing,
         buffer: io::Cursor::default(),
@@ -265,9 +316,15 @@ pub fn open(profile: &str) -> io::Result<Box<dyn crate::Stream>> {
 }
 
 impl Ble {
+    fn failure(&self) -> io::Error {
+        match self.reason.try_recv() {
+            Ok(detail) => io::Error::new(ErrorKind::BrokenPipe, format!("BLE: {detail}")),
+            Err(_) => lost(),
+        }
+    }
     fn check(&mut self) -> io::Result<()> {
         if self.helper.0.try_wait()?.is_some() {
-            Err(lost())
+            Err(self.failure())
         } else {
             Ok(())
         }
@@ -283,7 +340,7 @@ impl Read for Ble {
         if self.buffer.position() == self.buffer.get_ref().len() as u64 {
             self.buffer = io::Cursor::new(self.incoming.try_recv().map_err(|e| match e {
                 TryRecvError::Empty => io::Error::from(ErrorKind::WouldBlock),
-                TryRecvError::Disconnected => lost(),
+                TryRecvError::Disconnected => self.failure(),
             })?);
         }
         self.buffer.read(buf)
@@ -301,7 +358,7 @@ impl Write for Ble {
             .try_send(buf[..n].to_vec())
             .map_err(|e| match e {
                 TrySendError::Full(_) => io::Error::from(ErrorKind::WouldBlock),
-                TrySendError::Disconnected(_) => lost(),
+                TrySendError::Disconnected(_) => self.failure(),
             })?;
         Ok(n)
     }
@@ -309,5 +366,41 @@ impl Write for Ble {
     fn flush(&mut self) -> io::Result<()> {
         // Acceptance into the transport does not signal a link-layer ACK.
         self.check()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounded_single_line_reason() {
+        assert_eq!(
+            diagnostic(&b"GATT connect: timeout\r\nmore"[..]),
+            "GATT connect: timeout"
+        );
+        assert_eq!(diagnostic(&[b'x'; 1024][..]).len(), 512);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn startup_reports_helper_failure() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "echo 'GATT discovery: device offline' >&2; exit 1"]);
+        let error = spawn_bridge(command).err().unwrap();
+        assert_eq!(error.kind(), ErrorKind::NotConnected);
+        assert!(error.to_string().contains("GATT discovery: device offline"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn idle_link_does_not_need_kiss_keepalives() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf R; read -r line; printf 'K'"]);
+        let mut stream = spawn_bridge(command).unwrap();
+        assert_eq!(
+            stream.read(&mut [0]).unwrap_err().kind(),
+            ErrorKind::WouldBlock
+        );
     }
 }
