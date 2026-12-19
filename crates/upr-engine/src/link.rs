@@ -514,7 +514,18 @@ impl Engine {
         Ok(p.out)
     }
     pub fn test(&mut self, r: Route, remote: Address, info: &[u8]) -> ResultSet {
+        self.test_via(r, remote, info, vec![])
+    }
+    pub fn test_via(
+        &mut self,
+        r: Route,
+        remote: Address,
+        info: &[u8],
+        path: Vec<ax25::Hop>,
+    ) -> ResultSet {
+        self.validate_path(r, &path)?;
         let mut p = self.create(r, remote)?;
+        p.path = path;
         if p.cfg.revision == Revision::V20 || info.len() > 1024 {
             return Err(Error::Configuration);
         }

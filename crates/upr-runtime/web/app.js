@@ -457,7 +457,7 @@ function showView(view){
   if(view==='diagnostics')guard(loadDiagnostics);
 }
 const connectButton=$('connect-open'),beaconButton=$('beacon'),terminalHead=document.querySelector('#view-terminal .conversation .panel-head');
-if(terminalHead){const headActions=node('div','terminal-head-actions');if(connectButton){connectButton.classList.add('small');headActions.append(connectButton);}if(beaconButton){beaconButton.classList.add('small');headActions.append(beaconButton);}if(headActions.childElementCount)terminalHead.append(headActions);}
+if(terminalHead){const headActions=node('div','terminal-head-actions');if(connectButton){connectButton.classList.add('small');headActions.append(connectButton,$('ping-open'));}if(beaconButton){beaconButton.classList.add('small');headActions.append(beaconButton);}if(headActions.childElementCount)terminalHead.append(headActions);}
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
 document.querySelectorAll('#connect-dialog').forEach((dialog,index)=>{if(index>0)dialog.remove();});
 $('setup-note')?.addEventListener('click',()=>{showView('settings');setTimeout(()=>$('settings-callsign')?.focus(),0);});
@@ -663,6 +663,75 @@ function renderHeard(snapshot){
   $('heard-table').dataset.renderKey=key;
 }
 function findConnectRoute(){const status=$('connect-route-status'),call=$('connect-call').value.trim();if(!call){status.textContent='Wpisz znak stacji.';$('connect-call').focus();return;}const heard=heardForCall(call);if(!heard){status.textContent='Trasa do stacji jest nieznana. Wprowadź ręcznie parametry.';return;}const iface=(state.snapshot?.interfaces||[]).find(item=>String(item.id)===String(heard.interface));if(!iface||!iface.online){status.textContent='Trasa do stacji jest nieznana. Wprowadź ręcznie parametry.';return;}$('connect-interface').value=String(iface.id);const route=reverseHeardRoute(heard);$('connect-via').value=route;status.textContent=route?`Znaleziono trasę: ${iface.name} · ${route}`:`Znaleziono interfejs: ${iface.name}`;}
+const pingDialog=$('ping-dialog'),pingForm=$('ping-form'),pingOutput=$('ping-output');
+const pingText=key=>state.catalog['ping.'+key];
+let pingRun=0;
+function pingLine(text){
+  pingOutput.textContent+=text+'\n';
+  pingOutput.scrollTop=pingOutput.scrollHeight;
+}
+function pingBusy(active){
+  for(const field of pingForm.querySelectorAll('input,select'))field.disabled=active;
+  $('ping-start').disabled=active||!$('ping-interface').value;
+  $('ping-stop').hidden=!active;
+}
+$('ping-open').onclick=()=>{
+  for(const el of pingDialog.querySelectorAll('[data-ping]'))el.textContent=pingText(el.dataset.ping);
+  pingDialog.querySelector('[data-close]').setAttribute('aria-label',pingText('close'));
+  const ports=(state.snapshot?.interfaces||[]).filter(i=>i.online);
+  const select=$('ping-interface'),previous=select.value;
+  select.replaceChildren(...ports.map(i=>new Option(i.name,i.id)));
+  if(ports.some(i=>String(i.id)===previous))select.value=previous;
+  pingOutput.textContent=ports.length?pingText('ready'):state.catalog['monitor.offline'];
+  pingBusy(false);
+  pingDialog.showModal();
+  $('ping-call').focus();
+};
+function stopPing(){
+  ++pingRun;
+  pingBusy(false);
+}
+pingDialog.addEventListener('close',stopPing);
+$('ping-stop').onclick=()=>{stopPing();pingLine(pingText('stopped'));};
+pingForm.onsubmit=async event=>{
+  event.preventDefault();
+  if($('ping-start').disabled)return;
+  const run=++pingRun;
+  const active=()=>run===pingRun&&pingDialog.open;
+  const call=$('ping-call').value.trim().toUpperCase(),via=$('ping-via').value.trim().toUpperCase();
+  const port=$('ping-interface').value,count=Number($('ping-count').value);
+  const times=[];
+  pingBusy(true);
+  pingOutput.textContent='';
+  pingLine('PING '+call+(via?' VIA '+via:'')+' · '+$('ping-interface').selectedOptions[0].text);
+  try{
+    for(let seq=1;seq<=count&&active();seq++){
+      const probe=await request('ping',{body:{call,via,interface:port}});
+      if(!active())return;
+      pingLine('#'+seq+' '+pingText('queued')+' · '+probe.timeout/1000+' s');
+      let result;
+      do{
+        await new Promise(resolve=>setTimeout(resolve,400));
+        if(!active())return;
+        result=await request('ping/status',{body:{interface:port,key:probe.key}});
+        if(!active())return;
+      }while(result.status==='waiting');
+      if(result.status==='lost'){pingLine(pingText('lost'));return;}
+      if(result.status==='reply'){
+        times.push(result.ms);
+        pingLine(pingText('reply')+' '+call+' · RTT '+result.ms+' ms');
+      }else pingLine(pingText(result.status));
+      if(seq<count)await new Promise(resolve=>setTimeout(resolve,2000));
+    }
+    if(!active())return;
+    pingLine(pingText('matches')+' '+times.length+'/'+count);
+    if(times.length)pingLine(pingText('stats')+' '+Math.min(...times)+' / '+Math.round(times.reduce((a,b)=>a+b)/times.length)+' / '+Math.max(...times)+' ms');
+  }catch(e){
+    if(!active())return;
+    const key={'Ping busy':'busy','Local ping':'local','Invalid ping path':'pathError','Invalid SSID':'invalid','Call must be 1-6 letters/digits with optional SSID 0-15':'invalid'}[e.message];
+    pingLine(key?pingText(key):friendlyErrorMessage(e));
+  }finally{if(active())pingBusy(false);}
+};
 function openConnect(call='',route){$('connect-call').value=call;$('connect-via').value='';$('connect-route-status').textContent='';rows($('connect-interface'),(state.snapshot?.interfaces||[]).map(i=>{const o=node('option','',`${i.name}${i.online?'':' (offline)'}`);o.value=i.id;o.disabled=!i.online;return o;}));const preferred=route??state.snapshot?.interfaces.find(i=>i.online)?.id;if(preferred!==undefined)$('connect-interface').value=preferred;$('connect-dialog').showModal();$('connect-call').focus();}
 function connectDirect(call,route,entry){guard(async()=>{const interfaces=state.snapshot?.interfaces||[],heard=entry??heardForCall(call,route),preferred=route!==undefined?interfaces.find(item=>String(item.id)===String(route)&&item.online):interfaces.find(item=>heard&&String(item.id)===String(heard.interface)&&item.online)||interfaces.find(item=>item.online);if(!preferred)throw Error('Brak dostępnego interfejsu TNC.');const r=await request('connect',{body:{session:state.selected,call:call.trim(),interface:preferred.id,via:reverseHeardRoute(heard?.interface===preferred.id?heard:heardForCall(call,preferred.id))}});selectOutgoingSession(r.session);showView('terminal');toast(`Rozpoczęto łączenie z ${call.trim()}`);});}
 $('connect-open').onclick=()=>openConnect();$('connect-find-route').onclick=findConnectRoute;$('connect-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const r=await request('connect',{body:{session:state.selected,call:$('connect-call').value.trim(),interface:$('connect-interface').value,via:$('connect-via').value}});selectOutgoingSession(r.session);$('connect-dialog').close();toast('Rozpoczęto łączenie');});};

@@ -57,6 +57,35 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
             peer.close()
             peer, _ = listener.accept()
             peer.settimeout(5)
+        # Real web client and KISS stream. Emulate the addressed station
+        # independently of the Rust encoder (AX.25 v2.2 §4.3.3.8).
+        page.evaluate("showView('terminal')")
+        expect(page.locator("#interfaces .online")).to_have_count(1)
+        expect(page.locator("#connect-open + #ping-open + #beacon")).to_be_visible()
+        page.locator("#ping-open").click(timeout=3000)
+        page.locator("#ping-call").fill("PEER-2")
+        page.locator("#ping-via").fill("DIGI-1")
+        page.locator("#ping-start").click()
+        wire = bytearray()
+        while len(wire) < 3 or wire[-1] != 192:
+            chunk = peer.recv(256)
+            assert chunk
+            wire.extend(chunk)
+        assert wire[:2] == b"\xc0\x00"
+        data = wire[2:-1].replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb")
+
+        def address(call, flags):
+            return bytes(ord(c) << 1 for c in call.ljust(6)) + bytes([flags])
+
+        assert data[:22] == (address("PEER", 0xe4) + address("TEST", 0x62)
+                             + address("DIGI", 0x63) + b"\xf3")
+        assert len(data) == 30
+        reply = (address("TEST", 0x62) + address("PEER", 0xe4)
+                 + address("DIGI", 0xe3) + b"\xf3" + data[22:])
+        peer.sendall(b"\xc0\x00" + reply.replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0")
+        expect(page.locator("#ping-output")).to_contain_text("Verified echoes 1/1")
+        assert page.evaluate("state.snapshot.sessions.every(s=>s.state==='Idle')")
+        page.locator("#ping-dialog [data-close]").click()
         peer.close()
         assert not errors, errors
     finally:

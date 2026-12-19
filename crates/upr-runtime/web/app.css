@@ -355,3 +355,22 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
   cursor:pointer;
 }
 .dismiss-alert:hover,.dismiss-alert:focus-visible {background:#733c221a}
+
+#ping-dialog {width:540px}
+.ping-fields {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px 16px}
+.ping-fields label {display:grid;gap:5px;min-width:0}
+.ping-fields :is(input,select) {width:100%;min-width:0}
+#ping-output {
+  height:clamp(112px,25vh,220px);
+  overflow:auto;
+  padding:14px;
+  background:#14201b;
+  color:#d7edb4;
+  border-radius:8px;
+  font:13px/1.6 var(--mono);
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+#ping-form small {color:var(--muted)}
+.terminal-head-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+@media(max-width:480px){.ping-fields {grid-template-columns:1fr}}

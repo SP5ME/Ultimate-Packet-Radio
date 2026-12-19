@@ -29,7 +29,38 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+const PING_TIMEOUT_MS: u64 = 15_000;
+struct Ping {
+    remote: Call,
+    nonce: [u8; 8],
+    started: u64,
+    reply: Option<(u64, bool)>,
+}
+impl Ping {
+    fn pending(&self, now: u64) -> bool {
+        self.reply.is_none() && now.saturating_sub(self.started) < PING_TIMEOUT_MS
+    }
+    fn observe(&mut self, frame: &Frame, local: &Call, now: u64) {
+        // AX.25 §4.3.3.8. A TEST response may omit the information field.
+        if self.pending(now)
+            && frame.control == 0xf3
+            && frame.response
+            && !frame.command
+            && frame.source == self.remote
+            && frame.destination == *local
+            && frame.path.iter().all(|(_, repeated)| *repeated)
+            && (frame.info == self.nonce || frame.info.is_empty())
+        {
+            self.reply = Some((now.saturating_sub(self.started), !frame.info.is_empty()));
+        }
+    }
+    fn key(&self) -> String {
+        format!("{:016x}", u64::from_be_bytes(self.nonce))
+    }
+}
+
 struct Interface {
+    ping: Option<Ping>,
     proxy: crate::proxy::Proxy,
     config: InterfaceConfig,
     transport: Option<Transport>,
@@ -407,6 +438,7 @@ impl Station {
                 .interfaces
                 .iter()
                 .map(|c| Interface {
+                    ping: None,
                     proxy: Default::default(),
                     config: c.clone(),
                     transport: None,
@@ -567,6 +599,7 @@ impl Station {
         let interface = &mut self.interfaces[id];
         interface.proxy = Default::default();
         interface.transport = None;
+        interface.ping = None;
         interface.error = error;
         interface.connector.reset(retry);
         let ev = self.engine.interface_lost(id);
@@ -939,6 +972,9 @@ impl Station {
                 })();
                 match decoded {
                     Ok(f) => {
+                        if let Some(ping) = &mut self.interfaces[id].ping {
+                            ping.observe(&f, &self.engine.local, now);
+                        }
                         self.rx += 1;
                         let name = self.interfaces[id].config.name.clone();
                         let route = f
@@ -1146,6 +1182,78 @@ impl Station {
                     ("enabled", enabled.to_string()),
                     // Keep the response compatible with previously cached desktop panels.
                     ("available", "true".into()),
+                ])));
+            }
+            "ping" | "ping/status" => {
+                let route = get("interface")
+                    .parse::<usize>()
+                    .map_err(|_| "Invalid interface")?;
+                let i = self.interfaces.get_mut(route).ok_or("Invalid interface")?;
+                if r.action == "ping/status" {
+                    let Some(p) = i.ping.as_ref().filter(|p| p.key() == get("key")) else {
+                        return Ok(Reply::json(r#"{"status":"lost"}"#.into()));
+                    };
+                    let status = match p.reply {
+                        Some((_, true)) => "reply",
+                        Some((_, false)) => "empty",
+                        None if p.pending(now) => "waiting",
+                        None => "timeout",
+                    };
+                    return Ok(Reply::json(json::object([
+                        ("status", js(status)),
+                        (
+                            "ms",
+                            p.reply.map_or("null".into(), |(ms, _)| ms.to_string()),
+                        ),
+                    ])));
+                }
+                let local = self
+                    .config
+                    .call
+                    .as_ref()
+                    .ok_or("Configure your callsign first")?;
+                let remote: Call = get("call").trim().parse()?;
+                if remote == *local
+                    || self
+                        .mailbox_engine
+                        .as_ref()
+                        .is_some_and(|e| remote == e.local)
+                {
+                    return Err("Local ping".into());
+                }
+                let path = get("via")
+                    .split(|c: char| c.is_whitespace() || c == ',')
+                    .filter(|v| !v.is_empty())
+                    .take(9)
+                    .map(str::parse)
+                    .collect::<Result<Vec<Call>, _>>()?;
+                if path.len() > 8 {
+                    return Err("Invalid ping path".into());
+                }
+                let transport = i.transport.as_mut().ok_or("TNC interface is offline")?;
+                if i.ping.as_ref().is_some_and(|p| p.pending(now)) {
+                    return Err("Ping busy".into());
+                }
+                let mut nonce = [0; 8];
+                getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
+                let frame = self.engine.test_frame(route, &remote, &path, &nonce)?;
+                let bytes = frame.encode();
+                transport
+                    .send(i.config.port, &bytes)
+                    .map_err(|e| e.to_string())?;
+                i.proxy.broadcast(&bytes, None);
+                let ping = Ping {
+                    remote,
+                    nonce,
+                    started: now,
+                    reply: None,
+                };
+                let key = ping.key();
+                i.ping = Some(ping);
+                self.record_tx(route, &frame.summary(), false);
+                return Ok(Reply::json(json::object([
+                    ("key", js(&key)),
+                    ("timeout", PING_TIMEOUT_MS.to_string()),
                 ])));
             }
             "connect" => {
@@ -2669,6 +2777,64 @@ mod configuration_tests {
         );
         drop(station);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn ping_correlates_only_final_responses_within_deadline() {
+        let local: Call = "LOCAL".parse().unwrap();
+        let remote: Call = "PEER-2".parse().unwrap();
+        let mut ping = Ping {
+            remote: remote.clone(),
+            nonce: *b"12345678",
+            started: 500,
+            reply: None,
+        };
+        let mut station = Engine::new(local.clone());
+        let mut peer = Engine::new(remote.clone());
+        let request = station.test_frame(1, &remote, &[], &ping.nonce).unwrap();
+        assert_eq!((request.control, request.pid), (0xf3, None));
+        let events = peer.receive_raw_on(&request.encode(), 100, 0);
+        let mut reply = events
+            .into_iter()
+            .find_map(|e| match e {
+                Event::TransmitOn(0, frame) => Some(frame),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(reply.info, ping.nonce);
+        let valid = reply.clone();
+        reply.control = 0xe3;
+        ping.observe(&reply, &local, 600);
+        reply = valid.clone();
+        reply.source = "PEER-3".parse().unwrap();
+        ping.observe(&reply, &local, 600);
+        reply = valid.clone();
+        reply.info[0] ^= 1;
+        ping.observe(&reply, &local, 600);
+        reply = valid.clone();
+        reply.path.push(("DIGI".parse().unwrap(), false));
+        ping.observe(&reply, &local, 600);
+        assert!(ping.reply.is_none());
+        ping.observe(&valid, &local, 725);
+        ping.observe(&valid, &local, 750);
+        assert_eq!(ping.reply, Some((225, true)));
+        ping.reply = None;
+        ping.started = 1000;
+        ping.observe(&valid, &local, 1000 + PING_TIMEOUT_MS);
+        assert!(ping.reply.is_none());
+        assert!(!ping.pending(1000 + PING_TIMEOUT_MS));
+        ping.started = 20_000;
+        reply = valid;
+        reply.info.clear();
+        ping.observe(&reply, &local, 20_001);
+        assert_eq!(ping.reply, Some((1, false)));
+        assert!(
+            station
+                .sessions
+                .iter()
+                .chain(&peer.sessions)
+                .all(Option::is_none)
+        );
     }
 
     #[test]

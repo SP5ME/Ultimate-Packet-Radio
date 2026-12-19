@@ -4,6 +4,8 @@
 
 ### Added / Dodano
 
+- **Terminal, Station** — Ping AX.25 TEST z wyborem TNC i opcjonalną trasą digi. Jedna lub cztery próby bez otwierania sesji. Limit 15 s na próbę i odstęp 2 s między próbami to ustawienia UPR. RTT liczymy od zakolejkowania do odbioru odpowiedzi. Pusta odpowiedź nie potwierdza echa.
+
 - **Terminal, Station** — Monitor i eksport oznaczają prefiksem `PROXY` ramki klientów zakolejkowane do TNC oraz ramki odebrane z TNC zakolejkowane dla klientów. Liczniki TX uwzględniają ruch klientów.
 
 - **Terminal, Station** — W zakładce Interfejsy TNC można ponownie połączyć wybrany TNC bez przerywania pracy pozostałych. Reset kończy sesje AX.25 i połączenia proxy tego interfejsu.

@@ -341,6 +341,23 @@ impl Engine {
         result.push(Event::Status(slot, format!("Connecting to {remote}")));
         Ok((slot, result))
     }
+    pub fn test_frame(
+        &mut self,
+        interface: usize,
+        remote: &Call,
+        path: &[Call],
+        nonce: &[u8],
+    ) -> Result<Frame, String> {
+        let route = self.route(interface)?;
+        let events = self
+            .inner
+            .test_via(route, remote.address(), nonce, hops(path))
+            .map_err(error)?;
+        match self.convert(events, None).pop() {
+            Some(Event::TransmitOn(id, frame)) if id == interface => Ok(frame),
+            _ => Err("AX.25 TEST unavailable".into()),
+        }
+    }
     pub fn broadcast(
         &mut self,
         interface: usize,
