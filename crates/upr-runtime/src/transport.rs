@@ -166,6 +166,9 @@ impl Transport {
         self.connection.queued_frames()
     }
 
+    pub(crate) fn last_record(&self) -> u64 {
+        self.connection.last_record()
+    }
     pub fn written_frames(&self) -> u64 {
         self.connection.written_frames()
     }
@@ -184,6 +187,10 @@ impl Transport {
 
     pub fn poll(&mut self) -> io::Result<Vec<(u8, Vec<u8>)>> {
         let mut frames = vec![];
+        self.poll_into(&mut frames)?;
+        Ok(frames)
+    }
+    pub(crate) fn poll_into(&mut self, frames: &mut Vec<(u8, Vec<u8>)>) -> io::Result<()> {
         // Cap work per interface and timer cycle. If a stream dies during
         // this batch, discard the entire batch before link processing.
         for _ in 0..4 {
@@ -198,7 +205,7 @@ impl Transport {
                 break;
             }
         }
-        Ok(frames)
+        Ok(())
     }
 }
 #[cfg(test)]

@@ -4,13 +4,20 @@ use super::*;
 use Supervisory::*;
 
 impl Peer {
+    // §6.7.1.1: allow one direct round trip per radio leg. Keep
+    // the negotiated T1 unchanged, including across link resets.
+    fn t1_ms(&self) -> u64 {
+        u64::from(self.s.tx.t1) * (1 + self.path.len() as u64)
+    }
+    pub(super) fn waiting_write(&self) -> bool {
+        self.control_write != 0
+            || (self.s.state == Connected
+                && !self.s.peer_busy
+                && self.flight.front().is_some_and(|(_, t)| *t != 0))
+    }
     pub(super) fn arm(&mut self, now: u64) {
         let idle = self.s.state == Connected && (self.flight.is_empty() || self.s.peer_busy);
-        self.deadline = now.saturating_add(if idle {
-            self.cfg.t3
-        } else {
-            self.s.tx.t1.into()
-        });
+        self.deadline = now.saturating_add(if idle { self.cfg.t3 } else { self.t1_ms() });
     }
     pub(super) fn clear_link(&mut self) {
         self.s.tx_acked = 0;
@@ -21,6 +28,7 @@ impl Peer {
         self.s.peer_busy = false;
         self.busy = false;
         self.reject = false;
+        self.control_write = 0;
         self.flight.clear();
         self.queue.clear();
         self.parts.clear();
@@ -316,9 +324,14 @@ impl Peer {
                 // Never renumber or resize an I already transmitted, or change a C6
                 // sequence in flight. Reject an incompatible offer at this boundary.
                 if self.flight.len() > usize::from(tx.k)
-                    || self.flight.iter().chain(&self.parts).any(|(pid, b)| {
-                        b.len() > usize::from(tx.n1) || (*pid == segment::PID && !tx.segment)
-                    })
+                    || self
+                        .flight
+                        .iter()
+                        .map(|(unit, _)| unit)
+                        .chain(&self.parts)
+                        .any(|(pid, b)| {
+                            b.len() > usize::from(tx.n1) || (*pid == segment::PID && !tx.segment)
+                        })
                     || (!tx.srej && !self.gaps.is_empty())
                 {
                     self.fault(Error::Refused);
@@ -374,7 +387,7 @@ impl Peer {
             128
         }
     }
-    fn distance(&self, from: u8, to: u8) -> u8 {
+    pub(super) fn distance(&self, from: u8, to: u8) -> u8 {
         to.wrapping_sub(from) & (self.modulus() - 1)
     }
     fn advance(&self, n: u8) -> u8 {
@@ -396,7 +409,7 @@ impl Peer {
         true
     }
     fn repeat(&mut self, index: usize) {
-        let (pid, data) = self.flight[index].clone();
+        let (pid, data) = self.flight[index].0.clone();
         let ns = self.s.va.wrapping_add(index as u8) & (self.modulus() - 1);
         self.tx(
             Command,
@@ -425,6 +438,7 @@ impl Peer {
             self.status(Response, true)
         }
         if final_reply {
+            self.control_write = 0;
             self.s.state = Connected;
             self.s.retries = 0;
         }
@@ -550,9 +564,9 @@ impl Peer {
                 },
             );
             if self.flight.is_empty() {
-                self.deadline = now.saturating_add(self.s.tx.t1.into())
+                self.deadline = now.saturating_add(self.t1_ms())
             }
-            self.flight.push_back((pid, data));
+            self.flight.push_back(((pid, data), 0));
             self.s.vs = self.advance(self.s.vs)
         }
     }
@@ -572,7 +586,8 @@ impl Peer {
             Err(e) => self.negotiation_failed(now, Error::Negotiation(e)),
             Ok(None) => {}
         }
-        if matches!(self.s.state, Idle | Negotiating) || self.deadline > now {
+        if matches!(self.s.state, Idle | Negotiating) || self.waiting_write() || self.deadline > now
+        {
             return;
         }
         if self.s.retries >= self.s.tx.n2 {
@@ -580,6 +595,10 @@ impl Peer {
             if matches!(self.s.state, FrameReject(_)) {
                 self.establish(now)
             } else {
+                // AX.25 v2.2 SDL C4.5c takes precedence over §6.4.11.
+                if self.s.state == Recovery && self.cfg.revision != Revision::V20 {
+                    self.tx(Response, false, Dm);
+                }
                 self.close()
             }
             return;

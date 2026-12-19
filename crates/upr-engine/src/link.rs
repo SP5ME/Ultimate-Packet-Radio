@@ -544,6 +544,60 @@ impl Engine {
         p.tx(Command, true, Test(info));
         Ok(p.out)
     }
+    /// Optional feedback for buffered transports. Supply the one-based FIFO
+    /// record number for each queued Tx, before the next tick.
+    pub fn queued(&mut self, route: Route, bytes: &[u8], record: u64) {
+        let Ok((remote, source)) = Codec::addresses(bytes) else {
+            return;
+        };
+        if source != self.local {
+            return;
+        }
+        let Some(i) = self.index(route, remote) else {
+            return;
+        };
+        let p = &mut self.peers[i];
+        let codec = Codec {
+            revision: p.cfg.revision,
+            modulo: p.s.rx.modulo,
+            max_info: p.s.tx.n1,
+        };
+        let Ok(f) = codec.decode(bytes) else { return };
+        match (p.s.state, f.body) {
+            (Connected | Recovery, Information { ns, .. }) => {
+                let index = usize::from(p.distance(p.s.va, ns));
+                if let Some((_, ticket)) = p.flight.get_mut(index) {
+                    *ticket = record;
+                }
+            }
+            (Connecting, Sabm | Sabme) | (Closing, Disc) | (FrameReject(_), Frmr(_)) => {
+                p.control_write = record
+            }
+            (Recovery, Supervision { .. }) if f.role == Command && f.poll_final => {
+                p.control_write = record
+            }
+            _ => {}
+        }
+    }
+
+    /// The OS accepted records through this number. This is not an AX.25 ACK.
+    pub fn written(&mut self, route: Route, through: u64) {
+        for p in self.peers.iter_mut().filter(|p| p.route == route) {
+            let waiting = p.waiting_write();
+            if p.control_write <= through {
+                p.control_write = 0;
+            }
+            for (_, ticket) in &mut p.flight {
+                if *ticket <= through {
+                    *ticket = 0;
+                }
+            }
+            if waiting && !p.waiting_write() {
+                p.arm(self.now);
+            }
+        }
+    }
+
     /// Timestamp an input batch before processing available TNC bytes. Call
     /// tick(now) afterwards so an ACK read at T1 takes precedence over a retry.
     pub fn set_time(&mut self, now: u64) -> Result<(), Error> {
@@ -581,7 +635,9 @@ struct Peer {
     busy: bool,
     reject: bool,
     // The oldest unacknowledged I is VA. New data never overwrites it.
-    flight: VecDeque<Unit>,
+    // Zero means the whole record has reached the stream (or synchronous output).
+    flight: VecDeque<(Unit, u64)>,
+    control_write: u64,
     queue: VecDeque<(u8, Vec<u8>, usize)>,
     parts: VecDeque<Unit>,
     gaps: Vec<(u8, Unit)>,
@@ -602,7 +658,7 @@ impl Peer {
             + self
                 .parts
                 .iter()
-                .chain(&self.flight)
+                .chain(self.flight.iter().map(|(unit, _)| unit))
                 .map(|(_, b)| b.len())
                 .sum::<usize>();
         Snapshot {
@@ -679,6 +735,7 @@ impl Peer {
             busy: false,
             reject: false,
             flight: VecDeque::new(),
+            control_write: 0,
             queue: VecDeque::new(),
             parts: VecDeque::new(),
             gaps: vec![],

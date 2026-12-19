@@ -917,7 +917,7 @@ const settingsHelp={
   'settings-web-timeout':['W trybie Auto brak sygnałów obecności z przeglądarki (heartbeat) przez ten czas oznacza nieobecność operatora.','In Auto mode, no browser heartbeat for this duration marks the operator as absent.'],
 @@terminal
 @@end
-  'settings-t1':['Czas oczekiwania na potwierdzenie ramki AX.25.','AX.25 frame acknowledgement timeout.'],
+  'settings-t1':['Bazowy czas T1. Każdy przekaźnik dodaje jeden taki okres.','Base T1 timeout. Each digipeater adds one more base interval.'],
   'settings-t3':['Interwał kontroli bezczynnego połączenia AX.25.','Idle AX.25 connection check interval.'],
   'settings-retries':['Maksymalna liczba ponowień transmisji.','Maximum number of transmission retries.'],
   'settings-paclen':['Maksymalny rozmiar danych w jednej ramce.','Maximum payload size in one frame.'],

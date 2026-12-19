@@ -458,6 +458,17 @@ impl Engine {
     pub fn receive(&mut self, f: Frame, now: u64) -> Vec<Event> {
         self.receive_raw_on(&f.encode(), now, 0)
     }
+    pub(crate) fn queued(&mut self, interface: usize, bytes: &[u8], record: u64) {
+        if let Some(route) = self.bindings.get(interface).and_then(|b| b.route) {
+            self.inner.queued(route, bytes, record);
+        }
+    }
+    pub(crate) fn written(&mut self, interface: usize, through: u64, now: u64) {
+        if let Some(route) = self.bindings.get(interface).and_then(|b| b.route) {
+            self.sample(now);
+            self.inner.written(route, through);
+        }
+    }
     pub fn tick(&mut self, now: u64) -> Vec<Event> {
         self.sample(now);
         let Ok(events) = self.inner.tick(self.now) else {

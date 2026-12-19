@@ -6,7 +6,7 @@ use crate::station_events::StationEvent;
 use crate::telegram;
 use crate::{
     automation::{Automation, FILES},
-    ax25::{Call, Frame},
+    ax25::{Call, Frame, MonitorFrame},
     config::{Config, InterfaceConfig, TransportKind},
     digipeat::mark_for_repeat,
     link::{Engine, Event, SESSIONS, State},
@@ -77,6 +77,12 @@ impl Ping {
     fn key(&self) -> String {
         format!("{:016x}", u64::from_be_bytes(self.nonce))
     }
+}
+
+enum TxOwner {
+    Terminal,
+    Mailbox,
+    Digi,
 }
 
 struct Interface {
@@ -182,23 +188,16 @@ fn engine(config: &Config, mail: bool) -> Engine {
     e
 }
 impl Station {
-    /// Select the AX.25 control-field width from the engine that owns the
-    /// connected session.  The terminal and MailBox engines may share
-    /// the station callsign, so destination matching alone is ambiguous.
-    /// A new SABM/SABME has no session yet and is deliberately decoded in
-    /// modulo 8; after the link is created the negotiated mode is retained.
-    fn extended_mode_for_incoming(&self, dest: &Call, source: &Call, id: usize) -> bool {
-        if let Some(engine) = &self.mailbox_engine
-            && &engine.local == dest
-            && engine
-                .sessions
-                .iter()
-                .flatten()
-                .any(|session| &session.remote == source && session.interface == id)
-        {
-            return engine.extended_on(source, id);
-        }
-        self.engine.extended_on(source, id)
+    // Match both endpoints. A remote can simultaneously talk to another
+    // station in a different mode, or be heard on another interface.
+    fn incoming_mode(&self, dest: &Call, source: &Call, id: usize) -> Option<bool> {
+        self.mailbox_engine
+            .iter()
+            .chain(std::iter::once(&self.engine))
+            .filter(|engine| &engine.local == dest)
+            .flat_map(|engine| engine.sessions.iter().flatten())
+            .find(|s| s.interface == id && &s.remote == source)
+            .map(|s| s.extended)
     }
 
     #[cfg(feature = "station")]
@@ -643,13 +642,22 @@ impl Station {
         self.log("tx", &format!("{prefix}[{name}] {summary}"));
     }
 
-    fn transmit(&mut self, route: usize, frame: Frame) {
+    fn transmit(&mut self, route: usize, frame: Frame, owner: TxOwner) {
         if let Some(i) = self.interfaces.get_mut(route)
             && let Some(t) = &mut i.transport
         {
             let bytes = frame.encode();
             match t.send(i.config.port, &bytes) {
                 Ok(()) => {
+                    match owner {
+                        TxOwner::Mailbox => self.mailbox_engine.as_mut().unwrap().queued(
+                            route,
+                            &bytes,
+                            t.last_record(),
+                        ),
+                        TxOwner::Terminal => self.engine.queued(route, &bytes, t.last_record()),
+                        TxOwner::Digi => {} // forwarded digi traffic has no local session
+                    }
                     i.proxy.broadcast(&bytes, None);
                     self.record_tx(route, &frame.summary(), false);
                 }
@@ -728,9 +736,25 @@ impl Station {
                         .flatten()
                         .find(|s| s.remote == f.destination)
                         .map_or(hint, |s| s.interface);
-                    self.transmit(route, f);
+                    self.transmit(
+                        route,
+                        f,
+                        if mail {
+                            TxOwner::Mailbox
+                        } else {
+                            TxOwner::Terminal
+                        },
+                    );
                 }
-                Event::TransmitOn(route, f) => self.transmit(route, f),
+                Event::TransmitOn(route, f) => self.transmit(
+                    route,
+                    f,
+                    if mail {
+                        TxOwner::Mailbox
+                    } else {
+                        TxOwner::Terminal
+                    },
+                ),
                 Event::Established(id) if mail => {
                     let e = self.mailbox_engine.as_mut().unwrap();
                     let greeting = self.mail_protocol.connected(id, &e.local);
@@ -961,16 +985,54 @@ impl Station {
                 .transport
                 .as_ref()
                 .map_or(0, Transport::invalid_frames);
-            let frames = match &mut self.interfaces[id].transport {
-                Some(t) => match t.poll() {
-                    Ok(f) => f,
-                    Err(e) => {
-                        self.lost(id, e.to_string());
-                        vec![]
+            let mut frames = vec![];
+            let i = &mut self.interfaces[id];
+            if let Some(t) = &mut i.transport {
+                let written = t.written_frames();
+                if let Err(e) = t.poll_into(&mut frames) {
+                    // Preserve counts for diagnosis, never replay a dead connection's batch.
+                    let summary = format!(
+                        "{} · {:?} · KISS · {:?} · {}",
+                        i.config.name,
+                        i.config.transport,
+                        e.kind(),
+                        e
+                    );
+                    let (written_label, queued_label, dropped_label, invalid_label) =
+                        if self.config.language == "pl" {
+                            (
+                                "Zapisane KISS",
+                                "W kolejce",
+                                "Odrzucone RX przy utracie TNC",
+                                "Błędy KISS",
+                            )
+                        } else {
+                            (
+                                "KISS written",
+                                "Queued",
+                                "RX discarded on TNC loss",
+                                "KISS errors",
+                            )
+                        };
+                    let detail = format!(
+                        "{written_label} {} · {queued_label} {} · {dropped_label} {} · {invalid_label} {}",
+                        t.written_frames(),
+                        t.queued_frames(),
+                        frames.len(),
+                        t.invalid_frames()
+                    );
+                    self.record_diagnostic(summary, detail);
+                    self.lost(id, e.to_string());
+                    continue;
+                }
+                let through = t.written_frames();
+                if written != through {
+                    self.engine.written(id, through, now);
+                    if let Some(m) = &mut self.mailbox_engine {
+                        m.written(id, through, now);
                     }
-                },
-                None => vec![],
-            };
+                }
+            }
             let i = &self.interfaces[id];
             let after = i.transport.as_ref().map_or(0, Transport::invalid_frames);
             if after > before {
@@ -993,11 +1055,11 @@ impl Station {
                 let decoded = (|| {
                     let source = Frame::peek_source(&bytes)?;
                     let dest = Frame::peek_destination(&bytes)?;
-                    let ext = self.extended_mode_for_incoming(&dest, &source, id);
-                    Frame::decode_with_mode(&bytes, ext)
+                    let mode = self.incoming_mode(&dest, &source, id);
+                    Frame::decode_for_monitor(&bytes, mode)
                 })();
                 match decoded {
-                    Ok(f) => {
+                    Ok(MonitorFrame::Decoded(f)) => {
                         if let Some(ping) = &mut self.interfaces[id].ping {
                             ping.observe(&f, &self.engine.local, now);
                         }
@@ -1047,9 +1109,18 @@ impl Station {
                         if self.config.digipeat {
                             let mut repeated = f.clone();
                             if mark_for_repeat(&mut repeated, &self.engine.local) {
-                                self.transmit(id, repeated);
+                                self.transmit(id, repeated, TxOwner::Digi);
                             }
                         }
+                    }
+                    Ok(MonitorFrame::AmbiguousS { src, dst }) => {
+                        self.log(
+                            "rx",
+                            &format!(
+                                "{prefix}[{}] {src} > {dst} [S · modulo 8/128 ?]",
+                                self.interfaces[id].config.name
+                            ),
+                        );
                     }
                     Err(e) if forwarded => self.log(
                         "rx",
@@ -3174,6 +3245,12 @@ mod tcp_audit {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(s.interfaces[0].transport.is_none());
+        assert!(
+            s.diagnostics
+                .iter()
+                .any(|(summary, detail)| summary.contains("UnexpectedEof")
+                    && detail.contains("KISS written"))
+        );
         assert!(s.engine.sessions.iter().all(Option::is_none));
         assert_eq!(
             s.interfaces[0].error,

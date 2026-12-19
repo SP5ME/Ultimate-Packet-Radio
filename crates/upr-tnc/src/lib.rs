@@ -110,6 +110,11 @@ impl Connection {
     pub fn written_frames(&self) -> u64 {
         self.written
     }
+    /// Sequence of the last accepted record, including partially written records.
+    pub fn last_record(&self) -> u64 {
+        self.written_frames()
+            .saturating_add(self.queued_frames() as u64)
+    }
     pub fn enqueue(&mut self, packet: Packet) -> io::Result<()> {
         if matches!(&packet.command, Command::Data(data) if data.len() >= MAX_KISS) {
             return Err(ErrorKind::InvalidInput.into());
@@ -285,10 +290,12 @@ impl Manager {
                     port: route.port.0,
                     command: Command::Data(data.clone()),
                 };
-                if let Err(e) = self.adapters[i].io.as_mut().unwrap().enqueue(packet) {
+                let io = self.adapters[i].io.as_mut().unwrap();
+                if let Err(e) = io.enqueue(packet) {
                     self.lost(i, e.kind(), out);
                     continue;
                 }
+                self.engine.queued(*route, data, io.last_record());
             }
             out.push(Notice::Link(event))
         }
@@ -344,7 +351,16 @@ impl Manager {
                 return Ok(());
             };
             let mut frames = vec![];
-            if !io.poll_chunk(|event| frames.push(event))? {
+            let before = io.written_frames();
+            let received = io.poll_chunk(|event| frames.push(event))?;
+            let through = io.written_frames();
+            if before != through {
+                let a = &self.adapters[i];
+                for &port in &a.ports {
+                    self.engine.written(a.route(port), through);
+                }
+            }
+            if !received {
                 break;
             }
             for event in frames {
@@ -422,6 +438,32 @@ mod queue_tests {
             command: Command::Data(bytes),
         }
     }
+    #[test]
+    fn partial_kiss_writes_do_not_spend_ax25_retries() {
+        let mut m = Manager::new(Address::new("A", 0).unwrap());
+        m.add(
+            Interface(0),
+            Endpoint::Tcp("unused".into()),
+            &[Port(0)],
+            Config::default(),
+        )
+        .unwrap();
+        m.start(0, Box::<Slow>::default(), &mut vec![]).unwrap();
+        let route = m.route(Interface(0), Port(0)).unwrap();
+        m.command(|e| e.connect(route, Address::new("B", 0).unwrap()))
+            .unwrap();
+        let mut now = 0;
+        while m.adapters[0].io.as_ref().unwrap().written_frames() == 0 {
+            now += 6000;
+            assert!(now < 150000);
+            assert!(m.poll(now).unwrap().is_empty());
+        }
+        assert!(m.poll(now + 4999).unwrap().is_empty());
+        assert!(
+            matches!(m.poll(now+5000).unwrap().as_slice(),[Notice::Link(Event::Tx(_,bytes))] if bytes[14]==0x3f)
+        );
+    }
+
     #[test]
     fn short_writes_preserve_escape_and_frame_order() {
         let device = Slow::default();

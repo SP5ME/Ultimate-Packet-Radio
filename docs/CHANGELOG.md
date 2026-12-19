@@ -23,6 +23,8 @@
 - **Terminal, Station** — Beacon MailBoxa przypada w połowie interwału stacji. Ręczne wysłanie nadaje tylko beacon stacji i rozpoczyna nowy cykl, jeśli automatyka jest włączona.
 
 ### Fixed / Naprawiono
+- AX.25 v2.2 sends DM on recovery exhaustion. T1 accounts for digi hops and completed KISS writes. TNC diagnostics include discarded RX counts and the monitor flags ambiguous S frames.
+- AX.25 v2.2 wysyła DM po wyczerpaniu prób odzyskania sesji. T1 uwzględnia trasę digi i pełny zapis KISS. Diagnostyka TNC podaje liczbę odrzuconych ramek RX, a monitor oznacza niejednoznaczne ramki S.
 
 - **Terminal, Station** — Błędy ustawień pojawiają się w dymku u góry okna. Można go zamknąć ręcznie. Znika też po 10 sekundach lub po zmianie zakładki.
 

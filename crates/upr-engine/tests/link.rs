@@ -562,7 +562,8 @@ fn digipeaters_survive_retries_and_invalid_paths_do_not_allocate_peers() {
     let initial = e.connect_via(R, addr("B"), Modulo::Eight, vec![h]).unwrap();
     let mut via = vec![136, 64, 64, 64, 64, 64, 97];
     assert_eq!(tails(&initial), [[&via[..], &[63]].concat()]);
-    assert_eq!(e.tick(5000).unwrap(), initial);
+    assert!(e.tick(9999).unwrap().is_empty());
+    assert_eq!(e.tick(10000).unwrap(), initial);
     rx(&mut e, false, &[0x73]);
     let id = e.session(R, addr("B")).unwrap();
     via.extend([0, 240, 42]);
@@ -621,7 +622,7 @@ fn routed_poll_missing_ack_then_tnc_reconnect() {
     assert_eq!(tx(&e.receive(R, &via(true, &[0x3f])).unwrap()), [0x73]);
     let id = e.session(R, addr("B")).unwrap();
     assert_eq!(tx(&e.send(id, 240, b"x").unwrap()), [0, 240, b'x']);
-    for t in [5000, 10000, 15000, 20000] {
+    for t in [10000, 20000, 30000, 40000] {
         assert_eq!(tx(&e.tick(t).unwrap()), [0x11]);
     }
     // Crossed polls. Answer the peer, but wait for its Final before resending.
@@ -644,4 +645,84 @@ fn routed_poll_missing_ack_then_tnc_reconnect() {
     assert!(
         matches!(events.as_slice(),[Event::Tx(r,b)] if *r==next && b[21..]==[0x1f] && b[20]==97 && b[6]&128==0 && b[13]&128!=0)
     );
+}
+
+#[test]
+fn recovery_exhaustion_sends_dm_without_final_before_close() {
+    for revision in [Revision::July1998, Revision::September2017] {
+        let mut cfg = Config {
+            revision,
+            ..Default::default()
+        };
+        cfg.params.n2 = 2;
+        let (mut e, id) = open(cfg);
+        e.send(id, 240, b"x").unwrap();
+        for t in [5000, 10000] {
+            assert_eq!(tails(&e.tick(t).unwrap()), [vec![0x11]]);
+        }
+        let events = e.tick(15000).unwrap();
+        assert!(
+            matches!(events.as_slice(),[Event::Fault(_,_,Error::Timeout),Event::Tx(_,b),Event::Closed(closed)]
+            if *closed==id && b[6]&128==0 && b[13]&128!=0 && b[14..]==[0x0f])
+        );
+        assert!(e.tick(20000).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn t1_follows_oldest_unacknowledged_write_and_poll() {
+    let (mut e, id) = open(Config::default());
+    for (record, data) in [(2, b'a'), (4, b'b')] {
+        let batch = e.send(id, 240, &[data]).unwrap();
+        let [Event::Tx(_, bytes)] = batch.as_slice() else {
+            panic!("expected I")
+        };
+        e.queued(R, bytes, record);
+    }
+    e.written(R, 1);
+    assert!(e.tick(6000).unwrap().is_empty());
+    e.written(R, 2);
+    assert_eq!(e.snapshot(id).unwrap().va, 0);
+    rx(&mut e, false, &[0x21]);
+    e.written(R, 3);
+    assert!(e.tick(12000).unwrap().is_empty());
+    e.written(R, 4);
+    assert!(e.tick(16999).unwrap().is_empty());
+    let poll = e.tick(17000).unwrap();
+    let [Event::Tx(_, bytes)] = poll.as_slice() else {
+        panic!("expected poll")
+    };
+    e.queued(R, bytes, 5);
+    assert!(e.tick(23000).unwrap().is_empty());
+    e.written(R, 5);
+    assert!(e.tick(27999).unwrap().is_empty());
+    assert_eq!(tails(&e.tick(28000).unwrap()), [vec![0x11]]);
+}
+
+#[test]
+fn queued_setup_does_not_suspend_another_peer_or_survive_detach() {
+    let mut e = engine(Config::default());
+    let first = e.connect(R, addr("B")).unwrap();
+    let second = e.connect(R, addr("C")).unwrap();
+    let [Event::Tx(_, bytes)] = second.as_slice() else {
+        panic!("missing SABM")
+    };
+    e.queued(R, bytes, 2);
+    e.written(R, 1);
+    assert_eq!(e.tick(5000).unwrap(), first);
+    e.detach(R).unwrap();
+    let next = Route {
+        generation: Generation(2),
+        ..R
+    };
+    e.attach(next, Config::default()).unwrap();
+    let new = e.connect(next, addr("C")).unwrap();
+    let [Event::Tx(_, bytes)] = new.as_slice() else {
+        panic!("missing SABM")
+    };
+    e.queued(next, bytes, 1);
+    e.written(R, 2);
+    assert!(e.tick(11000).unwrap().is_empty());
+    e.written(next, 1);
+    assert_eq!(e.tick(16000).unwrap(), new);
 }

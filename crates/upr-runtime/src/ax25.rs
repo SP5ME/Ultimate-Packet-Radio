@@ -67,6 +67,11 @@ pub struct Frame {
     pub pid: Option<u8>,
     pub info: Vec<u8>,
 }
+pub(crate) enum MonitorFrame {
+    Decoded(Frame),
+    AmbiguousS { src: Call, dst: Call },
+}
+
 impl Frame {
     /// Read the destination address without interpreting a mode-dependent control field.
     pub fn peek_destination(bytes: &[u8]) -> Result<Call, &'static str> {
@@ -136,6 +141,30 @@ impl Frame {
     }
     pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
         Self::decode_with_mode(bytes, false)
+    }
+
+    /// A valid extended S frame outside a known link can also be a
+    /// malformed basic S frame. Never guess its N(R) or change link state.
+    pub(crate) fn decode_for_monitor(
+        bytes: &[u8],
+        mode: Option<bool>,
+    ) -> Result<MonitorFrame, &'static str> {
+        match Self::decode_with_mode(bytes, mode.unwrap_or(false)) {
+            Ok(frame) => Ok(MonitorFrame::Decoded(frame)),
+            Err(error) => {
+                if mode.is_none()
+                    && let Ok(f) = Self::decode_with_mode(bytes, true)
+                    && f.control & 3 == 1
+                    && f.control & 0xf0 == 0
+                {
+                    return Ok(MonitorFrame::AmbiguousS {
+                        src: f.source,
+                        dst: f.destination,
+                    });
+                }
+                Err(error)
+            }
+        }
     }
 
     /// Decode using the sequence mode already established for the link. U frames
@@ -313,6 +342,23 @@ mod tests {
         };
 
         assert!(frame.summary().contains("SABME (modulo 128)"));
+    }
+
+    #[test]
+    fn two_octet_rr_needs_session_context() {
+        let mut bytes = vec![
+            130, 64, 64, 64, 64, 64, 224, 132, 64, 64, 64, 64, 64, 97, 1, 147,
+        ];
+        assert!(matches!(
+            Frame::decode_for_monitor(&bytes, None),
+            Ok(MonitorFrame::AmbiguousS { .. })
+        ));
+        assert!(
+            matches!(Frame::decode_for_monitor(&bytes,Some(true)),Ok(MonitorFrame::Decoded(f)) if f.extended && f.pf())
+        );
+        assert!(Frame::decode_for_monitor(&bytes, Some(false)).is_err());
+        bytes.push(0);
+        assert!(Frame::decode_for_monitor(&bytes, None).is_err());
     }
 
     #[test]
