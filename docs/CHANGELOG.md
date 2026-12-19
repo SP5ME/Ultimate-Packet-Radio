@@ -30,6 +30,7 @@
 - **Terminal, Station** — Beacon MailBoxa przypada w połowie interwału stacji. Ręczne wysłanie nadaje tylko beacon stacji i rozpoczyna nowy cykl, jeśli automatyka jest włączona.
 
 ### Fixed / Naprawiono
+- Mail Beacon alerts are deduplicated for the entire run. / Mail Beacon powiadamia o danym BBS raz na uruchomienie.
 - AX.25 September 2017 uses the first clean UA to estimate RTT and increases T1 after timeout. / AX.25 w rewizji z 2017 r. szacuje RTT po UA bez ponowienia i wydłuża T1 po przekroczeniu czasu.
 - Show release notices even with settings open. / Powiadomienia o aktualizacji pojawiają się także w ustawieniach.
 - Distinguish link recovery from a new connection and localize duplicate session notices. / Rozróżniono przywrócenie łącza po resecie i nowe połączenie oraz przetłumaczono komunikat o istniejącej sesji.

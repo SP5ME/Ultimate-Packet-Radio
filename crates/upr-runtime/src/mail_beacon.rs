@@ -7,6 +7,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 const TTL: u64 = 30 * 60 * 1000;
 const MAX_SENDERS: usize = 64;
+const MAX_NOTIFIED_SENDERS: usize = 256;
 const PAYLOAD_LIMIT: usize = 240;
 
 pub(crate) fn matches(info: &[u8], local: &Call) -> bool {
@@ -65,29 +66,39 @@ struct Sender {
 }
 
 #[derive(Default)]
-pub(crate) struct Inbox(VecDeque<Sender>);
+pub(crate) struct Inbox {
+    recent: VecDeque<Sender>,
+    notified: BTreeSet<String>,
+}
 
 impl Inbox {
     pub fn observe(&mut self, call: &Call, name: &str, via: Vec<Call>, now: u64) -> bool {
-        self.0.retain(|entry| now.saturating_sub(entry.seen) < TTL);
-        let existing = self.0.iter().position(|entry| entry.call == *call);
+        self.recent
+            .retain(|entry| now.saturating_sub(entry.seen) < TTL);
+        let existing = self.recent.iter().position(|entry| entry.call == *call);
         if let Some(index) = existing {
-            self.0.remove(index);
+            self.recent.remove(index);
         }
-        self.0.push_front(Sender {
+        self.recent.push_front(Sender {
             call: call.clone(),
             name: name.into(),
             via,
             seen: now,
         });
-        self.0.truncate(MAX_SENDERS);
-        existing.is_none()
+        self.recent.truncate(MAX_SENDERS);
+        // Keep deduplication independent of the display lifetime. If the
+        // history fills, keep showing beacons without sending extra alerts.
+        self.notified.len() < MAX_NOTIFIED_SENDERS && self.notified.insert(call.to_string())
+    }
+
+    pub fn preserve_notifications_from(&mut self, previous: &mut Self) {
+        self.notified = std::mem::take(&mut previous.notified);
     }
 
     pub fn snapshot(&self, now: u64) -> String {
         use crate::json::{array, object, string};
         array(
-            self.0
+            self.recent
                 .iter()
                 .filter(|entry| now.saturating_sub(entry.seen) < TTL)
                 .map(|entry| {
@@ -123,6 +134,19 @@ mod tests {
         assert!(inbox.observe(&peer, "A", vec![], 0));
         assert!(!inbox.observe(&peer, "B", vec![], 1));
         assert!(!inbox.observe(&peer, "A", vec![], TTL));
-        assert!(inbox.observe(&peer, "A", vec![], TTL * 2));
+        let forty_five_minutes = 45 * 60 * 1000;
+        assert_eq!(inbox.snapshot(TTL + forty_five_minutes), "[]");
+        assert!(!inbox.observe(&peer, "A", vec![], TTL + forty_five_minutes));
+        assert!(inbox.snapshot(TTL + forty_five_minutes).contains("BBS-8"));
+        assert!(inbox.observe(
+            &"NEWBBS".parse().unwrap(),
+            "A",
+            vec![],
+            TTL + forty_five_minutes
+        ));
+        let mut reconfigured = Inbox::default();
+        reconfigured.preserve_notifications_from(&mut inbox);
+        assert!(!reconfigured.observe(&peer, "A", vec![], 0));
+        assert!(Inbox::default().observe(&peer, "A", vec![], 0));
     }
 }

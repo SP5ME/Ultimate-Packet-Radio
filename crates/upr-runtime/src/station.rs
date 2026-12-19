@@ -2347,6 +2347,10 @@ impl Station {
                 #[cfg(not(feature = "station"))]
                 next.set_events(self.event_sender.clone());
                 next.update = self.update.clone();
+                if next.config.call == self.config.call {
+                    next.mail_announcements
+                        .preserve_notifications_from(&mut self.mail_announcements);
+                }
                 *self = next;
             }
             "templates" => {
