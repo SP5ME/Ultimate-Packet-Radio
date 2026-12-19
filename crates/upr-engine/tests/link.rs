@@ -599,3 +599,49 @@ fn sabme_refusal_is_distinct_from_v20_fallback() {
         assert_eq!(e.negotiate(id), Err(Error::State));
     }
 }
+
+#[test]
+fn routed_poll_missing_ack_then_tnc_reconnect() {
+    // At A, B reports that it still expects our first I frame.
+    let mut e = engine(Config::default());
+    let via = |cmd, tail: &[u8]| {
+        let mut f = wire(cmd, &[]);
+        f[13] &= !1;
+        f.extend([136, 64, 64, 64, 64, 64, 225]); // D*, last address
+        f.extend(tail);
+        f
+    };
+    let tx = |events: &[Event]| {
+        let mut frames = tails(events);
+        assert_eq!(frames.len(), 1);
+        let frame = frames.remove(0);
+        assert_eq!(&frame[..7], &[136, 64, 64, 64, 64, 64, 97]);
+        frame[7..].to_vec()
+    };
+    assert_eq!(tx(&e.receive(R, &via(true, &[0x3f])).unwrap()), [0x73]);
+    let id = e.session(R, addr("B")).unwrap();
+    assert_eq!(tx(&e.send(id, 240, b"x").unwrap()), [0, 240, b'x']);
+    for t in [5000, 10000, 15000, 20000] {
+        assert_eq!(tx(&e.tick(t).unwrap()), [0x11]);
+    }
+    // Crossed polls. Answer the peer, but wait for its Final before resending.
+    assert_eq!(tx(&e.receive(R, &via(true, &[0x11])).unwrap()), [0x11]);
+    assert_eq!(e.snapshot(id).unwrap().state, State::Recovery);
+    assert_eq!(
+        tx(&e.receive(R, &via(false, &[0x11])).unwrap()),
+        [0, 240, b'x']
+    );
+    e.receive(R, &via(false, &[0x21])).unwrap();
+    assert_eq!(e.snapshot(id).unwrap().va, 1);
+    e.send(id, 240, b"y").unwrap();
+    assert_eq!(e.detach(R).unwrap(), [Event::Closed(id)]);
+    let next = Route {
+        generation: Generation(2),
+        ..R
+    };
+    e.attach(next, Config::default()).unwrap();
+    let events = e.receive(next, &via(true, &[0x31])).unwrap();
+    assert!(
+        matches!(events.as_slice(),[Event::Tx(r,b)] if *r==next && b[21..]==[0x1f] && b[20]==97 && b[6]&128==0 && b[13]&128!=0)
+    );
+}

@@ -3124,3 +3124,62 @@ mod configuration_tests {
         fs::remove_dir_all(root).unwrap();
     }
 }
+
+#[cfg(test)]
+mod tcp_audit {
+    use super::*;
+    use std::{
+        io::Write,
+        net::{Shutdown, TcpListener},
+        time::Duration,
+    };
+
+    #[test]
+    fn idle_tcp_is_not_eof_and_peer_fin_ends_the_session() {
+        let root = crate::test_temp_dir("fin");
+        fs::create_dir_all(&root).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let mut s = Station::from_text(
+            root.join("station.conf"),
+            format!("callsign=A\nwelcome_enabled=false\ninterface_A={addr},0,0,true,Test\n"),
+            None,
+        )
+        .unwrap();
+        s.interfaces[0].transport = Some(Transport::connect(&addr).unwrap());
+        let (mut peer, _) = listener.accept().unwrap();
+        // KISS port 0, SABM(P) B -> A via D*.
+        peer.write_all(&[
+            192, 0, 130, 64, 64, 64, 64, 64, 224, 132, 64, 64, 64, 64, 64, 96, 136, 64, 64, 64, 64,
+            64, 225, 63, 192,
+        ])
+        .unwrap();
+        for _ in 0..100 {
+            s.tick();
+            if s.engine.sessions.iter().any(Option::is_some) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        for _ in 0..5 {
+            s.tick();
+        }
+        assert!(s.engine.sessions.iter().any(Option::is_some));
+        peer.shutdown(Shutdown::Write).unwrap();
+        for _ in 0..100 {
+            s.tick();
+            if s.interfaces[0].transport.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(s.interfaces[0].transport.is_none());
+        assert!(s.engine.sessions.iter().all(Option::is_none));
+        assert_eq!(
+            s.interfaces[0].error,
+            std::io::Error::from(std::io::ErrorKind::UnexpectedEof).to_string()
+        );
+        drop(s);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
