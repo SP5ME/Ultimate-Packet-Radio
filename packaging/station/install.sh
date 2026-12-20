@@ -57,14 +57,24 @@ cp upr-station upr-ble BUILD.txt LICENSE "$app/"
 chmod 0755 "$app/upr-station" "$app/upr-ble"
 cp -R notices licenses "$app/"
 mkdir -m 0700 "$home"
-printf 'bind=127.0.0.1:8080\nauth_enabled=true\n' > "$home/web.conf"
+printf 'bind=0.0.0.0:8080\nauth_enabled=true\n' > "$home/web.conf"
 chmod 0600 "$home/web.conf"
 chown upr-station:upr-station "$home/web.conf" "$home"
 if [ "$system" = systemd ]; then
     install -m 0644 upr-station.service "$unit"
     systemctl daemon-reload
-    echo "Installed. Start explicitly with systemctl enable --now upr-station"
+    if [ "${UPR_DEFER_START:-0}" != 1 ]; then systemctl enable --now upr-station.service; fi
 else
     install -m 0755 upr-station.initd "$init"
-    echo "Installed. Start explicitly with rc-update add upr-station default && rc-service upr-station start"
+    if [ "${UPR_DEFER_START:-0}" != 1 ]; then
+        rc-update add upr-station default
+        rc-service upr-station start
+    fi
+fi
+if [ "${UPR_DEFER_START:-0}" != 1 ]; then
+    for address in $(hostname -I 2>/dev/null || true); do
+        case "$address" in *:*) continue ;; esac
+        printf 'Station panel: http://%s:8080\n' "$address"
+    done
+    echo "Open http://<station-LAN-IP>:8080 · admin / packet · change the password at first login"
 fi

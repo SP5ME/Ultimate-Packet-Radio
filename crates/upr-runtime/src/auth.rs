@@ -21,17 +21,9 @@ pub struct Auth {
 
 impl Auth {
     #[cfg(feature = "station")]
-    pub fn load_station(path: PathBuf, loopback: bool) -> Result<Self, String> {
-        let mut auth = Self::load_with_initial(path, loopback.then_some("packet"))?;
-        if !loopback && auth.force_change && auth.login("admin", "packet").is_some() {
-            return Err(
-                "Change the initial Station password on loopback before enabling network access"
-                    .into(),
-            );
-        }
-        Ok(auth)
+    pub fn load_station(path: PathBuf) -> Result<Self, String> {
+        Self::load_with_initial(path, Some("packet"))
     }
-
     #[cfg(any(test, not(feature = "station")))]
     pub fn load(path: PathBuf) -> Result<Self, String> {
         Self::load_with_initial(path, None)
@@ -265,22 +257,19 @@ mod tests {
         let root = crate::test_temp_dir("station-initial-account");
         std::fs::create_dir_all(&root).unwrap();
         let path = root.join("operator.account");
-        let mut auth = Auth::load_station(path.clone(), true).unwrap();
+        let mut auth = Auth::load_station(path.clone()).unwrap();
         assert!(auth.login("ADMIN", "packet").is_none());
         assert!(auth.login("admin", "PACKET").is_none());
         let (token, forced) = auth.login("admin", "packet").unwrap();
         assert!(forced);
-        assert!(Auth::load_station(path.clone(), false).is_err());
         auth.update(&token, "admin", "long test password").unwrap();
-        let mut reopened = Auth::load_station(path, false).unwrap();
+        let mut reopened = Auth::load_station(path).unwrap();
         assert!(reopened.login("admin", "packet").is_none());
         assert!(
             reopened
                 .login("admin", "long test password")
                 .is_some_and(|(_, forced)| !forced)
         );
-        let mut remote = Auth::load_station(root.join("remote.account"), false).unwrap();
-        assert!(remote.login("admin", "packet").is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

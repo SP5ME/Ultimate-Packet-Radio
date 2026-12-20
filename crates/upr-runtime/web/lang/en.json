@@ -179,7 +179,7 @@
   "account.name": "Username",
   "account.signin": "Log in",
   "account.login": "Password",
-  "account.initial": "Use the credentials from operator.initial on first login.",
+  "account.initial": "For a fresh Station install, sign in with admin and packet.",
   "tnc.blePath": "BLE profile path",
   "tnc.bleHelp": "Absolute path to the KISS GATT profile on the radio computer.",
   "tnc.bleError": "Select a BLE device and a valid GATT profile.",

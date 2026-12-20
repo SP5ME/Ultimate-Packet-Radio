@@ -128,7 +128,7 @@ tar -xzf package "$dir/install.sh" "$dir/upr-station" "$dir/upr-ble" "$dir/BUILD
 cd "$dir"
 app=/opt/upr-station
 if [ "$4" = --install ]; then
-    sh install.sh
+    UPR_DEFER_START=1 sh install.sh
 else
     sha256sum -c SHA256SUMS
     grep -qx "architecture=$3" BUILD.txt
@@ -162,7 +162,15 @@ ROOT
     fi
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
         if curl -q --noproxy '*' -fs --max-time 2 http://127.0.0.1:8080/healthz >/dev/null; then
-            echo "http://127.0.0.1:8080 · admin · initial password in /var/lib/upr-station/operator.initial"
+            if admin grep -qx 'bind=0.0.0.0:8080' /var/lib/upr-station/web.conf; then
+                for address in $(hostname -I 2>/dev/null || true); do
+                    case "$address" in *:*) continue ;; esac
+                    printf 'Station panel: http://%s:8080\n' "$address"
+                done
+                echo "Open http://<station-LAN-IP>:8080 · admin / packet · change the password at first login"
+            else
+                echo "http://127.0.0.1:8080 · admin · initial password in /var/lib/upr-station/operator.initial"
+            fi
             return
         fi
         sleep 1

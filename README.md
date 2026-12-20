@@ -39,9 +39,9 @@ curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/pa
 
 [Skrypt](packaging/station/get.sh) dobiera x86_64, ARM64 lub ARMv7, pobiera najnowszy stabilny pakiet Station dla tej architektury, sprawdza jego SHA-256 według GitHub API i uruchamia usługę z autostartem. Istniejącej instalacji nie nadpisuje. Przed podłączeniem radia sprawdź ustawienia nadawania.
 
-1. Przy świeżej instalacji z domyślnym adresem panelu użyj loginu `admin` i hasła `packet` (małe litery). Starsze wydania zapisywały hasło początkowe w `/var/lib/upr-station/operator.initial`.
-2. Gdy stacja działa na innym urządzeniu, na swoim komputerze otwórz tunel `ssh -N -L 8080:127.0.0.1:8080 użytkownik@adres-stacji`. Podstaw własny login i adres. Zostaw sesję otwartą.
-3. Otwórz [panel lokalny](http://127.0.0.1:8080), zaloguj się jako `admin` i zmień hasło. Panel nasłuchuje tylko lokalnie.
+1. Po instalacji otwórz z komputera w tej samej sieci `http://ADRES_IP_STACJI:8080`. Adres IP stacji sprawdzisz przez `hostname -I`.
+2. Zaloguj się jako `admin` z hasłem `packet` (małe litery). Panel poprosi o zmianę hasła. W starszej instalacji użyj dotychczasowych danych.
+3. Korzystaj z panelu w zaufanej sieci lokalnej. Nie przekierowuj portu 8080 z Internetu.
 
 [Sprawdzenie pakietu, uprawnienia TNC, aktualizacja i usuwanie](packaging/station/README.md#curl)
 
@@ -98,9 +98,9 @@ curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/pa
 
 The [installer](packaging/station/get.sh) selects x86_64, ARM64 or ARMv7, downloads the latest stable Station package for that architecture, verifies its SHA-256 against the GitHub API and starts the service at boot and immediately. It refuses to overwrite an existing installation. Check transmit settings before connecting a radio.
 
-1. For a fresh install with the default panel address, use lowercase `admin` and `packet`. Older releases stored the initial password in `/var/lib/upr-station/operator.initial`.
-2. For a remote station, run `ssh -N -L 8080:127.0.0.1:8080 user@station-host` on your computer with your SSH login and hostname. Keep this session open.
-3. Open the [local panel](http://127.0.0.1:8080), sign in as `admin` and change the password. The panel listens on loopback only.
+1. After installation, open `http://STATION_LAN_IP:8080` from a computer on the same network. Find the address by running `hostname -I` on Station.
+2. Sign in with lowercase `admin` and `packet`. The panel will ask you to change the password. Use your existing credentials on older installations.
+3. Use the panel on a trusted LAN. Keep port 8080 off the public Internet.
 
 [Verification, TNC permissions, updates and removal](packaging/station/README.md#curl)
 

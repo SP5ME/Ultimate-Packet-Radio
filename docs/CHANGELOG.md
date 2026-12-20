@@ -19,7 +19,7 @@
 - **Terminal, Station** — W zakładce Interfejsy TNC można ponownie połączyć wybrany TNC bez przerywania pracy pozostałych. Reset kończy sesje AX.25 i połączenia proxy tego interfejsu.
 
 ### Changed / Zmieniono
-- Station starts with lowercase admin and packet on fresh loopback installations and requires a password change. / Świeża lokalna instalacja Station używa admin i packet oraz wymaga zmiany hasła.
+- Station starts with lowercase admin and packet on fresh installations on the LAN and requires a password change. / Świeża instalacja w LAN Station używa admin i packet oraz wymaga zmiany hasła.
 - Removed the extra line above Terminal and MHeard. / Usunięto dodatkową linię nad sesjami i MHeard.
 - Ping with your own callsign checks for a repeat over the full digi path. / Ping własnego znaku sprawdza powrót ramki przez całą trasę digi.
 - Removed sample callsigns and paths from forms. / Usunięto przykładowe znaki i trasy z formularzy.

@@ -179,7 +179,7 @@
   "account.name": "Login",
   "account.signin": "Zaloguj",
   "account.login": "Hasło",
-  "account.initial": "Przy pierwszym logowaniu użyj danych z pliku operator.initial.",
+  "account.initial": "W świeżej instalacji Station zaloguj się jako admin z hasłem packet.",
   "tnc.blePath": "Ścieżka profilu BLE",
   "tnc.bleHelp": "Ścieżka bezwzględna do profilu KISS GATT na komputerze radiowym.",
   "tnc.bleError": "Wybierz urządzenie BLE i prawidłowy profil GATT.",
