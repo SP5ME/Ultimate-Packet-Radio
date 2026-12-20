@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
-name: Verify Station v0.1.8 installation
+name: Verify and stage Station v0.1.8
 on: workflow_dispatch
 permissions:
   actions: read
-  contents: read
+  contents: write
 jobs:
   install:
     runs-on: ubuntu-24.04
@@ -33,3 +33,33 @@ jobs:
           curl --retry 8 --retry-connrefused --retry-delay 1 -fsS \
             -H 'Origin: http://127.0.0.1:8080' -H 'X-Station-Request: 1' \
             -d 'username=admin&password=packet' http://127.0.0.1:8080/api/auth/login | jq -e '.forceChange == false'
+
+      - name: Verify the three packages and stage them in the draft release
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          source_sha=01710c23a0d1103436e2fa8621f052c5ee931883
+          gh release view v0.1.8 --json isDraft,targetCommitish |
+            jq -e --arg sha "$source_sha" '.isDraft and .targetCommitish == $sha'
+          mkdir staged
+          for arch in x86_64 aarch64 armv7; do
+            mkdir "asset-$arch"
+            (
+              cd "asset-$arch"
+              gh run download 50620104079 --name "upr-station-linux-$arch-$source_sha"
+              dir="upr-station-$arch"
+              archive="$dir.tar.gz"
+              sha256sum -c "$archive.sha256"
+              tar -xzf "$archive"
+              grep -Fx "Git $source_sha" "$dir/BUILD.txt"
+              grep -Fx "architecture=$arch" "$dir/BUILD.txt"
+              test -s "$dir/source/Cargo.lock"
+              test -s "$dir/LICENSE"
+              test -d "$dir/notices"
+              (cd "$dir" && sha256sum -c SHA256SUMS)
+              cp "$archive" ../staged/
+            )
+          done
+          cd staged
+          sha256sum upr-station-*.tar.gz > SHA256SUMS
+          gh release upload v0.1.8 SHA256SUMS upr-station-*.tar.gz
