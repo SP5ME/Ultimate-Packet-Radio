@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.1.8
+
+- **Station** — Świeża instalacja udostępnia panel lokalnie i używa `admin` / `packet` bez wymuszania zmiany hasła. Aktualizacja zachowuje konto i adres nasłuchu. / A fresh installation binds the panel to loopback and uses `admin` / `packet` with optional password changes. Updates keep the existing account and bind address.
+- Instrukcja instalacji i aktualizacji dla systemd i Alpine OpenRC. / Installation and update instructions for systemd and Alpine OpenRC.
+
 ## v0.1.7
 
 - Ustawienia zachowują edycję między sekcjami i proszą o decyzję przed opuszczeniem widoku. / Settings retain edits between sections and prompt before leaving.

@@ -39,7 +39,12 @@ impl Auth {
                 force_change: false,
                 sessions: HashMap::new(),
             };
-            auth.initialize(initial)?;
+            if let Some(password) = initial {
+                auth.set_password(password)?;
+                auth.persist()?;
+            } else {
+                auth.initialize()?;
+            }
             return Ok(auth);
         }
         let mut values = HashMap::new();
@@ -74,12 +79,12 @@ impl Auth {
         };
         // Never allow an upgrade to expose the predecessor's public password.
         if !auth.password.starts_with("$argon2") && auth.password == digest(&auth.salt, "packet") {
-            auth.initialize(None)?;
+            auth.initialize()?;
         }
         Ok(auth)
     }
-    fn initialize(&mut self, password: Option<&str>) -> Result<(), String> {
-        let initial = password.map(str::to_owned).map_or_else(random, Ok)?;
+    fn initialize(&mut self) -> Result<(), String> {
+        let initial = random()?;
         self.force_change = true;
         self.set_password(&initial)?;
         crate::storage::write_secret_atomic(
@@ -261,7 +266,8 @@ mod tests {
         assert!(auth.login("ADMIN", "packet").is_none());
         assert!(auth.login("admin", "PACKET").is_none());
         let (token, forced) = auth.login("admin", "packet").unwrap();
-        assert!(forced);
+        assert!(!forced);
+        assert!(!path.with_extension("initial").exists());
         auth.update(&token, "admin", "long test password").unwrap();
         let mut reopened = Auth::load_station(path).unwrap();
         assert!(reopened.login("admin", "packet").is_none());
