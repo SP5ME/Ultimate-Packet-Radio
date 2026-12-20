@@ -118,7 +118,9 @@ pub fn start(
         storage::write_atomic(&web_config_path, web_config.encode().as_bytes())
             .map_err(|e| format!("Cannot migrate {}: {e}", web_config_path.display()))?;
     }
-    let auth = std::sync::Arc::new(std::sync::Mutex::new(crate::auth::Auth::load(auth_path)?));
+    let auth = std::sync::Arc::new(std::sync::Mutex::new(crate::auth::Auth::load(
+        auth_path, None,
+    )?));
     let mut station =
         station::Station::new_with_web_config(path.clone(), Some(station_web_path.clone()))?;
     let files_directory = station.files_directory();

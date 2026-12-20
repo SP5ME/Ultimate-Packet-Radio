@@ -745,7 +745,7 @@ mod product_tests {
             stop: Default::default(),
             files: path.clone(),
             auth: Arc::new(Mutex::new(
-                crate::auth::Auth::load(path.join("operator.account")).unwrap(),
+                crate::auth::Auth::load(path.join("operator.account"), None).unwrap(),
             )),
         };
         for extra in [
