@@ -1,6 +1,7 @@
 # Historia zmian
 
 ## Unreleased
+\n## v0.1.7
 
 - Ustawienia zachowują edycję między sekcjami i proszą o decyzję przed opuszczeniem widoku. / Settings retain edits between sections and prompt before leaving.
 

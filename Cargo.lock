@@ -276,7 +276,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openssl-probe"
-version = "0.1.6"
+version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d05e27ee213611ffe7d6348b942e8f942b37114c00cc03cec254295a4a17852e"
 
@@ -695,7 +695,7 @@ version = "0.1.0"
 
 [[package]]
 name = "upr-runtime"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "argon2",
  "getrandom 0.3.4",
@@ -712,7 +712,7 @@ dependencies = [
 
 [[package]]
 name = "upr-station"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "upr-runtime",
 ]

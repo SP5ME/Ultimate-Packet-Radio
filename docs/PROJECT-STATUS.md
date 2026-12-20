@@ -1,6 +1,6 @@
 # Stabilizacja Station i Terminala
 
-Wersja v0.1.6 obejmuje [zmiany Terminala i Station](CHANGELOG.md#v016). Powiadomienia o nowych wydaniach wymagają jednorazowego ręcznego przejścia z v0.1.5.
+Wersja v0.1.7 obejmuje Mail Beacon, poprawki ustawień i dostęp do panelu Station przez LAN po świeżej instalacji. Zobacz [historię zmian](CHANGELOG.md#v017).
 
 **Następny krok** — [próby właściciela](MANUAL-TESTS.md). Po zgłoszeniu odtwórz błąd na wskazanej wersji, dodaj regresję i popraw tylko właściwy komponent. Bez dużej przebudowy, scalania i wydania.
 
