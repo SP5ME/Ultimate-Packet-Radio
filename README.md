@@ -1,6 +1,6 @@
 # Ultimate Packet Radio (UPR)
 
-[English](#english-version) · [Pobieranie](#pobieranie) · [Instalacja Station](#station-linux) · [Wydania][releases] · [Zgłoś błąd][issues]
+[English](#english-version) · [Pobieranie](#pobieranie) · [Instalacja i aktualizacja Station](#station-linux) · [Wydania][releases] · [Zgłoś błąd][issues]
 
 Ultimate Packet Radio to rodzina aplikacji packet radio dla krótkofalowców. W tym repozytorium rozwijamy nową generację UPR Station i UPR Terminal na wspólnym silniku AX.25/KISS napisanym w Rust.
 
@@ -13,7 +13,7 @@ Ultimate Packet Radio to rodzina aplikacji packet radio dla krótkofalowców. W 
 | **Terminal** · aplikacja operatora | Windows x64 | [Instalator EXE][exe] |
 | Terminal | Debian / Ubuntu x86_64 | [Pakiet DEB][deb] |
 | Terminal | macOS Apple Silicon | [Obraz DMG][dmg] |
-| **Station** · serwer z panelem WWW | Linux i Raspberry Pi | [Instalacja przez curl](#station-linux) |
+| **Station** · serwer z panelem WWW | Linux i Raspberry Pi | [Instalacja i aktualizacja](#station-linux) |
 
 Terminal łączy się bezpośrednio z TNC. Station może pracować bez monitora i środowiska graficznego. Obie aplikacje działają niezależnie.
 
@@ -27,22 +27,52 @@ Terminal łączy się bezpośrednio z TNC. Station może pracować bez monitora 
 
 <a id="station-linux"></a>
 
-### Station na Linux i Raspberry Pi — instalacja przez curl
+### UPR Station na Linuksie — instalacja i aktualizacja
 
-Pakiety do instalacji ręcznej · [x86_64][x86_64] · [ARM64][aarch64] · [ARMv7 hard-float][armv7]
+Jeden instalator obsługuje Debian, Ubuntu, Raspberry Pi OS (dawniej Raspbian) i inne dystrybucje z systemd oraz Alpine Linux z OpenRC. Dostępne architektury to x86_64, ARM64 i 32-bitowy ARMv7 hard-float. Starsze urządzenia ARMv6 są poza zakresem obsługi.
 
-Na świeżym Debianie, Ubuntu lub Raspberry Pi OS z systemd wklej poniższe polecenie na komputerze stacji. Wymaga `curl`, `jq`, certyfikatów CA i uprawnień `sudo` lub roota. Brakujące narzędzia zainstalujesz przez `sudo apt install curl jq ca-certificates`.
+| System | Instalacja zależności |
+| --- | --- |
+| Debian, Ubuntu, Raspberry Pi OS | `sudo apt update && sudo apt install curl jq ca-certificates` |
+| Alpine Linux | `apk add curl jq ca-certificates` jako root |
+| Inna dystrybucja z systemd | Zainstaluj `curl`, `jq` i certyfikaty CA swoim menedżerem pakietów. |
+
+Na komputerze stacji użyj konta z `sudo` lub `doas`, albo wykonaj polecenia jako root. Na Alpine możesz wykonać całą procedurę jako root.
+
+**Nowa instalacja**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/packaging/station/get.sh | sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/packaging/station/get.sh -o get.sh &&
+  sh get.sh --install
 ```
 
-[Skrypt](packaging/station/get.sh) dobiera x86_64, ARM64 lub ARMv7, pobiera najnowszy stabilny pakiet Station dla tej architektury, sprawdza jego SHA-256 według GitHub API i uruchamia usługę z autostartem. Istniejącej instalacji nie nadpisuje. Przed podłączeniem radia sprawdź ustawienia nadawania.
+Instalator dobiera architekturę, pobiera najnowszy stabilny pakiet Station, sprawdza jego SHA-256 i uruchamia usługę z autostartem. Program trafia do `/opt/upr-station`, a dane i konfiguracja do `/var/lib/upr-station`.
 
-1. Gdy stacja działa na innym urządzeniu, otwórz tunel `ssh -N -L 8080:127.0.0.1:8080 użytkownik@adres-stacji`. Zostaw sesję otwartą.
-2. Otwórz [panel lokalny](http://127.0.0.1:8080). Po świeżej instalacji zaloguj się jako `admin` z hasłem `packet`. Przy ponownej instalacji z zachowanymi danymi użyj dotychczasowego konta. Hasło możesz zmienić w panelu. Dokładne dane pierwszego logowania dla pobranego wydania podaje instalator.
+**Aktualizacja istniejącej instalacji**
 
-[Sprawdzenie pakietu, uprawnienia TNC, aktualizacja i usuwanie](packaging/station/README.md#curl)
+Dla instalacji wykonanej przez `get.sh` zrób kopię `/var/lib/upr-station`, a następnie pobierz aktualny skrypt i uruchom go z opcją `--update`. Aktualizacja zachowuje konfigurację, dane i konto operatora.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/packaging/station/get.sh -o get.sh &&
+  sh get.sh --update
+```
+
+Po udanej aktualizacji uruchom usługę ponownie poleceniem właściwym dla systemu.
+
+| System | Polecenie |
+| --- | --- |
+| systemd | `sudo systemctl restart upr-station` |
+| Alpine z OpenRC | `rc-service upr-station restart` jako root |
+
+Dla instalacji ręcznej lub poprzedniej generacji UPR Station skorzystaj z [instrukcji pakietu i migracji](packaging/station/README.md).
+
+**Sprawdzenie i logowanie**
+
+Na stacji wykonaj `curl -fsS http://127.0.0.1:8080/healthz`. Działająca usługa odpowie `ok`. Otwórz [panel lokalny](http://127.0.0.1:8080). Gdy stacja działa na innym urządzeniu, otwórz na swoim komputerze tunel `ssh -N -L 8080:127.0.0.1:8080 użytkownik@adres-stacji` i zostaw go uruchomionego.
+
+Dane pierwszego logowania podaje instalator. W wydaniach z domyślnym hasłem jest to `admin` / `packet`. Jeśli instalator wskazuje plik `operator.initial`, odczytaj hasło na stacji przez `sudo cat /var/lib/upr-station/operator.initial` lub wykonaj `cat` jako root. Po aktualizacji zaloguj się dotychczasowym kontem. Hasło możesz zmienić w panelu.
+
+Pakiety do instalacji ręcznej · [x86_64][x86_64] · [ARM64][aarch64] · [ARMv7 hard-float][armv7]. [Sprawdzenie pakietu, uprawnienia TNC i odinstalowanie](packaging/station/README.md#curl)
 
 W ustawieniach wpisz własny znak wywoławczy i skonfiguruj interfejs TNC. Aplikacje obsługują KISS przez TCP/IP, Serial/USB i BLE oraz pozwalają korzystać z wielu interfejsów i sesji AX.25. Angielski jest językiem domyślnym, a polski można wybrać w ustawieniach.
 
@@ -71,7 +101,7 @@ Ultimate Packet Radio is a suite of amateur packet radio applications. This repo
 | **Terminal** · desktop client | Windows x64 | [EXE installer][exe] |
 | Terminal | Debian / Ubuntu x86_64 | [DEB package][deb] |
 | Terminal | macOS Apple Silicon | [DMG image][dmg] |
-| **Station** · web-managed server | Linux and Raspberry Pi | [Install with curl](#station-linux-en) |
+| **Station** · web-managed server | Linux and Raspberry Pi | [Install and update](#station-linux-en) |
 
 Terminal connects directly to a TNC. Station runs headless. Both applications work independently.
 
@@ -85,22 +115,52 @@ Terminal connects directly to a TNC. Station runs headless. Both applications wo
 
 <a id="station-linux-en"></a>
 
-#### Station on Linux and Raspberry Pi — install with curl
+#### UPR Station on Linux — installation and updates
 
-Manual installation packages · [x86_64][x86_64] · [ARM64][aarch64] · [ARMv7 hard-float][armv7]
+The same installer supports Debian, Ubuntu, Raspberry Pi OS (formerly Raspbian) and other systemd distributions, plus Alpine Linux with OpenRC. Packages are available for x86_64, ARM64 and 32-bit ARMv7 hard-float. Older ARMv6 devices are outside the supported range.
 
-On a fresh Debian, Ubuntu or Raspberry Pi OS system with systemd, run this on the station host. Requires curl, jq, CA certificates and sudo or root. Install missing tools with `sudo apt install curl jq ca-certificates`.
+| System | Install prerequisites |
+| --- | --- |
+| Debian, Ubuntu, Raspberry Pi OS | `sudo apt update && sudo apt install curl jq ca-certificates` |
+| Alpine Linux | Run `apk add curl jq ca-certificates` as root. |
+| Other systemd distribution | Install `curl`, `jq` and CA certificates with your package manager. |
+
+Run these commands on the station host with a `sudo` or `doas` account, or as root. On Alpine you can run the entire procedure as root.
+
+**Fresh installation**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/packaging/station/get.sh | sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/packaging/station/get.sh -o get.sh &&
+  sh get.sh --install
 ```
 
-The [installer](packaging/station/get.sh) selects x86_64, ARM64 or ARMv7, downloads the latest stable Station package for that architecture, verifies its SHA-256 against the GitHub API and starts the service at boot and immediately. It refuses to overwrite an existing installation. Check transmit settings before connecting a radio.
+The installer selects the architecture, downloads the newest stable Station package, verifies its SHA-256 and starts the service with autostart enabled. Program files go in `/opt/upr-station`, and data and configuration go in `/var/lib/upr-station`.
 
-1. For a remote station, run `ssh -N -L 8080:127.0.0.1:8080 user@station-host` on your computer. Keep this session open.
-2. Open the [local panel](http://127.0.0.1:8080). For a fresh installation, sign in with `admin` / `packet`. If reinstalling with retained data, use the existing account. You can change the password in the panel. The installer reports the initial sign-in instructions for the downloaded release.
+**Updating an existing installation**
 
-[Verification, TNC permissions, updates and removal](packaging/station/README.md#curl)
+For an installation made with `get.sh`, back up `/var/lib/upr-station`, then download the current script and run it with `--update`. Updates retain your configuration, data and operator account.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/main/packaging/station/get.sh -o get.sh &&
+  sh get.sh --update
+```
+
+After a successful update, restart the service using the command for your system.
+
+| System | Command |
+| --- | --- |
+| systemd | `sudo systemctl restart upr-station` |
+| Alpine with OpenRC | Run `rc-service upr-station restart` as root. |
+
+For a manual installation or a previous-generation UPR Station, see the [package and migration instructions](packaging/station/README.md).
+
+**Check the service and sign in**
+
+Run `curl -fsS http://127.0.0.1:8080/healthz` on the station host. A running service replies with `ok`. Open the [local panel](http://127.0.0.1:8080). If Station runs on another device, open an SSH tunnel on your computer with `ssh -N -L 8080:127.0.0.1:8080 user@station-host` and keep it open.
+
+The installer displays the first sign-in instructions. Releases with a default password use `admin` / `packet`. If the installer points to `operator.initial`, read the password on the host with `sudo cat /var/lib/upr-station/operator.initial` or run `cat` as root. After updating, sign in with your existing account. You can change the password in the panel.
+
+Manual installation packages · [x86_64][x86_64] · [ARM64][aarch64] · [ARMv7 hard-float][armv7]. [Package verification, TNC permissions and removal](packaging/station/README.md#curl)
 
 In settings, enter your callsign and configure a TNC interface. Both applications support KISS over TCP/IP, serial/USB and BLE, with multiple TNC interfaces and AX.25 sessions. English is the default language. Polish is available in settings.
 
