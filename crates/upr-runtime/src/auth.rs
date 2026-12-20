@@ -20,7 +20,24 @@ pub struct Auth {
 }
 
 impl Auth {
+    #[cfg(feature = "station")]
+    pub fn load_station(path: PathBuf, loopback: bool) -> Result<Self, String> {
+        let mut auth = Self::load_with_initial(path, loopback.then_some("packet"))?;
+        if !loopback && auth.force_change && auth.login("admin", "packet").is_some() {
+            return Err(
+                "Change the initial Station password on loopback before enabling network access"
+                    .into(),
+            );
+        }
+        Ok(auth)
+    }
+
+    #[cfg(any(test, not(feature = "station")))]
     pub fn load(path: PathBuf) -> Result<Self, String> {
+        Self::load_with_initial(path, None)
+    }
+
+    fn load_with_initial(path: PathBuf, initial: Option<&str>) -> Result<Self, String> {
         if !path.exists() {
             let mut auth = Self {
                 path,
@@ -30,7 +47,7 @@ impl Auth {
                 force_change: false,
                 sessions: HashMap::new(),
             };
-            auth.initialize()?;
+            auth.initialize(initial)?;
             return Ok(auth);
         }
         let mut values = HashMap::new();
@@ -65,12 +82,12 @@ impl Auth {
         };
         // Never allow an upgrade to expose the predecessor's public password.
         if !auth.password.starts_with("$argon2") && auth.password == digest(&auth.salt, "packet") {
-            auth.initialize()?;
+            auth.initialize(None)?;
         }
         Ok(auth)
     }
-    fn initialize(&mut self) -> Result<(), String> {
-        let initial = random()?;
+    fn initialize(&mut self, password: Option<&str>) -> Result<(), String> {
+        let initial = password.map(str::to_owned).map_or_else(random, Ok)?;
         self.force_change = true;
         self.set_password(&initial)?;
         crate::storage::write_secret_atomic(
@@ -240,6 +257,30 @@ mod tests {
         assert!(auth.login("admin", "packet").is_none());
         let initial = std::fs::read_to_string(path.with_extension("initial")).unwrap();
         assert!(auth.login("admin", &initial).unwrap().1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[cfg(feature = "station")]
+    #[test]
+    fn station_bootstraps_locally_without_resetting_existing_accounts() {
+        let root = crate::test_temp_dir("station-initial-account");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("operator.account");
+        let mut auth = Auth::load_station(path.clone(), true).unwrap();
+        assert!(auth.login("ADMIN", "packet").is_none());
+        assert!(auth.login("admin", "PACKET").is_none());
+        let (token, forced) = auth.login("admin", "packet").unwrap();
+        assert!(forced);
+        assert!(Auth::load_station(path.clone(), false).is_err());
+        auth.update(&token, "admin", "long test password").unwrap();
+        let mut reopened = Auth::load_station(path, false).unwrap();
+        assert!(reopened.login("admin", "packet").is_none());
+        assert!(
+            reopened
+                .login("admin", "long test password")
+                .is_some_and(|(_, forced)| !forced)
+        );
+        let mut remote = Auth::load_station(root.join("remote.account"), false).unwrap();
+        assert!(remote.login("admin", "packet").is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

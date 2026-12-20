@@ -44,7 +44,7 @@ impl RuntimeOptions {
                 }
                 "--help" | "-h" => {
                     println!(
-                        "UltimatePR Station {}\n  --bind IP:PORT      default 127.0.0.1:8080\n  --config PATH       default data/station.conf\n  --web-config PATH   default data/web.conf\nServer access uses the operator account (admin, initial password in operator.initial); STATION_TOKEN or token_file remain supported for API compatibility.\nTerminal-compatible configuration; no radio transmission before callsign setup.",
+                        "UltimatePR Station {}\n  --bind IP:PORT      default 127.0.0.1:8080\n  --config PATH       default data/station.conf\n  --web-config PATH   default data/web.conf\nServer access uses the operator account (admin, initial password packet for a fresh loopback setup); STATION_TOKEN or token_file remain supported for API compatibility.\nTerminal-compatible configuration; no radio transmission before callsign setup.",
                         env!("CARGO_PKG_VERSION")
                     );
                     return Ok(None);
@@ -174,7 +174,10 @@ pub fn start(options: RuntimeOptions) -> Result<StationRuntime, String> {
         storage::write_atomic(&web_config_path, web_config.encode().as_bytes())
             .map_err(|e| format!("Cannot migrate {}: {e}", web_config_path.display()))?;
     }
-    let auth = std::sync::Arc::new(std::sync::Mutex::new(crate::auth::Auth::load(auth_path)?));
+    let auth = std::sync::Arc::new(std::sync::Mutex::new(crate::auth::Auth::load_station(
+        auth_path,
+        address.ip().is_loopback(),
+    )?));
     let mut station =
         station::Station::new_with_web_config(path.clone(), Some(station_web_path.clone()))?;
     let mqtt_config = web_config::WebConfig::load(&station_web_path)?;
