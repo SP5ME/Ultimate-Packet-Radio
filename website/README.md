@@ -32,6 +32,24 @@ Pobieranie w pierwszej wersji jest wyłączone. Adres `https://downloads.upr.exa
 Wdrożenie polega na ręcznym przesyłaniu plików. Ustawienia TLS, DNS i ścieżki dopasuj w istniejącej konfiguracji serwera.
 
 
+## Wariant z Nginx Proxy Managerem
+
+Nginx Proxy Manager obsługuje domenę i certyfikat, a mały prywatny serwer HTTP podaje zawartość `dist/`. Możesz uruchomić zwykły Nginx w istniejącym LXC albo w osobnym kontenerze na tej samej prywatnej sieci Docker co Proxy Manager. Katalog strony zamontuj z prawem odczytu. Do konfiguracji serwera plików użyj [`deploy/nginx-site.conf`](deploy/nginx-site.conf), pomijając linię `Strict-Transport-Security`, jeśli HSTS ustawia Proxy Manager.
+
+W **Hosts → Proxy Hosts → Add Proxy Host** ustaw:
+
+| Pole | Wartość |
+| --- | --- |
+| Domain Names | Twoja domena strony UPR |
+| Scheme | `http` |
+| Forward Hostname / IP | Prywatny adres serwera plików albo nazwa kontenera osiągalna z Proxy Managera |
+| Forward Port | Port serwera plików, np. `80` |
+| SSL | Wybierz lub utwórz certyfikat dla domeny i włącz **Force SSL**. Po sprawdzeniu HTTPS możesz włączyć HSTS w Proxy Managerze. |
+
+Kieruj publiczny DNS do Proxy Managera. Port serwera plików powinien być dostępny dla Proxy Managera w prywatnej sieci. Panel administracyjny Proxy Managera i panel UPR Station pozostają osobnymi usługami.
+
+Po zapisaniu otwórz `https://TWOJA_DOMENA/` i `/en/`. Poleceniem `curl -I https://TWOJA_DOMENA/` sprawdź, czy przez proxy przechodzą `Content-Security-Policy` i `X-Content-Type-Options`. Późniejsze aktualizacje strony polegają na wymianie zawartości katalogu serwowanego przez prywatny Nginx.
+
 ## Bezpieczeństwo publikacji
 
 - Wzorcowy vhost zabrania uruchamiania skryptów i osadzania witryny w ramkach. Style i obrazy są pobierane z tej samej domeny. Publikowany HTML nie wczytuje zewnętrznych bibliotek ani zasobów.
