@@ -256,6 +256,8 @@ summary { cursor: pointer; color: #e4eee2; font-weight: 650; }
 summary:hover { color: var(--green); }
 .install-card details { border-bottom: 1px solid var(--line); padding-block: 12px; }
 .install-card details p { margin-top: 7px; overflow-wrap: anywhere; font-size: 14px; }
+.install-command { margin-block: 18px 4px; padding: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: #101a13; font-size: 12px; }
+.install-manual { margin-top: 14px; color: var(--muted); font-size: 13px; }
 .install-card .text-link { margin-top: 14px; }
 .text-link { display: inline-block; font-size: 14px; color: var(--green); }
 .text-link:hover { text-decoration: underline; }
