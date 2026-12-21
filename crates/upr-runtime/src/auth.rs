@@ -20,7 +20,7 @@ pub struct Auth {
 }
 
 impl Auth {
-    pub fn load(path: PathBuf) -> Result<Self, String> {
+    pub fn load(path: PathBuf, default_password: Option<&str>) -> Result<Self, String> {
         if !path.exists() {
             let mut auth = Self {
                 path,
@@ -30,7 +30,12 @@ impl Auth {
                 force_change: false,
                 sessions: HashMap::new(),
             };
-            auth.initialize()?;
+            if let Some(password) = default_password {
+                auth.set_password(password)?;
+                auth.persist()?;
+            } else {
+                auth.initialize()?;
+            }
             return Ok(auth);
         }
         let mut values = HashMap::new();
@@ -63,7 +68,7 @@ impl Auth {
             force_change: values.get("force_change").is_some_and(|v| v == "true"),
             sessions: HashMap::new(),
         };
-        // Never allow an upgrade to expose the predecessor's public password.
+        // Preserve the credential rotation for accounts imported from the predecessor.
         if !auth.password.starts_with("$argon2") && auth.password == digest(&auth.salt, "packet") {
             auth.initialize()?;
         }
@@ -222,7 +227,7 @@ mod tests {
             .unwrap();
         };
         previous("existing private password");
-        let mut auth = Auth::load(path.clone()).unwrap();
+        let mut auth = Auth::load(path.clone(), None).unwrap();
         assert!(auth.login("admin", "incorrect").is_none());
         assert!(!std::fs::read_to_string(&path).unwrap().contains("$argon2"));
         let (token, forced) = auth.login("admin", "existing private password").unwrap();
@@ -236,17 +241,38 @@ mod tests {
             .insert(token.clone(), std::time::Instant::now());
         assert!(!auth.valid_session(&token));
         previous("packet");
-        let mut auth = Auth::load(path.clone()).unwrap();
+        let mut auth = Auth::load(path.clone(), None).unwrap();
         assert!(auth.login("admin", "packet").is_none());
         let initial = std::fs::read_to_string(path.with_extension("initial")).unwrap();
         assert!(auth.login("admin", &initial).unwrap().1);
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn station_default_password_is_optional_to_change_and_does_not_replace_an_account() {
+        let root = crate::test_temp_dir("station-default-account");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("operator.account");
+        let mut auth = Auth::load(path.clone(), Some("packet")).unwrap();
+        assert!(!path.with_extension("initial").exists());
+        let (token, forced) = auth.login("admin", "packet").unwrap();
+        assert!(!forced);
+        assert!(auth.valid_session(&token));
+
+        let mut auth = Auth::load(path.clone(), Some("packet")).unwrap();
+        let (token, _) = auth.login("admin", "packet").unwrap();
+        auth.update(&token, "operator", "private test password")
+            .unwrap();
+        let mut auth = Auth::load(path, Some("packet")).unwrap();
+        assert!(auth.login("admin", "packet").is_none());
+        assert!(auth.login("operator", "private test password").is_some());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn creates_and_logs_in() {
         let path = std::path::PathBuf::from(format!("target/auth-{}.conf", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        let mut a = Auth::load(path.clone()).unwrap();
+        let mut a = Auth::load(path.clone(), None).unwrap();
         assert!(a.login("admin", "packet").is_none());
         let initial = std::fs::read_to_string(path.with_extension("initial")).unwrap();
         let (s, force) = a.login("admin", &initial).unwrap();
@@ -256,7 +282,7 @@ mod tests {
         assert!(!path.with_extension("initial").exists());
         assert!(a.valid_session(&s));
         assert!(
-            Auth::load(path.clone())
+            Auth::load(path.clone(), None)
                 .unwrap()
                 .login("operator", "long test password")
                 .is_some()

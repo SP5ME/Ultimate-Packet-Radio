@@ -16,7 +16,7 @@ W zgłoszeniu podaj produkt, commit lub nazwę pakietu, system, TNC i firmware, 
 
 ## Station
 
-[Pakiety Linux i usługa](../packaging/station/README.md) obejmują x86_64, ARM64 i ARMv7 hard-float. Z katalogu projektu można też uruchomić `cargo run --locked -p upr-station`. Domyślny adres to http://127.0.0.1:8080. Pierwsze logowanie wymaga nazwy admin i losowego hasła z data/operator.initial. Zmień je na własne (12–1024 bajtów). Stare hasło domyślne zostaje zastąpione losowym. Inne stare skróty migrują do Argon2id przy poprawnym logowaniu. Zachowaj kopię sprzed migracji.
+[Pakiety Linux i usługa](../packaging/station/README.md) obejmują x86_64, ARM64 i ARMv7 hard-float. Z katalogu projektu można też uruchomić `cargo run --locked -p upr-station`. Domyślny adres to http://127.0.0.1:8080. Po świeżej instalacji zaloguj się jako `admin` z hasłem `packet`. Sprawdź dostęp do panelu i restart usługi bez zmiany hasła. Potem zmień hasło (12–1024 bajtów) i sprawdź, czy przetrwa restart. Przy ponownej instalacji z zachowanymi danymi użyj dotychczasowych danych logowania.
 
 Do pracy zdalnej użyj tunelu SSH opisanego w instrukcji pakietu. Wbudowany HTTP nie szyfruje danych. Przy nasłuchu poza loopback logowanie jest obowiązkowe, token API musi mieć przynajmniej 32 znaki. Nie udostępniaj portu w Internecie. Sprawdź odmowę dostępu do /api/state bez logowania, zmianę hasła, wylogowanie i zachowanie ustawień po restarcie. MQTT i Telegram testuj tylko z własnym brokerem i botem, po świadomym włączeniu.
 

@@ -3,6 +3,7 @@
 """Build and smoke-test the exact static executable in the owner package."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -43,9 +44,19 @@ def smoke(binary, runner, work):
                         sys.exit('Invalid health check response')
                     if not (work / 'station.conf').is_file():
                         sys.exit('Missing persistent configuration')
-                    initial = work / 'operator.initial'
-                    if not initial.is_file() or initial.stat().st_mode & 0o077:
-                        sys.exit('Missing or exposed initial password')
+                    account = work / 'operator.account'
+                    if not account.is_file() or account.stat().st_mode & 0o077:
+                        sys.exit('Missing or exposed operator account')
+                    if (work / 'operator.initial').exists():
+                        sys.exit('Unexpected generated initial password')
+                    client.request('POST', '/api/auth/login', 'username=admin&password=packet', {
+                        'Origin': 'http://127.0.0.1:19876',
+                        'X-Station-Request': '1',
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    })
+                    reply = client.getresponse()
+                    if reply.status != 200 or json.load(reply).get('forceChange') is not False:
+                        sys.exit('Default operator login failed or requires a password change')
                     return
                 except (ConnectionError, TimeoutError):
                     time.sleep(0.5)

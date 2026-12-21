@@ -113,6 +113,11 @@ main() {
     echo "$sha  $work/package" | sha256sum -c -
     [ "$mode" != --check ] || return 0
 
+    existing_account=false
+    if [ "$mode" = --install ] && admin test -f /var/lib/upr-station/operator.account; then
+        existing_account=true
+    fi
+
     # Recheck a private copy before executing package code with privileges.
     admin sh -s -- "$work/package" "$sha" "$arch" "$mode" <<'ROOT'
 set -eu
@@ -128,7 +133,7 @@ tar -xzf package "$dir/install.sh" "$dir/upr-station" "$dir/upr-ble" "$dir/BUILD
 cd "$dir"
 app=/opt/upr-station
 if [ "$4" = --install ]; then
-    sh install.sh
+    UPR_DEFER_START=1 sh install.sh
 else
     sha256sum -c SHA256SUMS
     grep -qx "architecture=$3" BUILD.txt
@@ -162,7 +167,14 @@ ROOT
     fi
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
         if curl -q --noproxy '*' -fs --max-time 2 http://127.0.0.1:8080/healthz >/dev/null; then
-            echo "http://127.0.0.1:8080 · admin · initial password in /var/lib/upr-station/operator.initial"
+            echo "http://127.0.0.1:8080"
+            if admin test -f /var/lib/upr-station/operator.initial; then
+                echo "Initial password in /var/lib/upr-station/operator.initial."
+            elif [ "$existing_account" = true ]; then
+                echo "Sign in with the existing operator account."
+            else
+                echo "Default login: admin / packet."
+            fi
             return
         fi
         sleep 1
