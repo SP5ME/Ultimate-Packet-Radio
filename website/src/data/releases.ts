@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 export const repository = 'https://github.com/SP5ME/Ultimate-Packet-Radio';
 
-// Reserved example domain. Replace the origin and review all paths before enabling downloads.
-export const downloadOrigin = 'https://downloads.upr.example';
-export const downloadsEnabled = false;
-
-const origin = new URL(downloadOrigin);
-if (origin.protocol !== 'https:' || origin.origin !== downloadOrigin) {
-  throw new Error('Download origin must be a bare HTTPS origin.');
-}
-if (downloadsEnabled && origin.hostname.endsWith('.example')) {
-  throw new Error('Replace the placeholder domain before enabling downloads.');
-}
+// Build with PUBLIC_UPR_DOWNLOADS_ENABLED=true only after the release files are in place.
+// Relative links work on the private Alpine preview and later behind Nginx Proxy Manager.
+export const downloadsEnabled = import.meta.env.PUBLIC_UPR_DOWNLOADS_ENABLED === 'true';
+export const downloadBase = downloadsEnabled ? '/downloads' : 'https://downloads.upr.example';
 
 export const products = [
   {
@@ -70,5 +63,5 @@ export const history = [
 ] as const;
 
 export function downloadUrl(product: typeof products[number], file: string) {
-  return `${downloadOrigin}/${product.id}/v${product.version}/${file}`;
+  return `${downloadBase}/${product.id}/v${product.version}/${file}`;
 }

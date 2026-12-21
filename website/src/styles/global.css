@@ -231,7 +231,7 @@ figure, h1, h2, h3, p { margin: 0; }
   gap: 12px;
 }
 .product-copy h3 { margin: 7px 0; font-size: clamp(22px, 3vw, 32px); letter-spacing: -.035em; }
-.product-copy > p, .install-card details p { color: var(--muted); }
+.product-copy > p, .install-step p { color: var(--muted); }
 .features { margin: 18px 0 0; padding: 0; list-style: none; font-size: 14px; }
 .features li { display: flex; gap: 9px; margin-block: 5px; }
 .features li::before { content: "+"; color: var(--green); font: 15px var(--mono); flex: none; }
@@ -254,14 +254,15 @@ figure, h1, h2, h3, p { margin: 0; }
 details { min-width: 0; }
 summary { cursor: pointer; color: #e4eee2; font-weight: 650; }
 summary:hover { color: var(--green); }
-.install-card details { border-bottom: 1px solid var(--line); padding-block: 12px; }
-.install-card details p { margin-top: 7px; overflow-wrap: anywhere; font-size: 14px; }
+.install-step { border-bottom: 1px solid var(--line); padding-block: 12px; }
+.install-step h4 { margin: 0; color: #e4eee2; font-size: 16px; }
+.install-step p { margin-top: 7px; overflow-wrap: anywhere; font-size: 14px; }
 .login-details { display: grid; gap: 8px; margin: 14px 0 12px; }
 .login-details div { display: grid; grid-template-columns: minmax(115px, 1fr) minmax(0, 1.5fr); align-items: center; gap: 12px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 6px; background: #101a13; }
 .login-details dt { color: var(--muted); font-size: 13px; }
 .login-details dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-weight: 700; }
 .login-details code { color: var(--green); font-size: 13px; user-select: all; }
-.install-command { margin-block: 18px 4px; padding: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: #101a13; font-size: 12px; }
+.install-command { margin-block: 18px 4px; padding: 14px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 8px; background: #101a13; font-size: 12px; }
 .install-manual { margin-top: 14px; color: var(--muted); font-size: 13px; }
 .install-card .text-link { margin-top: 14px; }
 .text-link { display: inline-block; font-size: 14px; color: var(--green); }
@@ -292,6 +293,10 @@ summary:hover { color: var(--green); }
 .platform small { color: var(--muted); font: 11px/1.45 var(--mono); }
 .asset { padding: 6px 12px; border-color: #456548; color: var(--green); background: #223b25; }
 .asset:disabled { cursor: not-allowed; border-color: #3c493d; color: #a0ada1; background: #242d26; }
+.download-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 14px 21px; font-size: 13px; }
+.download-meta a { color: var(--green); }
+.download-meta a:hover { text-decoration: underline; }
+.download-meta span { color: var(--muted); }
 .download-paths { padding: 13px 21px; font-size: 13px; }
 .download-paths code { display: block; margin-top: 7px; overflow-wrap: anywhere; color: var(--muted); }
 

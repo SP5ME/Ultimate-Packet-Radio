@@ -113,21 +113,21 @@ const formatDate = (date: string) => new Intl.DateTimeFormat(lang === 'pl' ? 'pl
               <article class="install-card">
                 <h3>{product.name}</h3>
                 {product.id === 'station' && <pre class="install-command"><code>{text.stationInstallCommand}</code></pre>}
-                {(product.id === 'terminal' ? text.installTerminal : text.installStation).map(([system, instruction], index) => (
-                  <details open={index === 0}>
-                    <summary>{system}</summary>
+                {(product.id === 'terminal' ? text.installTerminal : text.installStation).map(([system, instruction]) => (
+                  <section class="install-step">
+                    <h4>{system}</h4>
                     <p>{instruction}</p>
-                  </details>
+                  </section>
                 ))}
-                {product.id === 'station' && <details>
-                  <summary>{text.stationLogin.title}</summary>
+                {product.id === 'station' && <section class="install-step">
+                  <h4>{text.stationLogin.title}</h4>
                   <dl class="login-details">
                     <div><dt>{text.stationLogin.addressLabel}</dt><dd><code>{text.stationLogin.address}</code></dd></div>
                     <div><dt>{text.stationLogin.usernameLabel}</dt><dd><code>{text.stationLogin.username}</code></dd></div>
                     <div><dt>{text.stationLogin.passwordLabel}</dt><dd><code>{text.stationLogin.password}</code></dd></div>
                   </dl>
                   <p>{text.stationLogin.note}</p>
-                </details>}
+                </section>}
                 {product.id === 'station' && <p class="install-manual">{text.stationManual}</p>}
                 <a class="text-link" href={`${repository}/blob/${releaseTag(product.id)}/${product.id === 'terminal' ? 'apps/desktop/README.md' : 'packaging/station/README.md'}`}>
                   {product.id === 'terminal' ? text.installTerminalDocs : text.installDocs} <span aria-hidden="true">→</span>
@@ -161,6 +161,12 @@ const formatDate = (date: string) => new Intl.DateTimeFormat(lang === 'pl' ? 'pl
                   );
                 })}
               </ul>
+              {downloadsEnabled && <div class="download-meta">
+                <a href={downloadUrl(product, 'SHA256SUMS')}>{text.checksums}</a>
+                {product.id === 'terminal'
+                  ? <a href={downloadUrl(product, 'terminal-source.tar.gz')} download>{text.sourceArchive}</a>
+                  : <span>{text.stationSource}</span>}
+              </div>}
               {!downloadsEnabled && <details class="download-paths">
                 <summary>{text.paths}</summary>
                 <ul>{product.packages.map((asset) => <li><code>{downloadUrl(product, asset.file)}</code></li>)}</ul>

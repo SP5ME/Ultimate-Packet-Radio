@@ -20,7 +20,15 @@ Skrypt instaluje zależności zgodnie z `package-lock.json` i buduje katalog `di
 - Zrzuty w `public/screenshots/` pochodzą z rzeczywistych interfejsów UPR Terminal v0.1.7 (`af904a7`) i UPR Station v0.1.8 (`01710c2`) na Linuksie. Sesje zasilono symulowanym KISS TCP i danymi demonstracyjnymi, bez transmisji radiowej. Terminal uruchomiono w Chromium z hostem tego samego runtime’u co aplikacja desktopowa. Logo pochodzi z `crates/upr-runtime/web/ultimatepr-logo.png`.
 - Katalog `website/` ma jedną bezpośrednią zależność. Astro udostępnia generator i serwer deweloperski na licencji MIT. Używamy generowania statycznego bez adaptera serwerowego.
 
-Pobieranie w pierwszej wersji jest wyłączone. Adres `https://downloads.upr.example` jest domeną przykładową. Przed włączeniem przycisków zastąp go własnym adresem HTTPS, udostępnij paczki pod ścieżkami z pliku danych i sprawdź każdy plik z zewnątrz. Opublikuj też sumy SHA-256 i odpowiadające źródła zgodnie z [zasadami projektu](../docs/BUILD-RELEASE.md). Dopiero wtedy ustaw `downloadsEnabled` na `true` i zbuduj stronę ponownie.
+Domyślny build ma wyłączone przyciski pobierania i pokazuje przykładowe adresy `https://downloads.upr.example`. Aby włączyć pobieranie z tego samego hosta co strona, najpierw umieść zweryfikowane paczki pod `/var/www/upr-site/downloads/`, wraz z sumami SHA-256 i odpowiadającymi źródłami zgodnie z [zasadami projektu](../docs/BUILD-RELEASE.md). Dla wydań Terminal v0.1.7 i Station v0.1.8 przygotowano [`deploy/fetch-downloads.sh`](deploy/fetch-downloads.sh), który pobiera pliki z opublikowanych wydań i sprawdza każdą sumę SHA-256 przed udostępnieniem katalogu. Skrypt nie nadpisuje istniejącego katalogu `downloads`. Przy kolejnych wydaniach zaktualizuj wersje, nazwy plików i sumy w skrypcie oraz `src/data/releases.ts`.
+
+Po sprawdzeniu plików zbuduj wariant z aktywnymi przyciskami:
+
+```sh
+PUBLIC_UPR_DOWNLOADS_ENABLED=true ./scripts/build.sh
+```
+
+Wariant ten używa względnych adresów `/downloads/...`, więc działa na prywatnym adresie Alpine i później pod domeną HTTPS. Wgraj zawartość `dist/` bez usuwania katalogu `downloads` z serwera. Przetestuj każdą paczkę z innego komputera, zanim udostępnisz domenę publicznie.
 
 ## Ręczne wdrożenie na Nginx
 
@@ -49,7 +57,7 @@ curl -fsS http://127.0.0.1:8088/ >/dev/null
 curl -fsS http://127.0.0.1:8088/en/ >/dev/null
 ```
 
-W Proxy Managerze ustaw **Scheme** `http`, **Forward Hostname / IP** na prywatny adres Alpine i **Forward Port** na `8088`. Certyfikat i przekierowanie HTTPS skonfiguruj w Proxy Managerze. Port `8088` udostępnij w sieci tylko Proxy Managerowi; nie przekierowuj go z routera na Internet. Podgląd strony nadal ma wyłączone przyciski pobierania.
+W Proxy Managerze ustaw **Scheme** `http`, **Forward Hostname / IP** na prywatny adres Alpine i **Forward Port** na `8088`. Certyfikat i przekierowanie HTTPS skonfiguruj w Proxy Managerze. Port `8088` udostępnij w sieci tylko Proxy Managerowi; nie przekierowuj go z routera na Internet. Przyciski pobierania włączaj dopiero po wgraniu zweryfikowanych paczek.
 
 Nginx Proxy Manager obsługuje domenę i certyfikat, a mały prywatny serwer HTTP podaje zawartość `dist/`. Możesz uruchomić zwykły Nginx w istniejącym LXC albo w osobnym kontenerze na tej samej prywatnej sieci Docker co Proxy Manager. Katalog strony zamontuj z prawem odczytu. Do konfiguracji serwera plików użyj [`deploy/nginx-site.conf`](deploy/nginx-site.conf), pomijając linię `Strict-Transport-Security`, jeśli HSTS ustawia Proxy Manager.
 
@@ -72,7 +80,7 @@ Po zapisaniu otwórz `https://TWOJA_DOMENA/` i `/en/`. Poleceniem `curl -I https
 - Wzorcowy vhost zabrania uruchamiania skryptów i osadzania witryny w ramkach. Style i obrazy są pobierane z tej samej domeny. Publikowany HTML nie wczytuje zewnętrznych bibliotek ani zasobów.
 - Przed przeładowaniem sprawdź, czy w docelowym vhoście nie ma reguł `proxy_pass`, interpreterów skryptów ani konfiguracji współdzielonej z panelem Proxmox lub UPR Station. Przy dodawaniu własnego `add_header` w sekcji `location` sprawdź, czy Nginx nadal zwraca nagłówki zabezpieczeń z poziomu serwera.
 - Konfiguracja TLS należy do istniejącego vhosta. Jeśli używasz ścieżki ACME `/.well-known/acme-challenge/`, obsłuż ją w konfiguracji odnawiania certyfikatu poza tym fragmentem.
-- Przed włączeniem pobrań użyj własnego originu HTTPS. Sprawdź pliki z podpisanego lub zatwierdzonego wydania, porównaj SHA-256 z manifestem wydania i wgraj do katalogu pobrań tylko zweryfikowane artefakty. Zachowuj osobne, wersjonowane ścieżki dla Terminala i Station.
+- Przed publicznym udostępnieniem pobrań skonfiguruj HTTPS w Proxy Managerze. Sprawdź pliki z zatwierdzonego wydania, porównaj SHA-256 z manifestem wydania i wgraj do katalogu pobrań tylko zweryfikowane artefakty. Zachowuj osobne, wersjonowane ścieżki dla Terminala i Station.
 - Nginx serwuje wyłącznie statyczny wynik. Astro i jego zależności instaluj w środowisku budowania, z przypiętym lockfile. Uruchamiaj `npm audit` podczas aktualizacji zależności. Bieżące ostrzeżenia dotyczą narzędzi przetwarzania SVG w drzewie Astro. Witryna używa lokalnych obrazów PNG/WebP i nie przetwarza plików przesłanych przez odwiedzających.
 
 ## Zmiana widoczności repozytorium
