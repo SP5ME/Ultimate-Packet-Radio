@@ -240,7 +240,7 @@
   "tnc.ack": "Z odpowiedzią",
   "tnc.ready": "Profil gotowy. Zapisz ustawienia, aby się połączyć.",
   "tnc.ferrite": "Wybrano profil Ferrite. Sprawdź tryb KISS i zapisz.",
-  "tnc.proxy": "TNC Proxy · KISS TCP",
+  "tnc.proxy": "Udostępnianie TNC (KISS TCP)",
   "tnc.listen": "Port lokalny (127.0.0.1)",
   "tnc.lan": "Zezwól na dostęp z LAN",
   "tnc.address": "Prywatny adres IPv4 tego komputera",

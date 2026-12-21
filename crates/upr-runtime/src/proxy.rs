@@ -74,7 +74,7 @@ impl Proxy {
                     self.error = None;
                 }
                 Err(e) => {
-                    self.error = Some(format!("TNC Proxy {port}: {e}"));
+                    self.error = Some(format!("KISS Proxy {port}: {e}"));
                     self.retry = now + 5000;
                 }
             }

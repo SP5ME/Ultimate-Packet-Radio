@@ -240,7 +240,7 @@
   "tnc.ack": "With response",
   "tnc.ready": "Profile ready. Save settings to connect.",
   "tnc.ferrite": "Ferrite profile selected. Check KISS mode and save.",
-  "tnc.proxy": "TNC Proxy · KISS TCP",
+  "tnc.proxy": "Share TNC via KISS TCP",
   "tnc.listen": "Local port (127.0.0.1)",
   "tnc.lan": "Allow LAN access",
   "tnc.address": "Local private IPv4 address",

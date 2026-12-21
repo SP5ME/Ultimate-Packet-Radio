@@ -562,7 +562,7 @@ impl Config {
                                 ip.parse::<std::net::Ipv4Addr>()
                                     .ok()
                                     .filter(|ip| ip.is_private())
-                                    .ok_or("TNC Proxy: private LAN IPv4 required")?,
+                                    .ok_or("KISS Proxy: private LAN IPv4 required")?,
                             ),
                         ),
                         None => (value, None),
@@ -571,12 +571,12 @@ impl Config {
                         .parse::<u16>()
                         .ok()
                         .filter(|p| *p >= 1024)
-                        .ok_or("TNC Proxy: TCP port 1024-65535")?;
+                        .ok_or("KISS Proxy: TCP port 1024-65535")?;
                     if proxies
                         .insert(key[6..].to_ascii_lowercase(), (port, lan))
                         .is_some()
                     {
-                        return Err("Duplicate TNC Proxy".into());
+                        return Err("Duplicate KISS Proxy".into());
                     }
                 }
                 key if key.starts_with("interface_") => {
@@ -696,7 +696,7 @@ impl Config {
             if let Some(port) = interface.proxy_port
                 && !ports.insert(port)
             {
-                return Err("TNC Proxy: duplicate TCP port".into());
+                return Err("KISS Proxy: duplicate TCP port".into());
             }
             if let Some((enabled, path)) =
                 beacon_profiles.remove(&interface.name.to_ascii_lowercase())
@@ -716,7 +716,7 @@ impl Config {
             }
         }
         if !proxies.is_empty() {
-            return Err("TNC Proxy: unknown interface".into());
+            return Err("KISS Proxy: unknown interface".into());
         }
         for i in &interfaces {
             if i.transport == TransportKind::Tcp
@@ -729,7 +729,7 @@ impl Config {
                         .any(|other| other.proxy_lan.is_some_and(|ip| ip.to_string() == host)))
                 && port.parse::<u16>().is_ok_and(|p| ports.contains(&p))
             {
-                return Err("TNC Proxy: local TNC loop".into());
+                return Err("KISS Proxy: local TNC loop".into());
             }
         }
         if !beacon_profiles.is_empty() {

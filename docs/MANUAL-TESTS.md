@@ -31,9 +31,11 @@ Wybierz [instalator desktopowy](../apps/desktop/README.md) oraz terminal-source 
 3. Sprawdź monitor, MHeard, UI przez digipeater, MailBox, transfer YAPP z porównaniem sum, statystyki, komendy i beacon. [Profile i rozpoznawanie BLE](../scripts/ble/README.md) wymagają osobnej weryfikacji dla każdego firmware. Starsze profile T1 powyżej 65535 ms wymagają korekty w kopii przed startem.
 4. Test bez RF uruchamiają kolejno `cargo build --locked -p upr-station`, `cargo build --locked -p upr-runtime --no-default-features --example radio_host` oraz `python3 scripts/smoke.py target/debug`. Drugi proces używa runtime Terminala bez WebView. Test nie obejmuje instalacji ani transmisji radiowej.
 
-### TNC Proxy
+<a id="tnc-proxy"></a>
 
-1. W Ustawieniach → Interfejsy TNC rozwiń właściwy interfejs. Zaznacz **TNC Proxy · KISS TCP**, podaj osobny port TCP (np. 8100) i zapisz. Nasłuch działa tylko przy połączonym TNC. Sprawdź liczbę klientów i ewentualny błąd zajętego portu w Interfejsach TNC.
+### KISS Proxy
+
+1. W Ustawieniach → Interfejsy TNC rozwiń właściwy interfejs. Zaznacz **Udostępnianie TNC (KISS TCP)**, podaj osobny port TCP (np. 8100) i zapisz. Nasłuch działa tylko przy połączonym TNC. Sprawdź liczbę klientów i ewentualny błąd zajętego portu w Interfejsach TNC.
 2. Podłącz dwa programy do 127.0.0.1:8100, KISS port 0. Wyłącz automatyczne nadawanie i używaj różnych SSID. Oba programy powinny widzieć odbiór oraz ramki zakolejkowane przez UPR. Na testowym TNC sprawdź przekazanie ramki klienta do wybranego radia i pozostałych klientów, bez echa do nadawcy i bez ruchu na innym interfejsie.
 3. Dla zaufanej sieci włącz dodatkowo LAN i wskaż prywatny IPv4 komputera z UPR (np. 192.168.1.42). Ogranicz zaporą dostęp do zaufanych klientów. KISS nie zapewnia logowania ani szyfrowania. Każdy dopuszczony klient może nadawać. Nie przekierowuj portu z internetu. Sprawdź połączenie z drugiego komputera i odcięcie po wyłączeniu LAN.
 4. Odłącz TNC. Klienci powinni zostać rozłączeni. Po powrocie TNC połącz ich ponownie. Sprawdź trwałość ustawień po restarcie.

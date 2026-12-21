@@ -78,9 +78,11 @@ W ustawieniach wpisz własny znak wywoławczy i skonfiguruj interfejs TNC. Aplik
 
 Natywne skanowanie BLE pozwala wybrać urządzenie z listy i rozpoznać znany profil GATT. Właściciel potwierdził na Windows połączenie z Radtelem z firmware Ferrite i dwukierunkową wymianę wiadomości z BBS. Wyniki dla innych urządzeń i pełna zgodność AX.25 wymagają osobnej weryfikacji.
 
-## TNC Proxy
+<a id="tnc-proxy"></a>
 
-W ustawieniach wybranego interfejsu możesz włączyć **TNC Proxy · KISS TCP**, aby inne programy mogły współdzielić ten TNC. Proxy jest domyślnie wyłączone. Po włączeniu nasłuchuje lokalnie, np. na `127.0.0.1:8100`. Klient używa portu KISS 0. Dostęp z LAN wymaga osobnego włączenia i wskazania prywatnego adresu IPv4 komputera. KISS nie uwierzytelnia klientów, a podłączony program może nadawać. Więcej w [instrukcji testów](docs/MANUAL-TESTS.md#tnc-proxy).
+## KISS Proxy
+
+W ustawieniach wybranego interfejsu możesz włączyć **Udostępnianie TNC (KISS TCP)**, aby inne programy mogły współdzielić ten TNC. Proxy jest domyślnie wyłączone. Po włączeniu nasłuchuje lokalnie, np. na `127.0.0.1:8100`. Klient używa portu KISS 0. Dostęp z LAN wymaga osobnego włączenia i wskazania prywatnego adresu IPv4 komputera. KISS nie uwierzytelnia klientów, a podłączony program może nadawać. Więcej w [instrukcji testów](docs/MANUAL-TESTS.md#kiss-proxy).
 
 ### Pomoc i zgłoszenia
 
@@ -166,9 +168,11 @@ In settings, enter your callsign and configure a TNC interface. Both application
 
 Native BLE scanning lists nearby devices and recognizes known GATT profiles. The project owner verified a Windows connection to a Radtel radio running Ferrite and exchanged messages with a BBS in both directions. Other devices and full AX.25 conformance need separate validation.
 
-### TNC Proxy
+<a id="tnc-proxy-1"></a>
 
-Enable **TNC Proxy · KISS TCP** on an individual interface to share its TNC with other applications. The proxy is off by default. When enabled, it listens on loopback, for example `127.0.0.1:8100`. Clients use KISS port 0. LAN access requires explicit opt-in and the computer's private IPv4 address. KISS clients are unauthenticated and can transmit. See the [manual tests](docs/MANUAL-TESTS.md#tnc-proxy) for details.
+### KISS Proxy
+
+Enable **Share TNC via KISS TCP** on an individual interface to share its TNC with other applications. The proxy is off by default. When enabled, it listens on loopback, for example `127.0.0.1:8100`. Clients use KISS port 0. LAN access requires explicit opt-in and the computer's private IPv4 address. KISS clients are unauthenticated and can transmit. See the [manual tests](docs/MANUAL-TESTS.md#kiss-proxy) for details.
 
 ### Support
 

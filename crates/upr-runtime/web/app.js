@@ -616,7 +616,7 @@ function renderInterfacesTable(container,items){
     const status=item.enabled===false?['interface-disabled',state.language==='pl'?'WYŁĄCZONY':'DISABLED']:item.online?['online','● ONLINE']:['offline','○ OFFLINE'];
     row.append(node('td','interface-name-cell',item.name||'—'),
       node('td','',item.description||'—'),
-      node('td','interface-endpoint-cell',(endpointLabelText(item.endpoint)||'—')+(item.proxyPort?' · TNC Proxy :'+item.proxyPort+' · '+tncText('clients')+' '+item.proxyClients:'')),
+      node('td','interface-endpoint-cell',(endpointLabelText(item.endpoint)||'—')+(item.proxyPort?' · KISS Proxy: '+item.proxyPort+' · '+tncText('clients')+' '+item.proxyClients:'')),
       node('td',`interface-status ${status[0]}`,status[1]),
       ...[item.queuedFrames,item.writtenFrames,item.invalidFrames].map(n=>node('td','',item.online?n:'—')),
       node('td',item.error?'interface-error':'',interfaceErrorText(item.error)));
