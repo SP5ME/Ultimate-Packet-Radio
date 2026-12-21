@@ -133,7 +133,7 @@ tar -xzf package "$dir/install.sh" "$dir/upr-station" "$dir/upr-ble" "$dir/BUILD
 cd "$dir"
 app=/opt/upr-station
 if [ "$4" = --install ]; then
-    sh install.sh
+    UPR_DEFER_START=1 sh install.sh
 else
     sha256sum -c SHA256SUMS
     grep -qx "architecture=$3" BUILD.txt
