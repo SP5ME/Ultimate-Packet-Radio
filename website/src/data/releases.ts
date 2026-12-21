@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import releaseFeed from './release-feed.json';
 export const repository = 'https://github.com/SP5ME/Ultimate-Packet-Radio';
 
 // Build with PUBLIC_UPR_DOWNLOADS_ENABLED=true only after the release files are in place.
@@ -10,7 +11,7 @@ export const products = [
   {
     id: 'terminal',
     name: 'UPR Terminal',
-    version: '0.1.7',
+    version: releaseFeed.terminal.version,
     screenshot: '/screenshots/terminal.webp',
     packages: [
       { platform: 'Windows', arch: 'x64', format: 'EXE', file: 'UPR-Terminal-Windows-x64-setup.exe' },
@@ -21,7 +22,7 @@ export const products = [
   {
     id: 'station',
     name: 'UPR Station',
-    version: '0.1.8',
+    version: releaseFeed.station.version,
     screenshot: '/screenshots/station.webp',
     packages: [
       { platform: 'Linux', arch: 'x86_64', format: 'TAR.GZ', file: 'upr-station-x86_64.tar.gz' },
@@ -31,7 +32,7 @@ export const products = [
   },
 ] as const;
 
-export const history = [
+const curatedHistory = [
   {
     version: '0.1.8',
     date: '2026-12-20',
@@ -63,6 +64,11 @@ export const history = [
     ],
   },
 ] as const;
+
+export const history = [
+  ...releaseFeed.history.map((entry) => curatedHistory.find((curated) => curated.version === entry.version) ?? entry),
+  ...curatedHistory.filter((entry) => !releaseFeed.history.some((generated) => generated.version === entry.version)),
+].sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || b.version.localeCompare(a.version, undefined, { numeric: true }));
 
 export function downloadUrl(product: typeof products[number], file: string) {
   return `${downloadBase}/${product.id}/v${product.version}/${file}`;

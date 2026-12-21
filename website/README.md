@@ -16,11 +16,11 @@ Skrypt instaluje zależności zgodnie z `package-lock.json` i buduje katalog `di
 ## Treść i wydania
 
 - `src/data/copy.ts` zawiera teksty PL i EN, instrukcje i opisy zrzutów.
-- `src/data/releases.ts` zawiera wersje obu produktów, listy paczek, historię zmian i ustawienia pobierania. Wersje Terminala i Station aktualizuj niezależnie.
+- `src/data/releases.ts` zawiera listy paczek, opisy wcześniejszych wydań i ustawienia pobierania. `scripts/refresh-release-feed.mjs` generuje `src/data/release-feed.json` i manifest na podstawie opublikowanych wydań; wersje Terminala i Station wybiera niezależnie.
 - Zrzuty w `public/screenshots/` pochodzą z rzeczywistych interfejsów UPR Terminal v0.1.7 (`af904a7`) i UPR Station v0.1.8 (`01710c2`) na Linuksie. Sesje zasilono symulowanym KISS TCP i danymi demonstracyjnymi, bez transmisji radiowej. Terminal uruchomiono w Chromium z hostem tego samego runtime’u co aplikacja desktopowa. Logo pochodzi z `crates/upr-runtime/web/ultimatepr-logo.png`.
 - Katalog `website/` ma jedną bezpośrednią zależność. Astro udostępnia generator i serwer deweloperski na licencji MIT. Używamy generowania statycznego bez adaptera serwerowego.
 
-Domyślny build ma wyłączone przyciski pobierania i pokazuje przykładowe adresy `https://downloads.upr.example`. Aby włączyć pobieranie z tego samego hosta co strona, najpierw umieść zweryfikowane paczki pod `/var/www/upr-site/downloads/`, wraz z sumami SHA-256 i odpowiadającymi źródłami zgodnie z [zasadami projektu](../docs/BUILD-RELEASE.md). Dla wydań Terminal v0.1.7 i Station v0.1.8 przygotowano [`deploy/fetch-downloads.sh`](deploy/fetch-downloads.sh), który pobiera pliki z opublikowanych wydań i sprawdza każdą sumę SHA-256 przed udostępnieniem katalogu. Skrypt nie nadpisuje istniejącego katalogu `downloads`. Przy kolejnych wydaniach zaktualizuj wersje, nazwy plików i sumy w skrypcie oraz `src/data/releases.ts`.
+Domyślny build ma wyłączone przyciski pobierania i pokazuje przykładowe adresy `https://downloads.upr.example`. Ręczne włączenie pobrań wymaga zweryfikowanych paczek pod `/var/www/upr-site/downloads/`, sum SHA-256 i źródeł zgodnych z [zasadami projektu](../docs/BUILD-RELEASE.md). Dla wydań Terminal v0.1.7 i Station v0.1.8 pozostaje skrypt ręczny [`deploy/fetch-downloads.sh`](deploy/fetch-downloads.sh). Nowe wydania obsługuje automatyzacja poniżej.
 
 Po sprawdzeniu plików zbuduj wariant z aktywnymi przyciskami:
 
@@ -30,6 +30,30 @@ PUBLIC_UPR_DOWNLOADS_ENABLED=true ./scripts/build.sh
 
 Wariant ten używa względnych adresów `/downloads/...`, więc działa na prywatnym adresie Alpine i później pod domeną HTTPS. Wgraj zawartość `dist/` bez usuwania katalogu `downloads` z serwera. Przetestuj każdą paczkę z innego komputera, zanim udostępnisz domenę publicznie.
 
+## Automatyczne aktualizacje
+
+Workflow [`.github/workflows/website.yml`](../.github/workflows/website.yml) uruchamia się po publikacji wydania, po zmianach `website/` na `main`, na żądanie oraz co sześć godzin jako kontrola zapasowa. Odczytuje opublikowane stabilne wydania i wybiera najnowszy kompletny zestaw osobno dla Terminala i Station. Wymaga SHA-256 w metadanych każdej paczki. Aktualizuje numery wersji i historię, buduje statyczny HTML, a następnie publikuje paczkę na gałęzi `website-deploy`. Nie publikuje kodu z PR. Znane opisy zmian PL/EN są zachowane; dla nowego wydania bez opisu strona pokazuje zwięzły tekst i odsyła do informacji o wydaniu. Opcjonalne linie `Website-PL:` i `Website-EN:` w opisie wydania podają dwujęzyczny skrót bez zmiany kodu strony.
+
+Na Alpine [`deploy/update-alpine.sh`](deploy/update-alpine.sh) pobiera wyłącznie statyczną paczkę i manifest z publicznej gałęzi, sprawdza sumę paczki, pobiera nowe instalatory oraz źródła z wydań i porównuje SHA-256 każdego pliku. Pomija paczki już obecne z prawidłową sumą. Dopiero po weryfikacji udostępnia pliki i podmienia HTML. Nie uruchamia kodu z pobranej paczki. [`deploy/upr-website.cron`](deploy/upr-website.cron) uruchamia ten skrypt co 15 minut. Typowa aktualizacja pojawia się po publikacji wydania w ciągu 15 minut od ukończenia workflow; kontrola zapasowa GitHub Actions działa co sześć godzin. Gdy weryfikacja lub pobieranie się nie uda, aktualna strona pozostaje dostępna, a cron ponowi próbę.
+
+Na istniejącym Alpine z działającą stroną w `/var/www/upr-site/` wykonaj jednorazowo jako root:
+
+```sh
+apk add curl coreutils
+cd /root
+curl -q --proto '=https' --proto-redir '=https' -fsSLo site-bundle.sha256 https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/website-deploy/site-bundle.sha256
+curl -q --proto '=https' --proto-redir '=https' -fsSLo site-bundle.tar.gz https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/website-deploy/site-bundle.tar.gz
+sha256sum -c site-bundle.sha256
+tar -xzf site-bundle.tar.gz update-alpine.sh upr-website.cron
+install -m 755 update-alpine.sh /usr/local/sbin/upr-website-update
+install -m 755 upr-website.cron /etc/periodic/15min/upr-website
+/usr/local/sbin/upr-website-update
+rc-update add crond default
+rc-service crond start
+```
+
+Log zadania jest w `/var/log/upr-website-update.log`. Paczka jest pobierana z publicznej gałęzi projektu. Skrypt zakłada publiczny dostęp do gałęzi i plików wydania. Po zmianie repozytorium na prywatne trzeba przygotować osobne konto z tokenem tylko do odczytu albo publiczny kanał paczek na własnej domenie.
+
 ## Ręczne wdrożenie na Nginx
 
 1. Zbuduj stronę i prześlij **zawartość** `dist/` na serwer, np. do `/var/www/upr-site/`. W katalogu głównym muszą znaleźć się `index.html` i `en/index.html`.
@@ -37,7 +61,7 @@ Wariant ten używa względnych adresów `/downloads/...`, więc działa na prywa
 3. Jeżeli zmieniasz konfigurację Nginx, sprawdź ją przez `nginx -t`, a następnie przeładuj Nginx zgodnie z systemem gościa. Otwórz domenę w przeglądarce i sprawdź trasę angielską `/en/`.
 4. Po podpięciu pobrań trzymaj instalatory i źródła poza katalogiem `dist/`, pod osobnym katalogiem lub vhostem pobrań. Dzięki temu kolejna publikacja strony nie nadpisze paczek.
 
-Wdrożenie polega na ręcznym przesyłaniu plików. Ustawienia TLS, DNS i ścieżki dopasuj w istniejącej konfiguracji serwera.
+Ta procedura służy do pierwszego wdrożenia lub awaryjnej aktualizacji ręcznej. Późniejsze publikacje obsługuje automatyzacja opisana wyżej. Ustawienia TLS, DNS i ścieżki dopasuj w istniejącej konfiguracji serwera.
 
 
 ## Wariant z Nginx Proxy Managerem
