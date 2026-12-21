@@ -61,8 +61,8 @@ main() {
     mode=${1:---install}
     case "$mode" in
         --architecture) detect "$2" "$3"; echo "$arch"; return ;;
-        --install|--check|--update|--uninstall) ;;
-        *) fail "Use --install, --check, --update or --uninstall" ;;
+        --install|--check|--update|--update-lan|--uninstall) ;;
+        *) fail "Use --install, --check, --update, --update-lan or --uninstall" ;;
     esac
     [ "$#" -le 1 ] || fail "Unexpected arguments"
     [ "$(uname -s)" = Linux ] || fail "Linux required"
@@ -85,7 +85,7 @@ main() {
             --install)
                 [ ! -e "$app" ] || fail "Already installed. No files changed."
                 ;;
-            --update|--uninstall)
+            --update|--update-lan|--uninstall)
                 [ -f "$app/.upr-managed" ] && [ ! -L "$app" ] || fail "Not managed by this installer"
                 if [ "$mode" = --uninstall ]; then
                     if [ "$init" = systemd ]; then
@@ -154,14 +154,39 @@ ROOT
         echo "Restart upr-station when ready to apply the verified binaries."
         return
     fi
-    if [ "$init" = systemd ]; then
+    if [ "$mode" = --update-lan ]; then
+        admin sh -s <<'ROOT'
+set -eu
+conf=/var/lib/upr-station/web.conf
+[ -f "$conf" ] && [ ! -L "$conf" ] || { echo "Missing or invalid web.conf" >&2; exit 1; }
+case "$(sed -n '/^[[:space:]]*bind[[:space:]]*=/p' "$conf")" in
+    bind=0.0.0.0:8080) exit 0 ;;
+    bind=127.0.0.1:8080) ;;
+    *) echo "Custom bind in web.conf. Set the intended address under Settings → Web." >&2; exit 1 ;;
+esac
+backup=$(mktemp "$conf.before-lan.XXXXXXXX")
+cp -p "$conf" "$backup"
+next=$(mktemp "$conf.next.XXXXXXXX")
+trap 'rm -f -- "$next"' EXIT
+sed 's/^bind=127\.0\.0\.1:8080$/bind=0.0.0.0:8080/' "$backup" > "$next"
+chown upr-station:upr-station "$next"
+chmod 600 "$next"
+mv -f "$next" "$conf"
+echo "Previous web configuration: $backup"
+ROOT
+        if [ "$init" = systemd ]; then
+            admin systemctl restart upr-station.service
+        else
+            admin rc-service upr-station restart
+        fi
+    elif [ "$init" = systemd ]; then
         admin systemctl enable --now upr-station.service
     else
         admin rc-update add upr-station default
         admin rc-service upr-station start
     fi
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
-        if curl -q --noproxy '*' -fs --max-time 2 http://127.0.0.1:8080/healthz >/dev/null; then
+        if [ "$(curl -q --noproxy '*' -fs --max-time 2 http://127.0.0.1:8080/healthz)" = ok ]; then
             if admin grep -qx 'bind=0.0.0.0:8080' /var/lib/upr-station/web.conf; then
                 for address in $(hostname -I 2>/dev/null || true); do
                     case "$address" in *:*) continue ;; esac
@@ -171,7 +196,9 @@ ROOT
             else
                 echo "http://127.0.0.1:8080"
             fi
-            if admin test -f /var/lib/upr-station/operator.initial; then
+            if [ "$mode" = --update-lan ]; then
+                echo "Sign in with the existing operator account."
+            elif admin test -f /var/lib/upr-station/operator.initial; then
                 echo "Initial password in /var/lib/upr-station/operator.initial."
             else
                 echo "Default login: admin / packet."
@@ -180,7 +207,7 @@ ROOT
         fi
         sleep 1
     done
-    fail "Installed but /healthz unavailable. Check upr-station service logs."
+    fail "Station did not pass /healthz after startup. Check upr-station service logs."
 }
 
 main "$@"

@@ -64,6 +64,8 @@ Po udanej aktualizacji uruchom usługę ponownie poleceniem właściwym dla syst
 | systemd | `sudo systemctl restart upr-station` |
 | Alpine z OpenRC | `rc-service upr-station restart` jako root |
 
+Aby przy aktualizacji jawnie przełączyć domyślne `127.0.0.1:8080` na `0.0.0.0:8080`, uruchom `sh get.sh --update-lan`. Opcja zapisuje kopię `web.conf`, restartuje usługę i zachowuje konto operatora.
+
 Dla instalacji ręcznej lub poprzedniej generacji UPR Station skorzystaj z [instrukcji pakietu i migracji](packaging/station/README.md).
 
 **Sprawdzenie i logowanie**
@@ -151,6 +153,8 @@ After a successful update, restart the service using the command for your system
 | --- | --- |
 | systemd | `sudo systemctl restart upr-station` |
 | Alpine with OpenRC | Run `rc-service upr-station restart` as root. |
+
+To switch the default `127.0.0.1:8080` to `0.0.0.0:8080` during an update, run `sh get.sh --update-lan`. This backs up `web.conf`, restarts the service and retains the operator account.
 
 For a manual installation or a previous-generation UPR Station, see the [package and migration instructions](packaging/station/README.md).
 

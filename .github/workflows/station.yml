@@ -36,6 +36,63 @@ jobs:
           sh "$script" --uninstall
           sudo sha256sum -c config.sha
           test ! -e /opt/upr-station
+  alpine-bootstrap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify LAN opt-in update on Alpine OpenRC
+        env:
+          UPR_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          export UPR_HEADERS_FILE="$RUNNER_TEMP/upr-alpine-headers"
+          (umask 077; printf 'Authorization: Bearer %s\n' "$UPR_GITHUB_TOKEN" > "$UPR_HEADERS_FILE")
+          trap 'rm -f "$UPR_HEADERS_FILE"' EXIT
+          docker run --rm -i \
+            -v "$PWD/packaging/station/get.sh:/get.sh:ro" \
+            -v "$UPR_HEADERS_FILE:/github-headers:ro" \
+            -e UPR_API_HEADERS=/github-headers alpine:3.22 sh -se <<'ALPINE'
+          set -o pipefail
+          apk add --no-cache openrc curl jq ca-certificates
+          # Docker supplies networking; represent it as an OpenRC dependency.
+          printf '\nrc_sys="docker"\nrc_cgroup_mode="none"\n' >> /etc/rc.conf
+          mkdir -p /run/openrc
+          printf 'default\n' > /run/openrc/softlevel
+          cat > /etc/init.d/container-net <<'NET'
+          #!/sbin/openrc-run
+          depend() { provide net; }
+          start() { return 0; }
+          NET
+          chmod +x /etc/init.d/container-net
+          rc-update add container-net default
+          rc-service container-net start
+          sh /get.sh --install
+          rc-update show default | grep -qw upr-station
+          rc-service upr-station status
+          curl -fsS http://127.0.0.1:8080/healthz | grep -Fx ok
+          curl -fsS -H 'Origin: http://127.0.0.1:8080' -H 'X-Station-Request: 1' \
+            -d 'username=admin&password=packet' http://127.0.0.1:8080/api/auth/login | jq -e '.forceChange == false'
+          grep -qx 'bind=127.0.0.1:8080' /var/lib/upr-station/web.conf
+          sha256sum /var/lib/upr-station/operator.account > /tmp/upr-account.sha
+          cp /var/lib/upr-station/web.conf /tmp/original-web.conf
+          sh /get.sh --update
+          cmp /tmp/original-web.conf /var/lib/upr-station/web.conf
+          sh /get.sh --update-lan
+          grep -qx 'bind=0.0.0.0:8080' /var/lib/upr-station/web.conf
+          sha256sum -c /tmp/upr-account.sha
+          set -- /var/lib/upr-station/web.conf.before-lan.*
+          test "$#" -eq 1
+          cmp /tmp/original-web.conf "$1"
+          station_ip=$(ip -4 addr show dev eth0 | awk '/inet / {split($2,a,"/");print a[1];exit}')
+          test -n "$station_ip"
+          curl -q --noproxy '*' -fsS "http://$station_ip:8080/healthz" | grep -Fx ok
+          sh /get.sh --update-lan
+          set -- /var/lib/upr-station/web.conf.before-lan.*
+          test "$#" -eq 1
+          ALPINE
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
