@@ -34,6 +34,23 @@ Wdrożenie polega na ręcznym przesyłaniu plików. Ustawienia TLS, DNS i ście�
 
 ## Wariant z Nginx Proxy Managerem
 
+### Alpine na tej samej maszynie co UPR Station
+
+UPR Station używa portu `8080`. Stronę statyczną możesz serwować z tej samej maszyny przez Nginx na osobnym porcie `8088`. Nginx Proxy Manager kieruje domenę strony do prywatnego adresu tej maszyny i portu `8088`. Nie kieruj domeny strony do portu `8080`, ponieważ tam działa panel Station.
+
+Na Alpine zainstaluj Nginx, wgraj **zawartość** `website/dist/` do `/var/www/upr-site/` oraz plik [`deploy/nginx-alpine.conf`](deploy/nginx-alpine.conf) do `/etc/nginx/http.d/upr-site.conf`. Plik używa osobnego portu, więc nie zastępuje istniejącej konfiguracji Nginx. Potem sprawdź konfigurację i uruchom usługę:
+
+```sh
+apk add nginx
+nginx -t
+rc-update add nginx default
+rc-service nginx start
+curl -fsS http://127.0.0.1:8088/ >/dev/null
+curl -fsS http://127.0.0.1:8088/en/ >/dev/null
+```
+
+W Proxy Managerze ustaw **Scheme** `http`, **Forward Hostname / IP** na prywatny adres Alpine i **Forward Port** na `8088`. Certyfikat i przekierowanie HTTPS skonfiguruj w Proxy Managerze. Port `8088` udostępnij w sieci tylko Proxy Managerowi; nie przekierowuj go z routera na Internet. Podgląd strony nadal ma wyłączone przyciski pobierania.
+
 Nginx Proxy Manager obsługuje domenę i certyfikat, a mały prywatny serwer HTTP podaje zawartość `dist/`. Możesz uruchomić zwykły Nginx w istniejącym LXC albo w osobnym kontenerze na tej samej prywatnej sieci Docker co Proxy Manager. Katalog strony zamontuj z prawem odczytu. Do konfiguracji serwera plików użyj [`deploy/nginx-site.conf`](deploy/nginx-site.conf), pomijając linię `Strict-Transport-Security`, jeśli HSTS ustawia Proxy Manager.
 
 W **Hosts → Proxy Hosts → Add Proxy Host** ustaw:
