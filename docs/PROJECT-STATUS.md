@@ -2,7 +2,7 @@
 
 Wersja v0.1.7 obejmuje Mail Beacon, poprawki ustawień i dostęp do panelu Station przez LAN po świeżej instalacji. Zobacz [historię zmian](CHANGELOG.md#v017).
 
-Świeża instalacja usługi Station ustawia nasłuch WWW na `0.0.0.0:8080`. Aktualizacja zachowuje adres z istniejącego `web.conf`. Do późniejszego zaprojektowania pozostaje filtr adresów źródłowych w ustawieniach WWW, z próbą dostępu z adresu dozwolonego i spoza listy oraz sposobem lokalnego odzyskania dostępu po zmianie reguł.
+Świeża instalacja usługi Station ustawia nasłuch WWW na `0.0.0.0:8080`. Aktualizacja zachowuje adres z istniejącego `web.conf`. W rejestrze zaplanowano [filtr dostępu do panelu WWW](REGISTER.md#filtr-dostępu-do-panelu-www-station).
 
 **Następny krok** — [próby właściciela](MANUAL-TESTS.md). Po zgłoszeniu odtwórz błąd na wskazanej wersji, dodaj regresję i popraw tylko właściwy komponent. Bez dużej przebudowy, scalania i wydania.
 

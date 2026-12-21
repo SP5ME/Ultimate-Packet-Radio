@@ -43,6 +43,15 @@ VERIFY-001 | P1 | Odczytano V J R K. Sporne XID, C6, SREJ i status rewizji | Zwe
 VERIFY-002 | P2 | Brak niezależnych wyników YAPP i interoperacyjności | Źródło YAPP oraz zapis prób z drugim stosem
 VERIFY-003 | P2 | Brak potwierdzenia GUI i artefaktów CI | Wyniki z właściwych runnerów, instalacji i rzeczywistych paczek
 
+## Prace odłożone
+
+### Filtr dostępu do panelu WWW Station
+
+- W **Ustawienia → WWW** zaplanować opcjonalną listę dozwolonych źródłowych adresów IP i podsieci CIDR. Pozostawienie filtra wyłączonego zachowuje dostęp po świeżej instalacji i po aktualizacji starszej konfiguracji.
+- Sprawdzać adres źródłowy połączenia po stronie serwera. Dostęp przez reverse proxy rozpatrzyć osobno, w tym sposób wskazywania zaufanych proxy. Filtr działa razem z logowaniem operatora.
+- Sprawdzać składnię wpisów przed zapisem i opisać odzyskanie dostępu przez lokalną konsolę po błędnej konfiguracji.
+- Przed odbiorem sprawdzić dostęp do panelu i API z adresów dozwolonych i spoza listy, zachowanie po restarcie i aktualizacji oraz sposób odzyskania dostępu.
+
 ## Weryfikacja sprzętowa
 
 ID | Priorytet | Niezweryfikowane | Warunek zamknięcia
