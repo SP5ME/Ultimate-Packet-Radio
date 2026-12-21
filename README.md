@@ -68,7 +68,7 @@ Dla instalacji ręcznej lub poprzedniej generacji UPR Station skorzystaj z [inst
 
 **Sprawdzenie i logowanie**
 
-Na stacji wykonaj `curl -fsS http://127.0.0.1:8080/healthz`. Działająca usługa odpowie `ok`. Otwórz [panel lokalny](http://127.0.0.1:8080). Gdy stacja działa na innym urządzeniu, otwórz na swoim komputerze tunel `ssh -N -L 8080:127.0.0.1:8080 użytkownik@adres-stacji` i zostaw go uruchomionego.
+Na stacji wykonaj `curl -fsS http://127.0.0.1:8080/healthz`. Działająca usługa odpowie `ok`. Po świeżej instalacji z nasłuchem `0.0.0.0:8080` otwórz `http://ADRES_IP_STACJI:8080` w zaufanej sieci lokalnej. Po aktualizacji panel używa dotychczasowego adresu. Jeśli nasłuchuje na `127.0.0.1`, użyj lokalnej przeglądarki lub tunelu `ssh -N -L 8080:127.0.0.1:8080 użytkownik@adres-stacji`.
 
 Dane pierwszego logowania podaje instalator. W wydaniach z domyślnym hasłem jest to `admin` / `packet`. Jeśli instalator wskazuje plik `operator.initial`, odczytaj hasło na stacji przez `sudo cat /var/lib/upr-station/operator.initial` lub wykonaj `cat` jako root. Po aktualizacji zaloguj się dotychczasowym kontem. Hasło możesz zmienić w panelu.
 
@@ -156,7 +156,7 @@ For a manual installation or a previous-generation UPR Station, see the [package
 
 **Check the service and sign in**
 
-Run `curl -fsS http://127.0.0.1:8080/healthz` on the station host. A running service replies with `ok`. Open the [local panel](http://127.0.0.1:8080). If Station runs on another device, open an SSH tunnel on your computer with `ssh -N -L 8080:127.0.0.1:8080 user@station-host` and keep it open.
+Run `curl -fsS http://127.0.0.1:8080/healthz` on the station host. A running service replies with `ok`. After a fresh installation bound to `0.0.0.0:8080`, open `http://STATION_IP:8080` on your trusted LAN. After an update, the panel uses its existing address. If bound to `127.0.0.1`, use a local browser or an SSH tunnel with `ssh -N -L 8080:127.0.0.1:8080 user@station-host`.
 
 The installer displays the first sign-in instructions. Releases with a default password use `admin` / `packet`. If the installer points to `operator.initial`, read the password on the host with `sudo cat /var/lib/upr-station/operator.initial` or run `cat` as root. After updating, sign in with your existing account. You can change the password in the panel.
 

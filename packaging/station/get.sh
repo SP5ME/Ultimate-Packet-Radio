@@ -167,14 +167,14 @@ ROOT
                     case "$address" in *:*) continue ;; esac
                     printf 'Station panel: http://%s:8080\n' "$address"
                 done
-                echo "Open http://<station-LAN-IP>:8080 · admin / packet · change the password at first login"
+                echo "Open http://<station-LAN-IP>:8080"
             else
                 echo "http://127.0.0.1:8080"
-                if admin test -f /var/lib/upr-station/operator.initial; then
-                    echo "Initial password in /var/lib/upr-station/operator.initial."
-                else
-                    echo "Default login: admin / packet."
-                fi
+            fi
+            if admin test -f /var/lib/upr-station/operator.initial; then
+                echo "Initial password in /var/lib/upr-station/operator.initial."
+            else
+                echo "Default login: admin / packet."
             fi
             return
         fi

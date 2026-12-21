@@ -57,7 +57,7 @@ cp upr-station upr-ble BUILD.txt LICENSE "$app/"
 chmod 0755 "$app/upr-station" "$app/upr-ble"
 cp -R notices licenses "$app/"
 mkdir -m 0700 "$home"
-printf 'bind=127.0.0.1:8080\nauth_enabled=true\n' > "$home/web.conf"
+printf 'bind=0.0.0.0:8080\nauth_enabled=true\n' > "$home/web.conf"
 chmod 0600 "$home/web.conf"
 chown upr-station:upr-station "$home/web.conf" "$home"
 if [ "$system" = systemd ]; then
@@ -72,5 +72,5 @@ else
     fi
 fi
 if [ "${UPR_DEFER_START:-0}" != 1 ]; then
-    echo "http://127.0.0.1:8080 · default login: admin / packet"
+    echo "Open http://<station-LAN-IP>:8080 · default login: admin / packet"
 fi
