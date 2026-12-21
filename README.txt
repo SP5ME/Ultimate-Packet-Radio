@@ -1,4 +1,4 @@
 UPR website static preview for Alpine LXC
-Source: PR #12, commit 5a4558aeead5783dca00ca4434629eee1401fbae
-SHA-256: 7ecb2965a6ae3839b678fcec0ed0fdb4391b047a7c73122b34dc218946a250a6
+Source: PR #12, commit ce04f2606e391704940ee3c7f2b6ea15207d9acb
+SHA-256: 95b059a1f20afef32f323cc9e2ee80b8a803a52bc39b849d8a7faefea95ba40d
 Contents: site/ and nginx-alpine.conf
