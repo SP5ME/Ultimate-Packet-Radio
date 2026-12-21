@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import '../styles/global.css';
 import { copy, type Language } from '../data/copy';
-import { downloadOrigin, downloadsEnabled, downloadUrl, history, products, repository } from '../data/releases';
+import { downloadsEnabled, downloadUrl, history, products, repository } from '../data/releases';
 
 const { lang } = Astro.props as { lang: Language };
 const text = copy[lang];
@@ -134,7 +134,7 @@ const formatDate = (date: string) => new Intl.DateTimeFormat(lang === 'pl' ? 'pl
           <h2 id="download-heading">{text.downloadHeading}</h2>
           <p>{text.downloadLead}</p>
         </div>
-        {!downloadsEnabled && <p class="download-note">{text.placeholder} <code>{downloadOrigin}</code></p>}
+        {!downloadsEnabled && <p class="download-note">{text.placeholder}</p>}
         <div class="download-grid">
           {products.map((product) => (
             <article class="download-card">
