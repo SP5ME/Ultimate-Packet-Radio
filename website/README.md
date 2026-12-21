@@ -38,7 +38,7 @@ Wdrożenie polega na ręcznym przesyłaniu plików. Ustawienia TLS, DNS i ście�
 
 UPR Station używa portu `8080`. Stronę statyczną możesz serwować z tej samej maszyny przez Nginx na osobnym porcie `8088`. Nginx Proxy Manager kieruje domenę strony do prywatnego adresu tej maszyny i portu `8088`. Nie kieruj domeny strony do portu `8080`, ponieważ tam działa panel Station.
 
-Na Alpine zainstaluj Nginx, wgraj **zawartość** `website/dist/` do `/var/www/upr-site/` oraz plik [`deploy/nginx-alpine.conf`](deploy/nginx-alpine.conf) do `/etc/nginx/http.d/upr-site.conf`. Plik używa osobnego portu, więc nie zastępuje istniejącej konfiguracji Nginx. Potem sprawdź konfigurację i uruchom usługę:
+Na Alpine zainstaluj Nginx, wgraj **zawartość** `website/dist/` do `/var/www/upr-site/` oraz plik [`deploy/nginx-alpine.conf`](deploy/nginx-alpine.conf) do `/etc/nginx/http.d/upr-site.conf`. Ustaw katalogi strony jako czytelne i dostępne dla procesu Nginx (np. `755`), a pliki jako czytelne (np. `644`). Plik konfiguracyjny używa osobnego portu, więc nie zastępuje istniejącej konfiguracji Nginx. Potem sprawdź konfigurację i uruchom usługę:
 
 ```sh
 apk add nginx
