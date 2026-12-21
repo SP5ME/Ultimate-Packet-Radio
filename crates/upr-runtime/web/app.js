@@ -17,14 +17,14 @@ const helpDescriptions={
   stats:{pl:{title:'Statystyki',summary:'Podsumowanie pracy stacji i ruchu.',items:['Metryki pokazują połączenia, ramki i czas pracy.','Zakres oraz odświeżanie danych zależą od ustawień statystyk.','Wyłączenie zbierania statystyk zatrzymuje lokalną historię.']},en:{title:'Statistics',summary:'Summary of station activity and traffic.',items:['Metrics show connections, frames and uptime.','The range and refresh depend on the statistics settings.','Disabling statistics stops the local history.']}},
   monitor:{pl:{title:'Monitor ramek',summary:'Pełny, przewijany dziennik ramek i zdarzeń.',items:['Lista pokazuje czas, interfejs, kierunek i treść ramki.','Możesz otworzyć osobny monitor, wstrzymać widok lub wyeksportować dane.','Błędy połączeń są oznaczone kolorem czerwonym.']},en:{title:'Frame monitor',summary:'A full scrolling log of frames and events.',items:['The list shows time, interface, direction and frame content.','Open a separate monitor, pause the view or export the data.','Connection errors are marked in red.']}},
   diagnostics:{pl:{title:'Diagnostyka',summary:'Stan usług, ścieżek danych i podstawowych kontroli.',items:['Użyj tej karty, aby sprawdzić działanie usług stacji.','Szczegóły techniczne pomagają znaleźć problem z konfiguracją lub połączeniem.','Zmiany wykonuj w odpowiedniej zakładce ustawień.']},en:{title:'Diagnostics',summary:'Status of services, data paths and basic checks.',items:['Use this card to check station services.','Technical details help locate configuration or connection problems.','Make changes in the relevant settings tab.']}},
-  station:{pl:{title:'Stacja',summary:'Tożsamość stacji i język interfejsu.',items:['Znak stacji jest używany w komunikacji AX.25 i wiadomościach.','Nazwa operatora oraz lokator są danymi opisowymi.','Zmiana ustawień stacji może wymagać rozłączenia sesji.']},en:{title:'Station',summary:'Station identity and interface language.',items:['The callsign is used in AX.25 communication and messages.','Operator name and locator are descriptive data.','Changing station settings may require disconnected sessions.']}},
+  station:{pl:{title:'Stacja',summary:'Znak, nazwa operatora i lokator stacji.',items:['Znak stacji jest używany w komunikacji AX.25 i wiadomościach.','Nazwa operatora oraz lokator są danymi opisowymi.','Zmiana ustawień stacji może wymagać rozłączenia sesji.']},en:{title:'Station',summary:'Station callsign, operator name and locator.',items:['The callsign is used in AX.25 communication and messages.','Operator name and locator are descriptive data.','Changing station settings may require disconnected sessions.']}},
   settingsInterfaces:{pl:{title:'Interfejsy TNC',summary:'Dodawanie i ustawianie portów radiowych.',items:['Wybierz TCP, BLE lub Serial i podaj adres albo urządzenie.','Priorytet określa kolejność wyboru interfejsu dla tras.','Wyłączony interfejs nie jest używany przy nowych połączeniach.']},en:{title:'TNC interfaces',summary:'Adding and configuring radio ports.',items:['Choose TCP, BLE or Serial and enter an address or device.','Priority defines interface selection order for routes.','A disabled interface is not used for new connections.']}},
   beacon:{pl:{title:'Beacon',summary:'Automatyczne ogłoszenia stacji.',items:['Włącz beacon i ustaw interwał oraz adres docelowy.','Ścieżka digi określa sposób przekazywania ogłoszenia.','Beacon działa osobno dla wybranego interfejsu.']},en:{title:'Beacon',summary:'Automatic station announcements.',items:['Enable the beacon and set its interval and destination.','The digi path controls how the announcement is forwarded.','Beacon settings apply separately to the selected interface.']}},
   mailbox:{pl:{title:'MailBox',summary:'Ustawienia lokalnej skrzynki wiadomości.',items:['Włączenie modułu udostępnia kartę MailBox.','Znak skrzynki identyfikuje lokalnego odbiorcę.','Wyłączenie modułu ukrywa jego kartę i powiadomienia.']},en:{title:'MailBox',summary:'Local mailbox settings.',items:['Enabling the module makes the MailBox card available.','The mailbox callsign identifies the local recipient.','Disabling the module hides its card and notifications.']}},
   messages:{pl:{title:'Komunikaty i komendy',summary:'Teksty powitalne oraz komendy zdalne.',items:['Ustaw powitanie i pożegnanie sesji.','Komendy zdalne są wykonywane zgodnie z ich przeznaczeniem w stacji.','Pola z ikoną i zawierają dodatkowe objaśnienie.']},en:{title:'Messages and commands',summary:'Welcome texts and remote commands.',items:['Set the session welcome and goodbye messages.','Remote commands are executed according to their station function.','Fields with an i icon have additional explanations.']}},
   yapp:{pl:{title:'YAPP',summary:'Odbiór i przechowywanie plików.',items:['Wybierz katalog pobierania, w którym powstanie folder stacji.','Limit plików i automatyczne czyszczenie chronią miejsce na dysku.','Wyłączenie YAPP ukrywa kartę plików i jego powiadomienia.']},en:{title:'YAPP',summary:'File transfer and storage.',items:['Choose a download directory; the station folder is created inside it.','The file limit and automatic cleanup protect disk space.','Disabling YAPP hides the files card and its notifications.']}},
   ax25:{pl:{title:'AX.25 i ruch',summary:'Parametry transmisji i połączeń AX.25.',items:['T1, T3, N2 i długość pakietu sterują pracą protokołu.','Akceptowanie połączeń i digipeater można niezależnie włączyć.','Tryb automatycznego doboru trasy korzysta z danych MHeard.']},en:{title:'AX.25 and traffic',summary:'AX.25 transmission and connection parameters.',items:['T1, T3, N2 and packet length control protocol behavior.','Accepting connections and digipeating can be enabled independently.','Automatic route selection uses MHeard data.']}},
-  application:{pl:{title:'Aplikacja i WWW',summary:'Usługi panelu, dostępu operatora i powiadomień.',items:['Sekcje można rozwijać, aby zmienić tylko potrzebne ustawienia.','Powiadomienia mają osobne kanały: aplikacja, dymek, Telegram i dźwięk.','Telegram jest opcjonalny i wymaga tokenu bota oraz wybranego czatu.']},en:{title:'Application and web',summary:'Panel services, operator access and notifications.',items:['Expand sections to change only the settings you need.','Notifications have separate channels: app, system alert, Telegram and sound.','Telegram is optional and requires a bot token and selected chat.']}}
+  application:{pl:{title:'Aplikacja',summary:'Język, aktualizacje i lokalne statystyki.',items:['Język zmienia teksty interfejsu i pomocy.','Sprawdzanie aktualizacji odbywa się przy uruchomieniu.']},en:{title:'Application',summary:'Language, updates and local statistics.',items:['Language changes the interface and help text.','Updates are checked on startup.']}},
 };
 function localizeNotificationRows(){
   document.querySelectorAll('.notification-table tr[data-notification-kind]').forEach(row=>{
@@ -147,14 +147,14 @@ const helpOptionDetails={
   stats:{pl:['Metryki RX/TX pokazują ruch odebrany i wysłany.','Historia obejmuje dni, stacje i interfejsy.'],en:['RX/TX metrics show received and sent traffic.','History covers days, stations and interfaces.']},
   monitor:{pl:['Dziennik można przewijać niezależnie od reszty strony.','Wiersze błędów są oznaczone czerwonym kolorem.'],en:['The log scrolls independently from the rest of the page.','Error rows are marked in red.']},
   diagnostics:{pl:['Odśwież pobiera aktualny stan usług.','Szczegóły pomagają zweryfikować ścieżki plików i panel WWW.'],en:['Refresh gets the current service state.','Details help verify file paths and the web panel.']},
-  station:{pl:['Znak stacji jest używany w komunikacji radiowej.','Nazwa operatora i lokator opisują stację.','Język zmienia teksty panelu i pomocy.'],en:['The callsign is used in radio communication.','Operator name and locator describe the station.','Language changes panel and help text.']},
+  station:{pl:['Znak stacji jest używany w komunikacji radiowej.','Nazwa operatora i lokator opisują stację.'],en:['The callsign is used in radio communication.','Operator name and locator describe the station.']},
   settingsInterfaces:{pl:['Transport wybiera TCP/IP, BLE albo Serial.','Baud i Port KISS dotyczą urządzeń szeregowych.','Priorytet decyduje o kolejności wyboru trasy.','Beacon i ścieżka beaconu sterują ogłoszeniami na tym interfejsie.'],en:['Transport selects TCP/IP or Serial.','Baud and KISS port apply to serial devices.','Priority controls route selection order.','Beacon and its path control announcements on this interface.']},
   beacon:{pl:['Interwał określa częstotliwość wysyłania.','Adres beaconu wskazuje odbiorcę ogłoszenia.','Ścieżka digi określa pośrednie stacje.'],en:['The interval controls sending frequency.','Beacon address selects the announcement recipient.','The digi path selects intermediate stations.']},
   mailbox:{pl:['Włączenie udostępnia kartę MailBox.','Znak MailBox identyfikuje lokalną skrzynkę.','Wyłączenie ukrywa kartę i powiadomienia MailBox.'],en:['Enabling makes the MailBox card available.','The MailBox callsign identifies the local mailbox.','Disabling hides the card and MailBox notifications.']},
   messages:{pl:['Powitanie i pożegnanie są wysyłane przy sesji.','Komendy zdalne określają dostępne polecenia stacji.'],en:['Welcome and goodbye messages are sent during a session.','Remote commands define available station commands.']},
   yapp:{pl:['Katalog pobierania jest bazą dla folderu UPR YAPP.','Limit plików ogranicza liczbę przechowywanych plików.','Automatyczne czyszczenie usuwa najstarsze pliki po osiągnięciu limitu.'],en:['The download directory is the base for the UPR YAPP folder.','The file limit restricts stored file count.','Automatic cleanup removes oldest files at the limit.']},
   ax25:{pl:['T1 i T3 określają czasy oczekiwania protokołu.','N2 określa liczbę ponowień, a PACLEN rozmiar pakietu.','Akceptowanie połączeń i digipeater są niezależnymi opcjami.'],en:['T1 and T3 define protocol timeouts.','N2 defines retries and PACLEN defines packet size.','Accepting connections and digipeating are independent options.']},
-  application:{pl:['Panel WWW określa adres nasłuchu i ochronę dostępu.','Telegram wymaga tokenu bota i wybranego czatu.','Powiadomienia wybiera się osobno dla aplikacji, dymka, Telegrama i dźwięku.'],en:['The web panel defines its listen address and access protection.','Telegram requires a bot token and selected chat.','Notifications are selected separately for the app, system alert, Telegram and sound.']}
+  application:{pl:['Statystyki zapisują lokalną historię ruchu.'],en:['Statistics retain local traffic history.']}
 };
 function helpCopy(key){const entry=helpDescriptions[key]||helpDescriptions.terminal;const copy=entry[helpLanguage()]||entry.en;const extra=helpOptionDetails[key]?.[helpLanguage()]||[];return {...copy,items:[...copy.items,...extra]};}
 function helpButtonLabel(key){const copy=helpCopy(key);return state.language==='pl'?`Pokaż pomoc: ${copy.title}`:`Show help: ${copy.title}`;}
@@ -1041,7 +1041,7 @@ $('config-export').onclick=()=>guard(()=>saveExport('config','station.conf','Kon
 const settingsHelp={
   'settings-callsign':['Znak stacji używany w adresowaniu AX.25.','Station callsign used for AX.25 addressing.'],
   'settings-myname':['Czytelna nazwa widoczna w informacjach i wiadomościach.','Friendly name shown in station information and messages.'],
-  'settings-language':['Język interfejsu WWW; zmiana działa od razu.','Web interface language; changes apply immediately.'],
+  'settings-language':['Język interfejsu; zmiana działa od razu.','Interface language; changes apply immediately.'],
 @@station
   'settings-web-bind':['Adres i port, na którym serwer WWW przyjmuje połączenia.','Address and port where the web server accepts connections.'],
   'settings-web-token-file':['Opcjonalny plik tokenu operatora.','Optional operator token file.'],
@@ -1065,7 +1065,7 @@ const settingsHelp={
   'settings-yapp-auto':['Automatycznie przyjmuje pliki YAPP.','Automatically accepts YAPP files.'],
   'settings-yapp-location':['Pyta o lokalizację przy zapisie pliku.','Asks for a location when saving a file.']
 };
-const settingsSectionHelp=[['Podstawowe dane stacji i język interfejsu.','Station identity and interface language.'],['Adres nasłuchu i ochrona dostępu panelu WWW.','Listen address and web panel access protection.'],['Połączenia TCP/Serial z TNC i ich priorytety.','TCP/Serial TNC connections and priorities.'],['Parametry transmisji i połączeń AX.25.','Transmission and AX.25 connection parameters.'],['Usługi dostępne operatorowi i stacjom zdalnym.','Services available to the operator and remote stations.']];
+const settingsSectionHelp=[['Podstawowe dane stacji i język interfejsu.','Station callsign, operator name and locator.'],['Adres nasłuchu i ochrona dostępu panelu WWW.','Listen address and web panel access protection.'],['Połączenia TCP/Serial z TNC i ich priorytety.','TCP/Serial TNC connections and priorities.'],['Parametry transmisji i połączeń AX.25.','Transmission and AX.25 connection parameters.'],['Usługi dostępne operatorowi i stacjom zdalnym.','Services available to the operator and remote stations.']];
 function settingsLanguage(){return state.language==='pl'?'pl':'en';}
 function setHelpDot(label,text){if(!label)return;let dot=label.querySelector(':scope > .help-dot');if(!dot){dot=node('button','help-dot');dot.type='button';dot.append(svgIcon('help-circle-outline'));dot.addEventListener('mousedown',event=>event.preventDefault());dot.addEventListener('click',event=>event.preventDefault());label.append(dot);}else if(!dot.querySelector('.icon')){dot.append(svgIcon('help-circle-outline'));}dot.dataset.help=text;dot.setAttribute('aria-label',text);dot.title=text;label.dataset.help=text;label.removeAttribute('title');}
 function decorateSettingsControls(){const lang=settingsLanguage();Object.entries(settingsHelp).forEach(([id,text])=>{const label=$(id)?.closest('label');if(label)setHelpDot(label,text[lang==='pl'?0:1]);});document.querySelectorAll('#interface-forms > .interface-form label').forEach(label=>{const control=label.querySelector('input,select');if(!control)return;const text={'if-name':['Nazwa używana przez komendy /ports i konfigurację.','Name used by /ports commands and configuration.'],'if-description':['Opis interfejsu widoczny w panelu.','Interface description shown in the panel.'],'if-transport':['Wybierz TCP dla sieci lub Serial dla urządzenia szeregowego.','Choose TCP for network or Serial for a serial device.'],'if-endpoint':['Adres host:port albo ścieżka urządzenia szeregowego.','Host:port address or serial device path.'],'if-baud':['Prędkość portu szeregowego.','Serial port speed.'],'if-port':['Numer portu KISS używany przez TNC.','KISS port number used by the TNC.'],'if-priority':['Niższa wartość oznacza wyższy priorytet.','Lower value means higher priority.'],'if-path':['Opcjonalna ścieżka digipeater dla beaconu.','Optional digipeater path for the beacon.']}[control.className||control.id];if(text)setHelpDot(label,text[lang==='pl'?0:1]);});}
@@ -1536,21 +1536,30 @@ function organizeApplicationSettings(){
   web.dataset.settingsKey='local-preferences';
 @@end
 
-@@station
-  const notifications=node('div','form-section');
-  notifications.dataset.settingsKey='notifications';
-  notifications.innerHTML='<h3>Powiadomienia</h3><p class="section-help"></p>';
-  web.parentElement.insertBefore(notifications,web);
-
-  [...web.querySelectorAll(':scope > .settings-collapsible')].forEach(card=>{
-    if(card.querySelector('.telegram-settings,.notification-settings'))notifications.append(card);
-@@terminal
   const application=node('div','form-section');
   application.dataset.settingsKey='application';
   application.hidden=true;
-  application.innerHTML='<h3>Aplikacja</h3><p class="section-help"></p><div class="desktop-settings"><label><input id="settings-desktop-autostart" type="checkbox" disabled> <span id="settings-desktop-autostart-label">Uruchamiaj UPR Terminal po zalogowaniu</span></label><p class="hint" id="settings-desktop-autostart-hint">Zmiana zapisywana automatycznie.</p></div>';
-  web.parentElement.insertBefore(application,web);
-  [...web.querySelectorAll(':scope > .settings-collapsible')].forEach(card=>application.append(card));
+  const general=node('div','form-grid');
+  general.append($('settings-language').closest('label'),$('settings-updates').closest('label'));
+  application.append(node('h3','','Aplikacja'),node('p','section-help'),general);
+  web.before(application);
+
+  const notifications=node('div','form-section');
+  notifications.dataset.settingsKey='notifications';
+  notifications.innerHTML='<h3>Powiadomienia</h3><p class="section-help"></p>';
+  web.before(notifications);
+
+  for(const card of web.querySelectorAll(':scope > .settings-collapsible')){
+    if(card.querySelector('.telegram-settings,.notification-settings'))notifications.append(card);
+    else if(card.querySelector('#settings-statistics'))application.append(card);
+  }
+  notifications.dataset.settingsGroupsReady='true';
+
+@@station
+@@terminal
+  const startup=node('div','desktop-settings');
+  startup.innerHTML='<label><input id="settings-desktop-autostart" type="checkbox" disabled> <span id="settings-desktop-autostart-label">Uruchamiaj UPR Terminal po zalogowaniu</span></label><p class="hint" id="settings-desktop-autostart-hint">Zmiana zapisywana automatycznie.</p>';
+  application.append(startup);
   collapseApplicationSettings(application);
   web.remove();
   $('settings-desktop-autostart').onchange=()=>guard(async()=>{
@@ -1559,46 +1568,27 @@ function organizeApplicationSettings(){
     try{const result=await request('desktop/autostart',{body:{enabled:String(control.checked)}});control.checked=result.enabled;}
     catch(exception){control.checked=previous;throw exception;}
     finally{control.disabled=false;}
-@@end
   });
+@@end
   const messages=form.querySelector('.form-section[data-settings-key="messages"]');
   const template=messages?.querySelector('#template-select')?.closest('.panel');
   if(template&&messages)messages.append(template);
   collapseTemplateSettings(messages);
-@@station
-  notifications.dataset.settingsGroupsReady='true';
-@@terminal
-  application.dataset.settingsGroupsReady='true';
-@@end
   form.dataset.applicationWebSplit='true';
 }
 
 function settingsTabItemsSeparated(){
   const form=document.querySelector('.settings-form');
   if(!form)return[];
-@@station
   const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch'],notifications:['settings.notifications','Powiadomienia'],application:['settings.application','Aplikacja'],web:['settings.web','WWW']};
-  const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25','notifications','application','web'];
-@@terminal
-  const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch'],application:['settings.application','Aplikacja'],web:['settings.web','WWW']};
-  const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25','application','web'];
-@@end
+  const order=['station','application','interfaces','ax25','beacon','mailbox','messages','yapp','notifications','web'];
   const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];
   return order.map(type=>{
     const element=sections.find(section=>section.dataset.settingsKey===type);
     if(!element)return null;
-@@station
-    if(type==='application')return null;
     if(type==='web'&&(settingsDesktopRuntime()||state.webDetails?.webPanel===false))return null;
-@@terminal
-    if(type==='web')return null;
-@@end
     const [key,fallback]=labels[type];
-@@station
-    return {element,key,fallback,section:type!=='application'};
-@@terminal
     return {element,key,fallback,section:true};
-@@end
   }).filter(Boolean);
 }
 
@@ -1612,7 +1602,7 @@ splitApplicationAndWebSettings();
 ensureMqttSettingsPanel();
 @@terminal
 helpDescriptions.notifications={pl:{title:'Powiadomienia',summary:'Kanały i dźwięki powiadomień.',items:['UPR Terminal udostępnia dymki systemowe.','Dźwięk jest odtwarzany przez natywną aplikację.']},en:{title:'Notifications',summary:'Notification channels and sounds.',items:['UPR Terminal provides system notifications.','Sound is played by the native application.']}};
-helpDescriptions.application={pl:{title:'Aplikacja',summary:'Ustawienia UPR Terminal.',items:['Autostart uruchamia terminal po zalogowaniu do systemu.','Zmiana autostartu jest zapisywana automatycznie, bez restartu.']},en:{title:'Application',summary:'UPR Terminal settings.',items:['Autostart launches the terminal after signing in to the system.','Autostart changes are saved automatically, without restarting.']}};
+helpDescriptions.application={pl:{title:'Aplikacja',summary:'Język, aktualizacje, statystyki i autostart UPR Terminal.',items:['Język zmienia teksty interfejsu i pomocy.','Autostart uruchamia terminal po zalogowaniu do systemu.','Zmiana autostartu jest zapisywana automatycznie, bez restartu.']},en:{title:'Application',summary:'Language, updates, statistics and startup for UPR Terminal.',items:['Language changes the interface and help text.','Autostart launches the terminal after signing in to the system.','Autostart changes are saved automatically, without restarting.']}};
 organizeApplicationSettings();
 
 @@end

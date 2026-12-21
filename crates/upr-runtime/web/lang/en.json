@@ -147,7 +147,7 @@
   "view.diagnostics.title": "Diagnostics",
   "view.diagnostics.heading": "Station diagnostics",
   "view.diagnostics.subtitle": "Runtime status, paths and service checks.",
-  "settings.title": "Station settings",
+  "settings.title": "Settings",
   "settings.identity": "Identity",
   "settings.station": "Station",
   "settings.application_web": "Application and web",
