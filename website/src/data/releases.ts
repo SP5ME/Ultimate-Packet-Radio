@@ -34,31 +34,33 @@ export const products = [
 export const history = [
   {
     version: '0.1.8',
-    product: 'Station',
     date: '2026-12-20',
-    pl: 'Świeża instalacja tworzy konto operatora z dobrowolną zmianą hasła. Dodano instrukcje instalacji i aktualizacji dla systemd oraz Alpine OpenRC.',
-    en: 'Fresh installations create an operator account with an optional password change. Added installation and update instructions for systemd and Alpine OpenRC.',
+    changes: [
+      { products: ['station'], pl: 'Nowa instalacja tworzy konto admin z hasłem packet i uruchamia panel lokalnie. Aktualizacja zachowuje konto, dane i adres nasłuchu.', en: 'Fresh installations use admin / packet and a local-only web panel. Updates preserve the account, data and listen address.' },
+    ],
   },
   {
     version: '0.1.7',
-    product: 'Terminal · Station',
     date: '2026-12-20',
-    pl: 'Ustawienia zachowują edycję między sekcjami i proszą o decyzję przed opuszczeniem widoku. Ulepszono alerty Mail Beacon.',
-    en: 'Settings retain edits between sections and ask before leaving. Improved Mail Beacon alerts.',
+    changes: [
+      { products: ['terminal', 'station'], pl: 'Ustawienia zachowują edycję między sekcjami i pytają o zapis przed opuszczeniem widoku. Mail Beacon obsługuje ogłoszenia oczekującej poczty.', en: 'Settings retain edits between sections and prompt before leaving. Mail Beacon handles pending-mail announcements.' },
+      { products: ['station'], pl: 'Nowa instalacja udostępnia panel w sieci lokalnej z kontem admin / packet.', en: 'Fresh installations expose the web panel on the local network with admin / packet credentials.' },
+    ],
   },
   {
     version: '0.1.6',
-    product: 'Terminal · Station',
     date: '2026-12-19',
-    pl: 'Dodano test AX.25 TEST z trasą digi, ponowne łączenie pojedynczego TNC i oznaczenia ruchu proxy w Monitorze.',
-    en: 'Added routed AX.25 TEST, per-interface TNC reconnect and proxy traffic indicators in Monitor.',
+    changes: [
+      { products: ['terminal', 'station'], pl: 'Dodano test AX.25 TEST z trasą digi, ponowne łączenie wybranego TNC i oznaczenia ruchu proxy w Monitorze.', en: 'Added routed AX.25 TEST, reconnect for a selected TNC and proxy traffic indicators in Monitor.' },
+    ],
   },
   {
     version: '0.1.5',
-    product: 'Terminal · Station',
     date: '2026-12-18',
-    pl: 'Wspólne wydanie Terminala i Station, instalator Station oraz poprawki Monitora w językach polskim i angielskim.',
-    en: 'Joint Terminal and Station release, Station installer and Monitor improvements in Polish and English.',
+    changes: [
+      { products: ['terminal', 'station'], pl: 'Pierwsze wspólne wydanie obu programów z uzupełnionym Monitorem w językach polskim i angielskim.', en: 'First joint release of both applications, with Polish and English Monitor improvements.' },
+      { products: ['station'], pl: 'Dodano instalator z weryfikacją SHA-256.', en: 'Added an installer with SHA-256 verification.' },
+    ],
   },
 ] as const;
 

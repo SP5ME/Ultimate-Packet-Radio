@@ -187,10 +187,16 @@ const formatDate = (date: string) => new Intl.DateTimeFormat(lang === 'pl' ? 'pl
               <li>
                 <div class="release-meta">
                   <span class="version">v{entry.version}</span>
-                  <span>{entry.product}</span>
                   <time datetime={entry.date}>{formatDate(entry.date)}</time>
                 </div>
-                <p>{entry[lang]}</p>
+                <ul class="release-changes">
+                  {entry.changes.map((change) => (
+                    <li>
+                      <strong class="release-product">{change.products.map((id) => id === 'terminal' ? 'UPR Terminal' : 'UPR Station').join(' + ')}</strong>
+                      <p>{change[lang]}</p>
+                    </li>
+                  ))}
+                </ul>
                 <a class="text-link" href={`${repository}/releases/tag/v${entry.version}`} aria-label={`${text.releaseNotes} v${entry.version}`}>
                   {text.releaseNotes} <span aria-hidden="true">→</span>
                 </a>

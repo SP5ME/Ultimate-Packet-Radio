@@ -300,11 +300,11 @@ summary:hover { color: var(--green); }
 .download-paths { padding: 13px 21px; font-size: 13px; }
 .download-paths code { display: block; margin-top: 7px; overflow-wrap: anywhere; color: var(--muted); }
 
-.history-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); gap: 35px; }
-.timeline { list-style: none; padding: 0; margin: 0; border-left: 1px solid #405944; }
-.timeline li { position: relative; margin-left: 19px; padding: 0 0 23px 4px; }
-.timeline li:last-child { padding-bottom: 0; }
-.timeline li::before {
+.history-layout .section-head { margin-bottom: 28px; }
+.timeline { max-width: 930px; list-style: none; padding: 0; margin: 0; border-left: 1px solid #405944; }
+.timeline > li { position: relative; margin-left: 19px; padding: 0 0 30px 4px; }
+.timeline > li:last-child { padding-bottom: 0; }
+.timeline > li::before {
   content: "";
   position: absolute;
   top: 13px;
@@ -315,10 +315,13 @@ summary:hover { color: var(--green); }
   border-radius: 50%;
   background: #202e23;
 }
-.timeline li:first-child::before { background: var(--green); }
+.timeline > li:first-child::before { background: var(--green); }
 .release-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .release-meta time { color: var(--muted); font-size: 12px; }
-.timeline p { margin: 7px 0; color: var(--muted); }
+.release-changes { display: grid; gap: 10px; padding: 0; margin: 13px 0; list-style: none; }
+.release-changes li { padding: 12px 15px; border: 1px solid var(--line); border-radius: 7px; background: #142018; }
+.release-product { display: inline-block; color: var(--green); font-size: 13px; }
+.release-changes p { margin: 5px 0 0; color: var(--muted); }
 .site-footer { padding-block: 28px; display: flex; justify-content: space-between; gap: 20px; font-size: 14px; }
 .site-footer p, .footer-links { color: var(--muted); }
 .footer-links { display: flex; flex-wrap: wrap; align-items: start; gap: 15px; }
@@ -344,7 +347,6 @@ summary:hover { color: var(--green); }
   .hero-actions { margin-block: 20px; }
   .section-head { margin-bottom: 21px; }
   .login-details div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .history-layout { gap: 0; }
   .site-footer { flex-direction: column; }
 }
 
