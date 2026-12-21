@@ -691,7 +691,7 @@ function render(s){
   $('peer-state').textContent=sessionText(session.state,session.state);$('session-dot').className='dot'+(session.state==='Connected'?' green':'');
   $('disconnect').hidden=session.state==='Idle';$('message').disabled=session.state!=='Connected'||!!session.transfer;$('send-button').disabled=$('message').disabled;$('upload-button').disabled=$('message').disabled||!bool(s.yappEnabled);$('queue').textContent=`${state.catalog['tx.pending']}: ${session.queued} B · ${state.catalog['tx.ack']}: ${session.txAcked}`;
   focusOutgoingMessage(session);
-  const key=JSON.stringify(session.history)+`|${state.language}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,session.history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' ')));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','',sessionText('ready','Ready to connect')),node('p','',sessionText('hint','Connect to a station or wait for an incoming connection.')));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
+  renderSessionHistory(session);
   $('transfer').hidden=!session.transfer;if(session.transfer){const t=session.transfer;const items=[node('span','',t.confirm?state.catalog['files.confirm']:`${t.sending?'↑':'↓'} ${t.name||'YAPP'} · ${t.done} / ${t.size} B`)];if(t.confirm){items.push(button(state.catalog['files.accept'],()=>request('yapp/accept',{body:{session:state.selected,accept:true}})),button(state.catalog['files.reject'],()=>request('yapp/accept',{body:{session:state.selected,accept:false}})));}else{const p=node('progress');p.max=t.size||1;p.value=t.done;items.push(p,button(state.catalog['files.cancel'],()=>request('yapp/cancel',{body:{session:state.selected}})));}rows($('transfer'),items);}
   renderBroadcastInterfaces(s.interfaces);renderInterfacesTable($('interfaces'),s.interfaces);
   $('heard-count').textContent=s.heard.length;$('mail-count').textContent=s.mail.filter(m=>!m.read).length;
@@ -699,6 +699,28 @@ function render(s){
   $('mail-status').textContent=bool(s.mailboxEnabled)?`RADIO ON · ${s.mailboxSessions}/2`:'RADIO OFF';renderMail(s);
   if(!state.frozen)renderMonitor(s);
   if(!state.frozen)renderMonitorView(s);
+}
+function renderSessionHistory(session){
+  const key=JSON.stringify(session.history)+`|${state.language}`;
+  if(key===state.historyKey)return;
+  state.historyKey=key;
+  const history=$('history');
+  const atBottom=history.scrollHeight-history.scrollTop-history.clientHeight<60;
+  if(session.history.length){
+    rows(history,session.history.map(line=>{
+      const text=line.kind==='info'?translateSessionStatus(line.text||''):line.text||' ';
+      return node('div',line.kind,text);
+    }));
+  }else{
+    const empty=node('div','empty');
+    const mark=node('div','empty-mark');
+    mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';
+    empty.append(mark,
+      node('h3','',state.catalog['session.ready']||'Ready to connect'),
+      node('p','',state.catalog['session.hint']||'Connect to a station or wait for an incoming connection.'));
+    rows(history,[empty]);
+  }
+  if(atBottom)history.scrollTop=history.scrollHeight;
 }
 function monitorRows(data){
   if(data.length)return data.slice().reverse().map(l=>node('div',l.kind,l.text));
@@ -1207,18 +1229,42 @@ function syncMqttSettings(){const d=state.webDetails,card=$('settings-mqtt-card'
 setInterval(syncMqttSettings,500);
 @@terminal
 
+const panelRefreshMs=1500;
+const sessionRefreshMs=250;
+let nextPanelRender=0;
+
+async function pollWebDetails(){
+  try{
+    const details=await request('web/details',{method:'GET'});
+    renderPresenceBar(details);
+  }catch{}finally{setTimeout(pollWebDetails,panelRefreshMs);}
+}
+
 async function poll(){
   try{
-    const [snapshotResult,webDetailsResult]=await Promise.allSettled([request('state',{method:'GET'}),request('web/details',{method:'GET'})]);
-    if(snapshotResult.status!=='fulfilled')throw snapshotResult.reason;
-    const snapshot=snapshotResult.value;state.snapshot=snapshot;renderUpdate(snapshot.update);
+    const snapshot=await request('state',{method:'GET'});
+    state.snapshot=snapshot;
     $('server-light').classList.add('online');$('server-state').textContent=state.catalog['panel.online']||'Panel connected';
-    if(webDetailsResult.status==='fulfilled'){state.webDetails=webDetailsResult.value;renderPresenceBar(webDetailsResult.value);}
-    try{if(!activeHelpPopover&&state.view!=='settings')render(snapshot);}catch{}
+    const now=performance.now();
+    const panelDue=now>=nextPanelRender;
+    if(panelDue){
+      nextPanelRender=now+panelRefreshMs;
+      renderUpdate(snapshot.update);
+    }
+    try{
+      if(!activeHelpPopover&&state.view!=='settings'){
+        if(panelDue)render(snapshot);
+        else if(state.view==='terminal')renderSessionHistory(snapshot.sessions[state.selected]);
+      }
+    }catch{}
   }catch(exception){
     $('server-light').classList.remove('online');$('server-state').textContent=state.catalog['panel.connecting']||'Connecting to panel…';
-  }finally{setTimeout(poll,1500);}
+  }finally{
+    const active=state.view==='terminal'&&state.snapshot?.sessions.some(session=>session.state!=='Idle');
+    setTimeout(poll,active?sessionRefreshMs:panelRefreshMs);
+  }
 }
+pollWebDetails();
 @@end
 poll();
 syncBuildVersion();

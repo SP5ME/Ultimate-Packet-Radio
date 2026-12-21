@@ -201,6 +201,27 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
         expect(alert).to_be_visible()
         page.clock.fast_forward(200)
         expect(alert).to_be_hidden()
+        # Session text must keep updating while the separate web/details request is pending.
+        page.reload()
+        page.wait_for_selector("#server-light.online")
+        page.evaluate("showView('terminal')")
+        snapshot = page.evaluate("request('state', {method:'GET'})")
+        snapshot["sessions"][0].update(state="Connected", call="REMOTE")
+        page.route("**/api/state", lambda route: route.fulfill(json=snapshot))
+        page.wait_for_function("() => state.snapshot?.sessions[0].state === 'Connected'")
+        held_details = []
+        with page.expect_request("**/api/web/details"):
+            page.route("**/api/web/details", lambda route: held_details.append(route))
+        snapshot["sessions"][0]["history"].append(
+            {"id": 1, "kind": "rx", "text": "Session RX while web details are pending"}
+        )
+        expect(page.locator("#history .rx")).to_have_text(
+            snapshot["sessions"][0]["history"][0]["text"], timeout=1100
+        )
+        assert held_details
+        page.unroute("**/api/web/details")
+        for route in held_details:
+            route.continue_()
         assert not errors, errors
     finally:
         proc.terminate()

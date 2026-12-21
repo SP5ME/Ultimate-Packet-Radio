@@ -133,6 +133,7 @@ pub fn start(
     let runtime = thread::spawn(move || {
         let _stop_on_exit = StopOnDrop(runtime_stop.clone());
         let mut published = Instant::now();
+        let mut periodic = published;
         let mut shutdown = None;
         loop {
             if runtime_stop.load(Ordering::Relaxed) && shutdown.is_none() {
@@ -150,8 +151,15 @@ pub fn start(
             }
             station.tick();
 
-            if published.elapsed() >= Duration::from_millis(500) {
+            let periodic_due = periodic.elapsed() >= Duration::from_millis(500);
+            if periodic_due {
                 station.notify_mail();
+                periodic = Instant::now();
+            }
+            // Coalesce bursts while making session text available between periodic snapshots.
+            let can_publish = periodic_due || published.elapsed() >= Duration::from_millis(100);
+            let session_rx_due = can_publish && station.take_session_rx_pending();
+            if periodic_due || session_rx_due {
                 *runtime_snapshot.write().unwrap() = station.snapshot();
                 published = Instant::now();
             }

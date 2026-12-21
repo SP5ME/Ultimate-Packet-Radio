@@ -110,6 +110,8 @@ pub struct Station {
     mheard_dirty: bool,
     last_mheard_save: Instant,
     histories: [History; SESSIONS],
+    #[cfg(not(feature = "station"))]
+    session_rx_pending: bool,
     monitor: History,
     diagnostics: VecDeque<(String, String)>,
     statistics: crate::statistics::Statistics,
@@ -602,6 +604,8 @@ impl Station {
             mheard_dirty: false,
             last_mheard_save: Instant::now(),
             histories: std::array::from_fn(|_| History::default()),
+            #[cfg(not(feature = "station"))]
+            session_rx_pending: false,
             monitor: History::default(),
             diagnostics: VecDeque::new(),
             statistics: crate::statistics::Statistics::load_with_retention(
@@ -947,6 +951,10 @@ impl Station {
                         now,
                     );
                     self.histories[id].data(&text);
+                    #[cfg(not(feature = "station"))]
+                    {
+                        self.session_rx_pending |= !text.is_empty();
+                    }
                     let message = String::from_utf8_lossy(&text);
                     if !message.trim().is_empty()
                         && let Some(session) = self.engine.sessions.get(id).and_then(Option::as_ref)
@@ -2611,6 +2619,11 @@ impl Station {
             ));
         }
         messages
+    }
+
+    #[cfg(not(feature = "station"))]
+    pub(crate) fn take_session_rx_pending(&mut self) -> bool {
+        std::mem::take(&mut self.session_rx_pending)
     }
 
     pub fn snapshot(&self) -> String {
