@@ -100,7 +100,7 @@ def build(arch, work):
         sys.exit('Station is not statically linked')
     smoke(binary, runner, work)
     (stage / 'BUILD.txt').write_text(
-        f"UPR Station 0.1.8\narchitecture={arch}\nGit {output('git', 'rev-parse', 'HEAD')}\n"
+        f"UPR Station 0.1.9\narchitecture={arch}\nGit {output('git', 'rev-parse', 'HEAD')}\n"
         f"{output('rustc', '-vV')}\nRebuild in source/: {' '.join(cmd)}\n", encoding='utf-8')
     (stage / 'SHA256SUMS').write_text(''.join(
         f'{digest(p)}  {p.name}\n' for p in sorted(stage.iterdir()) if p.is_file()),

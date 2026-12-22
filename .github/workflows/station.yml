@@ -28,7 +28,9 @@ jobs:
           systemctl is-enabled upr-station
           systemctl is-active upr-station
           curl -fsS http://127.0.0.1:8080/healthz
-          sudo test -s /var/lib/upr-station/operator.account
+          curl -fsS -H 'X-Station-Request: 1' \
+            --data-urlencode 'username=admin' --data-urlencode 'password=packet' \
+            http://127.0.0.1:8080/api/auth/login | grep -q '"forceChange"'
           sudo sha256sum /var/lib/upr-station/web.conf > config.sha
           if sh "$script"; then exit 1; fi
           sh "$script" --update

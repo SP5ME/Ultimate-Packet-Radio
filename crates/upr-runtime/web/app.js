@@ -332,7 +332,7 @@ function syncProductIdentity(){
     const text=element&&[...element.childNodes].find(child=>child.nodeType===3);
     if(text)text.textContent=selector.startsWith('footer')?` ${name.toUpperCase()}`:`${name} `;
   }
-  const myname=$('settings-myname');if(myname)myname.placeholder=name;
+  // The saved value is shown in the field; an empty field has no example text.
 }
 syncProductIdentity();
 function notificationTime(item){const time=Number(item?.time||0);return time?new Date(time*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';}
@@ -548,7 +548,6 @@ function showView(view, leaveConfirmed=false){
     }
   });
   if(view==='files')guard(loadFiles);
-  if(view==='diagnostics')guard(loadDiagnostics);
 }
 const connectButton=$('connect-open'),beaconButton=$('beacon'),terminalHead=document.querySelector('#view-terminal .conversation .panel-head');
 if(terminalHead){const headActions=node('div','terminal-head-actions');if(connectButton){connectButton.classList.add('small');headActions.append(connectButton,$('ping-open'));}if(beaconButton){beaconButton.classList.add('small');headActions.append(beaconButton);}if(headActions.childElementCount)terminalHead.append(headActions);}
@@ -1087,29 +1086,32 @@ function collapseApplicationSettings(application){
   // again after language/runtime refreshes, so selecting all direct children
   // would make the same section nest inside itself on every pass.
   const directChildren=[...application.children].filter(item=>!item.classList.contains('settings-collapsible'));
-  const group=(title,predicate,open=false)=>{
+  const group=(title,predicate,open=false,collapsible=true)=>{
     const items=directChildren.filter(predicate).filter(item=>item.parentElement===application);
     if(!items.length)return;
     const card=node('div','interface-form settings-collapsible');
     const header=node('div','section-title');
     const strong=node('strong','',title);
-    const toggle=node('button','text-button interface-toggle',interfaceToggleText(open));
-    toggle.type='button';
-    toggle.setAttribute('aria-expanded',String(open));
     const body=node('div','interface-body');
-    const toggleCard=event=>{if(event.target.closest('button'))return;toggle.click();};
-    toggle.onclick=()=>{
-      const collapsed=card.classList.toggle('collapsed');
-      toggle.textContent=interfaceToggleText(!collapsed);
-      toggle.setAttribute('aria-expanded',String(!collapsed));
-      if(!collapsed)scrollExpandedSettingsCard(card);
-    };
-    header.addEventListener('click',toggleCard);
-    header.append(strong,toggle);
+    header.append(strong);
+    if(collapsible){
+      const toggle=node('button','text-button interface-toggle',interfaceToggleText(open));
+      toggle.type='button';
+      toggle.setAttribute('aria-expanded',String(open));
+      const toggleCard=event=>{if(event.target.closest('button'))return;toggle.click();};
+      toggle.onclick=()=>{
+        const collapsed=card.classList.toggle('collapsed');
+        toggle.textContent=interfaceToggleText(!collapsed);
+        toggle.setAttribute('aria-expanded',String(!collapsed));
+        if(!collapsed)scrollExpandedSettingsCard(card);
+      };
+      header.addEventListener('click',toggleCard);
+      header.append(toggle);
+      if(!open)card.classList.add('collapsed');
+    }
     application.insertBefore(card,items[0]);
     body.append(...items);
     card.append(header,body);
-    if(!open)card.classList.add('collapsed');
   };
 @@station
   group('Serwer WWW i logowanie',item=>item.dataset.webGroup==='server'||item.id==='settings-web-warning');
@@ -1122,7 +1124,7 @@ function collapseApplicationSettings(application){
   group('Telegram',item=>item.matches('.telegram-settings'));
 @@terminal
 @@end
-  group('Powiadomienia',item=>item.matches('.notification-settings'));
+  group('Powiadomienia',item=>item.matches('.notification-settings'),true,false);
 @@station
 @@terminal
   group('Uruchamianie',item=>item.matches('.desktop-settings'));
@@ -1170,13 +1172,10 @@ function collapseTemplateSettings(application){
   card.dataset.settingsCollapseReady='true';
 }
 function settingsTabItems(){const form=document.querySelector('.settings-form');if(!form)return[];const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch']};const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25'];const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];const byKey=key=>sections.find(element=>element.dataset.settingsKey===key);const items=order.map(type=>{const element=byKey(type);if(!element)return null;const [key,fallback]=labels[type];return {element,key,fallback,section:true};}).filter(Boolean);const web=byKey('web'),application=byKey('application');if(web||application)items.push({element:[web,application].filter(Boolean),key:'settings.application_web',fallback:'Aplikacja i WWW',section:true});return items;}
-function ensureSettingsTabs(force=false){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();let tabs=$('settings-tabs');if(tabs&&!force&&tabs.children.length===items.length)return;const previous=Number(tabs?.dataset.selected||0);if(tabs)tabs.remove();tabs=node('div','settings-tabs');tabs.id='settings-tabs';items.forEach((item,index)=>{const b=node('button','settings-tab');b.type='button';b.dataset.index=index;b.append(svgIcon(settingsTabIcons[item.key.replace(/^settings\./,'').replace('application_web','application')]||'cog-outline'),node('span','settings-tab-label',state.catalog[item.key]||item.fallback));b.onclick=()=>selectSettingsTab(index);tabs.append(b);});const anchor=Array.isArray(items[0]?.element)?items[0].element[0]:items[0]?.element;anchor?.before(tabs);selectSettingsTab(Math.min(previous,items.length-1));}
-function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs){
-    if(state.view==='settings'&&Number(tabs.dataset.selected||0)!==selected){dismissSettingsMessages();stopActiveScan?.();}
-    tabs.dataset.selected=selected;
-  }form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector('.actions')?.toggleAttribute('hidden',!isSection);form.querySelector('.advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
-function refreshSettingsTabs(){settingsTabItems().forEach((item,index)=>{const button=document.querySelector(`.settings-tab[data-index="${index}"]`);const label=button?.querySelector('.settings-tab-label');if(label)label.textContent=state.catalog[item.key]||item.fallback;});}
-function fixSettingsHeadings(){const keys={station:'settings.station',web:'settings.web',application:'settings.application',interfaces:'settings.interfaces',ax25:'settings.ax25',messages:'settings.messages',beacon:'settings.beacon',mailbox:'settings.mailbox',yapp:'settings.yapp'};ensureSettingsTabs();document.querySelectorAll('.settings-form .form-section[data-settings-key] h3').forEach(heading=>{const key=keys[heading.closest('.form-section').dataset.settingsKey];if(key&&state.catalog[key])heading.textContent=state.catalog[key];});refreshSettingsTabs();decorateSettingsSections();collapseApplicationSettings(document.querySelector('.settings-form .form-section[data-settings-key="application"]'));document.querySelectorAll('#interface-forms > .interface-form').forEach(syncInterfaceTransport);refreshInterfaceToggles();bindAllCardHelp();}
+function ensureSettingsTabs(force=false){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();let tabs=$('settings-tabs');if(tabs&&!force&&tabs.children.length===items.length)return;const selectedKey=tabs?.querySelector('.settings-tab.active')?.dataset.key||'settings.station';if(tabs)tabs.remove();tabs=node('div','settings-tabs');tabs.id='settings-tabs';items.forEach((item,index)=>{const b=node('button','settings-tab');b.type='button';b.dataset.index=index;b.dataset.key=item.key;b.append(svgIcon(settingsTabIcons[item.key.replace(/^settings\./,'').replace('application_web','application')]||'cog-outline'),node('span','settings-tab-label',state.catalog[item.key]||item.fallback));b.onclick=()=>selectSettingsTab(index);tabs.append(b);});const anchor=Array.isArray(items[0]?.element)?items[0].element[0]:items[0]?.element;anchor?.before(tabs);selectSettingsTab(Math.max(0,items.findIndex(item=>item.key===selectedKey)));}
+function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs)tabs.dataset.selected=selected;form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector(':scope > .panel-content > .actions')?.toggleAttribute('hidden',!isSection);form.querySelector(':scope > .panel-content > .advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
+function refreshSettingsTabs(){settingsTabItems().forEach((item,index)=>{const button=document.querySelector(`.settings-tab[data-index="${index}"]`);const label=button?.querySelector('.settings-tab-label');if(label)label.textContent=state.catalog[item.key]||item.fallback;});setText('#settings-transfer-title',state.catalog['settings.transfer']);setText('#settings-transfer-help',state.catalog['settings.transferHelp']);setText('#settings-diagnostics-title',state.catalog['settings.diagnostics']);setText('#diagnostics-refresh',state.catalog['settings.refresh']);}
+function fixSettingsHeadings(){const keys={station:'settings.station',web:'settings.web',application:'settings.application',notifications:'settings.notifications',interfaces:'settings.interfaces',ax25:'settings.ax25',messages:'settings.messages',beacon:'settings.beacon',mailbox:'settings.mailbox',yapp:'settings.yapp'};ensureSettingsTabs();document.querySelectorAll('.settings-form .form-section[data-settings-key]').forEach(section=>{const heading=section.querySelector(':scope > h3');const key=keys[section.dataset.settingsKey];if(heading&&key&&state.catalog[key])heading.textContent=state.catalog[key];});refreshSettingsTabs();decorateSettingsSections();collapseApplicationSettings(document.querySelector('.settings-form .form-section[data-settings-key="application"]'));document.querySelectorAll('#interface-forms > .interface-form').forEach(syncInterfaceTransport);refreshInterfaceToggles();bindAllCardHelp();}
 @@station
 ensureWebSettings();
 @@terminal
@@ -1227,7 +1226,17 @@ const sendHeartbeat=()=>{if(document.visibilityState==='visible')request('presen
 document.addEventListener('visibilitychange',sendHeartbeat);
 heartbeatTimer=setInterval(sendHeartbeat,30000);
 request('config/details').then(details=>loadLanguage(details.language)).catch(()=>loadLanguage('en'));
-function ensureDiagnostics(){if($('view-diagnostics'))return;const nav=node('button','nav');nav.dataset.view='diagnostics';nav.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#pulse"></use></svg> Diagnostyka';nav.addEventListener('click',()=>showView('diagnostics'));document.querySelector('nav').append(nav);const view=node('section','view');view.id='view-diagnostics';view.hidden=true;const panel=node('section','panel');panel.innerHTML='<div class="panel-head"><h2>Diagnostyka stacji</h2><button id="diagnostics-refresh" class="button secondary small" type="button">Odśwież</button></div><div class="panel-content"><div id="diagnostics-body" class="monitor-body"><span data-upr-text="diag.loading">Ładowanie…</span></div></div>';view.append(panel);document.querySelector('main').append(view);$('diagnostics-refresh').onclick=()=>guard(loadDiagnostics);}
+function ensureDiagnostics(){
+  if($('settings-diagnostics'))return;
+  const application=document.querySelector('.settings-form .form-section[data-settings-key="application"]');
+  if(!application)return;
+  const details=node('details','settings-diagnostics');
+  details.id='settings-diagnostics';
+  details.innerHTML='<summary id="settings-diagnostics-title"></summary><div class="settings-diagnostics-content"><button id="diagnostics-refresh" class="button secondary small" type="button"></button><div id="diagnostics-body" class="monitor-body"><span data-upr-text="diag.loading">Ładowanie…</span></div></div>';
+  application.append(details);
+  details.addEventListener('toggle',()=>{if(details.open)guard(loadDiagnostics);});
+  $('diagnostics-refresh').onclick=()=>guard(loadDiagnostics);
+}
 async function loadDiagnostics(){ensureDiagnostics();const [s,w,b]=await Promise.all([request('state',{method:'GET'}),request('web/details'),request('build-info',{method:'GET'})]);const c=state.catalog;const values=[`${c['diagnostics.version']}: ${b.version}`,`${c['diagnostics.call']}: ${s.callsign||c['diagnostics.unset']}`,`${c['diagnostics.uptime']}: ${s.uptime}s`,`RX / TX: ${s.rx} / ${s.tx}`,`${c['diagnostics.sessions']}: ${s.sessions.filter(x=>x.state!=='Idle').length} / ${s.sessions.length}`,`${c['diagnostics.interfaces']}: ${s.interfaces.filter(x=>x.online).length} online / ${s.interfaces.length}`,`${c['diagnostics.webFile']}: ${w.path}`,`${c['diagnostics.bind']}: ${w.bind}`,`${c['diagnostics.token']}: ${w.tokenFile||c['diagnostics.local']}`];rows($('diagnostics-body'),values.map(x=>node('div','',x)));
   const entries=await request('diagnostics/ax25');
   const body=$('diagnostics-body');
@@ -1240,7 +1249,6 @@ async function loadDiagnostics(){ensureDiagnostics();const [s,w,b]=await Promise
     body.append(details);
   }
 }
-ensureDiagnostics();
 document.querySelector('#config-import')?.addEventListener('click',()=>{$('config-file')?.click();});
 document.querySelector('#config-file')?.addEventListener('change',async event=>{const file=event.target.files?.[0];if(!file)return;try{await ensureStationSettingsLoaded();importConfigForm(await file.text());$('config-text').value=settingsConfigText();toast('Zaimportowano konfigurację do formularza. Sprawdź ją i kliknij „Zapisz ustawienia”.');}catch(exception){error(exception);}finally{event.target.value='';}});
 function ensureStatsView(){if(!state.statsEnabled||$('view-stats'))return;const metrics=document.querySelector('.metrics');if(!metrics)return;const nav=node('button','nav');nav.dataset.view='stats';nav.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#chart-line"></use></svg> Statystyki';nav.addEventListener('click',()=>showView('stats'));const view=node('section','view');view.id='view-stats';view.hidden=true;const panel=node('section','panel stats-view-panel');panel.innerHTML='<div class="panel-head"><div><h2>Statystyki stacji</h2><span class="tag">LIVE</span></div><span class="hint-inline">Historia ostatnich 30 dni</span></div><div class="stats-content"><section id="stats-days" class="stats-block"></section><section id="stats-stations" class="stats-block"></section><section id="stats-interfaces" class="stats-block"></section></div>';metrics.hidden=false;panel.insertBefore(metrics,panel.querySelector('.stats-content'));view.append(panel);document.querySelector('main').append(view);document.querySelector('nav').insertBefore(nav,document.querySelector('[data-view="settings"]')||document.querySelector('[data-view="monitor"]')||document.querySelector('[data-view="heard"]'));}
@@ -1358,6 +1366,15 @@ const importConfigFormBase=importConfigForm;
 importConfigForm=function(text){importConfigFormBase(text);checked('settings-modulo-128',text.split(/\r?\n/).some(line=>line.trim()==='ax25_modulo_128=true'));};
 
 // Keep all form examples neutral; real station data comes only from the user's profile.
+function sanitizePublicExamples(){
+  document.querySelectorAll('.settings-form input[placeholder],.settings-form textarea[placeholder]')
+    .forEach(input=>input.removeAttribute('placeholder'));
+  document.querySelectorAll('input[placeholder]').forEach(input=>{
+    input.placeholder=input.placeholder.replace(/SR5DDD-10/g,'RMS-1').replace(/SR5DDD-1/g,'N0CALL-1');
+  });
+}
+sanitizePublicExamples();
+new MutationObserver(sanitizePublicExamples).observe(document.body,{childList:true,subtree:true});
 
 async function testNotificationChannel(channel){
 @@station
@@ -1532,24 +1549,23 @@ function settingsTabItemsSeparated(){
   if(!form)return[];
 @@station
   const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch'],notifications:['settings.notifications','Powiadomienia'],application:['settings.application','Aplikacja'],web:['settings.web','WWW']};
-  const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25','notifications','application','web'];
+  const order=['station','beacon','mailbox','yapp','messages','interfaces','ax25','notifications','application','web'];
 @@terminal
-  const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch'],application:['settings.application','Aplikacja'],web:['settings.web','WWW']};
-  const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25','application','web'];
+  const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch'],notifications:['settings.notifications','Powiadomienia'],application:['settings.application','Aplikacja'],web:['settings.web','WWW']};
+  const order=['station','beacon','mailbox','yapp','messages','interfaces','ax25','notifications','application'];
 @@end
   const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];
   return order.map(type=>{
     const element=sections.find(section=>section.dataset.settingsKey===type);
     if(!element)return null;
 @@station
-    if(type==='application')return null;
     if(type==='web'&&(settingsDesktopRuntime()||state.webDetails?.webPanel===false))return null;
 @@terminal
     if(type==='web')return null;
 @@end
     const [key,fallback]=labels[type];
 @@station
-    return {element,key,fallback,section:type!=='application'};
+    return {element,key,fallback,section:true};
 @@terminal
     return {element,key,fallback,section:true};
 @@end
@@ -1559,6 +1575,8 @@ function settingsTabItemsSeparated(){
 settingsTabItems=settingsTabItemsSeparated;
 staticTranslations['Uruchamianie']='Startup';
 @@station
+helpDescriptions.application={pl:{title:'Aplikacja',summary:'Język interfejsu, konfiguracja i diagnostyka stacji.',items:['Eksport zapisuje konfigurację do pliku .conf.','Import wczytuje plik do formularza; sprawdź ustawienia i kliknij Zapisz.','Rozwiń Diagnostykę, aby sprawdzić stan stacji i zdarzenia AX.25.']},en:{title:'Application',summary:'Interface language, configuration and station diagnostics.',items:['Export saves configuration to a .conf file.','Import loads a file into the form; review the settings and click Save.','Expand Diagnostics to inspect station status and AX.25 events.']}};
+helpOptionDetails.application={pl:['Wybór języka działa od razu.'],en:['Language changes apply immediately.']};
 helpDescriptions.notifications={pl:{title:'Powiadomienia',summary:'Kanały i dźwięki powiadomień.',items:['Centrum powiadomień jest dostępne w panelu WWW.','UPR Station udostępnia Telegram i dźwięk w przeglądarce.']},en:{title:'Notifications',summary:'Notification channels and sounds.',items:['Notification center is available in the web panel.','UPR Station provides Telegram and browser audio.']}};
 helpDescriptions.web={pl:{title:'WWW',summary:'Panel WWW, dostęp operatora i ustawienia serwera.',items:['Desktop korzysta z lokalnego, dynamicznie wybranego portu.','Wariant server używa skonfigurowanego adresu, domyślnie portu 8080.','Ustawienia obecności i heartbeat dotyczą komunikacji panelu z backendem.']},en:{title:'Web',summary:'Web panel, operator access and server settings.',items:['Desktop uses a local dynamically selected port.','The server variant uses the configured address, port 8080 by default.','Presence and heartbeat settings control panel-to-backend communication.']}};
 helpDescriptions.mqtt={pl:{title:'MQTT',summary:'Bezpieczna publikacja statusu stacji do brokera MQTT.',items:['MQTT nie wymaga bota — potrzebny jest broker, np. Mosquitto lub broker Home Assistant.','Włącz MQTT dopiero po wpisaniu adresu brokera oraz opcjonalnych danych użytkownika.','Przycisk „Wyślij Home Assistant Discovery” publikuje konfigurację encji jednorazowo; po zmianie prefiksu lub znaku stacji użyj go ponownie.','Aplikacja publikuje tylko status aplikacji, TNC i MHeard; nie odbiera poleceń MQTT.']},en:{title:'MQTT',summary:'Secure publication of station status to an MQTT broker.',items:['MQTT does not use a bot — it requires a broker such as Mosquitto or a Home Assistant broker.','Enable MQTT after entering the broker address and optional credentials.','The “Send Home Assistant Discovery” button publishes entity configuration once; use it again after changing the prefix or station callsign.','The application publishes only application status, TNC and MHeard; it does not accept MQTT commands.']}};
@@ -1566,10 +1584,52 @@ splitApplicationAndWebSettings();
 ensureMqttSettingsPanel();
 @@terminal
 helpDescriptions.notifications={pl:{title:'Powiadomienia',summary:'Kanały i dźwięki powiadomień.',items:['UPR Terminal udostępnia dymki systemowe.','Dźwięk jest odtwarzany przez natywną aplikację.']},en:{title:'Notifications',summary:'Notification channels and sounds.',items:['UPR Terminal provides system notifications.','Sound is played by the native application.']}};
-helpDescriptions.application={pl:{title:'Aplikacja',summary:'Ustawienia UPR Terminal.',items:['Autostart uruchamia terminal po zalogowaniu do systemu.','Zmiana autostartu jest zapisywana automatycznie, bez restartu.']},en:{title:'Application',summary:'UPR Terminal settings.',items:['Autostart launches the terminal after signing in to the system.','Autostart changes are saved automatically, without restarting.']}};
+helpDescriptions.application={pl:{title:'Aplikacja',summary:'Język, konfiguracja i diagnostyka UPR Terminal.',items:['Autostart uruchamia terminal po zalogowaniu do systemu.','Import wczytuje plik .conf do formularza; sprawdź ustawienia i kliknij Zapisz.','Rozwiń Diagnostykę, aby sprawdzić stan aplikacji.']},en:{title:'Application',summary:'UPR Terminal language, configuration and diagnostics.',items:['Autostart launches the terminal after signing in to the system.','Import loads a .conf file into the form; review the settings and click Save.','Expand Diagnostics to inspect application status.']}};
+helpOptionDetails.application={pl:['Wybór języka i zmiana autostartu działają od razu.'],en:['Language and autostart changes apply immediately.']};
 organizeApplicationSettings();
 
 @@end
+
+function organizeApplicationTools(){
+  const form=document.querySelector('.settings-form');
+  const content=form?.querySelector(':scope > .panel-content');
+  if(!content||content.dataset.applicationToolsReady==='true')return;
+  let application=content.querySelector(':scope > .form-section[data-settings-key="application"]');
+  if(!application){
+    application=node('div','form-section');
+    application.dataset.settingsKey='application';
+    application.innerHTML='<h3>Aplikacja</h3>';
+    content.querySelector(':scope > .form-section[data-settings-key="web"]')?.before(application);
+  }
+@@station
+  // Station already has a separate notifications section.
+@@terminal
+  const notifications=node('div','form-section');
+  notifications.dataset.settingsKey='notifications';
+  notifications.innerHTML='<h3>Powiadomienia</h3>';
+  application.before(notifications);
+  [...application.querySelectorAll('.settings-collapsible')]
+    .filter(card=>card.querySelector('.notification-settings'))
+    .forEach(card=>notifications.append(card));
+@@end
+  const language=$('settings-language')?.closest('label');
+  if(language){
+    let grid=application.querySelector(':scope > .form-grid');
+    if(!grid){grid=node('div','form-grid application-preferences');application.querySelector('h3')?.after(grid);}
+    grid.append(language);
+  }
+  const transfer=node('div','settings-transfer');
+  transfer.innerHTML='<h4 id="settings-transfer-title"></h4><p id="settings-transfer-help" class="section-help"></p>';
+  const buttons=node('div','actions');
+  buttons.append($('config-export'),$('config-import'));
+  transfer.append(buttons);
+  application.append(transfer);
+  const advanced=content.querySelector(':scope > .advanced-config');
+  if(advanced)application.append(advanced);
+  content.dataset.applicationToolsReady='true';
+}
+organizeApplicationTools();
+ensureDiagnostics();
 
 ensureSettingsTabs(true);
 staticTranslations['Przechowywanie historii statystyk']='Statistics history retention';staticTranslations['Ciągły']='Continuous';staticTranslations['7 dni']='7 days';staticTranslations['30 dni']='30 days';staticTranslations['90 dni']='90 days';staticTranslations['365 dni']='365 days';

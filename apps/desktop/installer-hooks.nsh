@@ -2,6 +2,26 @@
 ; Copyright 2026 UltimatePR Station contributors. Adapted for UPR Terminal.
 ; Keep the old installation directory when the default new directory was selected.
 ; No user data or installed files are deleted by this migration.
+; Tauri's upgrade page selects "uninstall first" by default. For an older
+; current-user NSIS installation, select the in-place option instead. Keep
+; Tauri's normal choices for a same-version reinstall or a downgrade.
+!macro NSIS_HOOK_PREFINISHPAGE
+Function .onGUIInit
+  Push $R0
+  Push $R1
+  ReadRegStr $R0 HKCU "${UNINSTKEY}" "DisplayVersion"
+  ${If} $R0 != ""
+    nsis_tauri_utils::SemverCompare "${VERSION}" $R0
+    Pop $R1
+    ${If} $R1 = 1
+      StrCpy $ReinstallPageCheck 2
+    ${EndIf}
+  ${EndIf}
+  Pop $R1
+  Pop $R0
+FunctionEnd
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   Push $R0
   Push $R1
