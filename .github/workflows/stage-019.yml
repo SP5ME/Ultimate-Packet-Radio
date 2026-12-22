@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: Stage UPR v0.1.9 assets
+on:
+  push:
+    branches: [release/stage-019]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE: fb06f2acb13e27891728952ee2507de510e48044
+      BUILD: fb06f2acb13e27891728952ee2507de510e48044
+      TAG: v0.1.9
+    steps:
+      - name: Require successful builds from release source
+        run: |
+          for id in 51038960772 51038960778 51038960776 51038960777; do
+            for i in {1..240}; do
+              gh api "repos/$GH_REPO/actions/runs/$id" > run.json
+              jq -e '.head_sha==env.SOURCE and .head_branch=="main" and .event=="push" and .head_repository.full_name==env.GH_REPO' run.json
+              if jq -e '.status=="completed"' run.json >/dev/null; then break; fi
+              sleep 15
+            done
+            jq -e '.conclusion=="success"' run.json
+          done
+      - name: Verify artifact digests and package contents
+        run: |
+          mkdir dist
+          for id in 51038960776 51038960777; do
+            gh api "repos/$GH_REPO/actions/runs/$id/artifacts" --jq '.artifacts[]|[.id,.name,.digest]|@tsv' > list
+            while read -r artifact name digest; do
+              gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > bundle.zip
+              echo "${digest#sha256:}  bundle.zip" | sha256sum -c -
+              case "$name" in
+                terminal-Windows-X64-$BUILD) unzip -p bundle.zip '*-setup.exe' > dist/UPR-Terminal-Windows-x64-setup.exe ;;
+                terminal-macOS-ARM64-$BUILD) unzip -p bundle.zip '*.dmg' > dist/UPR-Terminal-macOS-arm64.dmg ;;
+                terminal-Linux-X64-$BUILD) unzip -p bundle.zip '*.deb' > dist/upr-terminal-linux-amd64.deb ;;
+                terminal-source-$BUILD) unzip -p bundle.zip terminal-source.tar.gz > dist/terminal-source.tar.gz ;;
+                upr-station-linux-*-$BUILD)
+                  arch=${name#upr-station-linux-}
+                  dir=upr-station-${arch%-$BUILD}
+                  unzip -p bundle.zip "$dir.tar.gz" > "dist/$dir.tar.gz"
+                  unzip -p bundle.zip "$dir.tar.gz.sha256" | (cd dist && sha256sum -c -)
+                  tar -xzf "dist/$dir.tar.gz"
+                  (cd "$dir" && sha256sum -c SHA256SUMS && grep -F "$BUILD" BUILD.txt && grep -F 'UPR Station 0.1.9' BUILD.txt && test -d source/vendor && test -d notices && test -f source/LICENSE)
+                  ;;
+                *) echo "Unexpected artifact: $name" >&2; exit 1 ;;
+              esac
+            done < list
+          done
+          tar -xzf dist/terminal-source.tar.gz
+          test -f src/LICENSE
+          test -d src/apps/desktop/vendor
+          (cd src/apps/desktop && cargo metadata --format-version 1 --frozen >/dev/null)
+          grep -F 'version = "0.1.9"' src/crates/upr-runtime/Cargo.toml
+          grep -F 'version = "0.1.9"' src/apps/desktop/Cargo.toml
+          file dist/*.exe | grep PE32
+          test "$(dpkg-deb -f dist/*.deb Version)" = 0.1.9
+          test "$(dpkg-deb -f dist/*.deb Architecture)" = amd64
+          test "$(tail -c512 dist/*.dmg | head -c4)" = koly
+          cd dist
+          test "$(ls | wc -l)" = 7
+          sha256sum * > SHA256SUMS
+      - name: Publish verified packages
+        run: |
+          release="repos/$GH_REPO/releases/tags/$TAG"
+          gh api "$release" > draft.json
+          jq -e '.draft and .tag_name==env.TAG and .target_commitish==env.SOURCE and (.assets|length)==0' draft.json
+          gh release upload "$TAG" dist/*
+          gh api "$release" > staged.json
+          jq -r '.assets[]|select(.state=="uploaded")|.name' staged.json | sort > uploaded
+          ls dist | sort > expected
+          diff -u expected uploaded
+          jq -r '.assets[]|[.digest,.name]|@tsv' staged.json | while IFS=$'\t' read -r digest name; do
+            test "${digest#sha256:}" = "$(sha256sum "dist/$name" | cut -d' ' -f1)"
+          done
+          gh release edit "$TAG" --draft=false --latest
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
