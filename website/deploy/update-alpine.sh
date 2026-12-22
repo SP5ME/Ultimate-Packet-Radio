@@ -30,7 +30,7 @@ if tar -tzf "$work/site-bundle.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
 fi
 install -d -m 700 "$work/unpacked"
 tar -xzf "$work/site-bundle.tar.gz" -C "$work/unpacked"
-[ -f "$work/unpacked/site/index.html" ] && [ -f "$work/unpacked/site/en/index.html" ] && [ -f "$work/unpacked/manifest.txt" ] || {
+[ -f "$work/unpacked/site/index.html" ] && [ -f "$work/unpacked/site/en/index.html" ] && [ -f "$work/unpacked/site/pl/index.html" ] && [ -f "$work/unpacked/manifest.txt" ] || {
     echo 'Incomplete website bundle' >&2; exit 1;
 }
 
@@ -76,8 +76,11 @@ for manifest in "$work"/manifests/*/*/SHA256SUMS; do
     install -m 644 "$manifest" "$root/downloads/$product/$version/SHA256SUMS"
 done
 
+find "$work/unpacked/site" -type d -exec chmod 755 {} +
+find "$work/unpacked/site" -type f -exec chmod 644 {} +
 cp -a "$work/unpacked/site/." "$root/"
 cmp "$work/unpacked/site/index.html" "$root/index.html"
 cmp "$work/unpacked/site/en/index.html" "$root/en/index.html"
+cmp "$work/unpacked/site/pl/index.html" "$root/pl/index.html"
 printf '%s\n' "$expected" > "$state/current.sha256"
 echo "Website and release files updated: $expected"

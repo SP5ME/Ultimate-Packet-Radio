@@ -1,6 +1,6 @@
 # Strona Ultimate Packet Radio
 
-Statyczna strona Astro. Wersja polska działa pod `/`, angielska pod `/en/`. Strona nie potrzebuje procesu Node.js na Nginx.
+Statyczna strona Astro. Angielska wersja działa pod `/` i `/en/`, polska pod `/pl/`. Na stronie wejściowej `/` Nginx kieruje przeglądarki z polskim językiem głównym do `/pl/`; pozostałym pokazuje angielski. Ręczny wybór `/en/` lub `/pl/` nie jest przekierowywany. Strona nie używa ciasteczek ani JavaScriptu do wyboru języka i nie potrzebuje procesu Node.js na Nginx.
 
 ## Budowanie
 
@@ -44,10 +44,12 @@ cd /root
 curl -q --proto '=https' --proto-redir '=https' -fsSLo site-bundle.sha256 https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/website-deploy/site-bundle.sha256
 curl -q --proto '=https' --proto-redir '=https' -fsSLo site-bundle.tar.gz https://raw.githubusercontent.com/SP5ME/Ultimate-Packet-Radio/website-deploy/site-bundle.tar.gz
 sha256sum -c site-bundle.sha256
-tar -xzf site-bundle.tar.gz update-alpine.sh upr-website.cron
+tar -xzf site-bundle.tar.gz update-alpine.sh upr-website.cron nginx-alpine.conf
 install -m 755 update-alpine.sh /usr/local/sbin/upr-website-update
 install -m 755 upr-website.cron /etc/periodic/15min/upr-website
 /usr/local/sbin/upr-website-update
+install -m 644 nginx-alpine.conf /etc/nginx/http.d/upr-site.conf
+nginx -t && rc-service nginx reload
 rc-update add crond default
 rc-service crond start
 ```
@@ -58,7 +60,7 @@ Log zadania jest w `/var/log/upr-website-update.log`. Paczka jest pobierana z pu
 
 1. Zbuduj stronę i prześlij **zawartość** `dist/` na serwer, np. do `/var/www/upr-site/`. W katalogu głównym muszą znaleźć się `index.html` i `en/index.html`.
 2. W istniejącym bloku HTTPS swojej domeny zastosuj [`deploy/nginx-site.conf`](deploy/nginx-site.conf). Plik zawiera dyrektywy dla dedykowanego vhosta, bez certyfikatów i nazwy domeny. Ustaw `root` na katalog z zawartością `dist/`, a konto procesów Nginx pozostaw z prawem odczytu. Do katalogu publicznego przesyłaj tylko wynik budowania.
-3. Jeżeli zmieniasz konfigurację Nginx, sprawdź ją przez `nginx -t`, a następnie przeładuj Nginx zgodnie z systemem gościa. Otwórz domenę w przeglądarce i sprawdź trasę angielską `/en/`.
+3. Jeżeli zmieniasz konfigurację Nginx, sprawdź ją przez `nginx -t`, a następnie przeładuj Nginx zgodnie z systemem gościa. Otwórz domenę w przeglądarce i sprawdź trasy `/en/` i `/pl/`.
 4. Po podpięciu pobrań trzymaj instalatory i źródła poza katalogiem `dist/`, pod osobnym katalogiem lub vhostem pobrań. Dzięki temu kolejna publikacja strony nie nadpisze paczek.
 
 Ta procedura służy do pierwszego wdrożenia lub awaryjnej aktualizacji ręcznej. Późniejsze publikacje obsługuje automatyzacja opisana wyżej. Ustawienia TLS, DNS i ścieżki dopasuj w istniejącej konfiguracji serwera.
@@ -79,6 +81,8 @@ rc-update add nginx default
 rc-service nginx start
 curl -fsS http://127.0.0.1:8088/ >/dev/null
 curl -fsS http://127.0.0.1:8088/en/ >/dev/null
+curl -fsS http://127.0.0.1:8088/pl/ >/dev/null
+curl -fsSI -H 'Accept-Language: pl-PL,pl;q=0.9,en;q=0.8' http://127.0.0.1:8088/ | grep -i 'Location: /pl/'
 ```
 
 W Proxy Managerze ustaw **Scheme** `http`, **Forward Hostname / IP** na prywatny adres Alpine i **Forward Port** na `8088`. Certyfikat i przekierowanie HTTPS skonfiguruj w Proxy Managerze. Port `8088` udostępnij w sieci tylko Proxy Managerowi; nie przekierowuj go z routera na Internet. Przyciski pobierania włączaj dopiero po wgraniu zweryfikowanych paczek.
@@ -97,7 +101,7 @@ W **Hosts → Proxy Hosts → Add Proxy Host** ustaw:
 
 Kieruj publiczny DNS do Proxy Managera. Port serwera plików powinien być dostępny dla Proxy Managera w prywatnej sieci. Panel administracyjny Proxy Managera i panel UPR Station pozostają osobnymi usługami.
 
-Po zapisaniu otwórz `https://TWOJA_DOMENA/` i `/en/`. Poleceniem `curl -I https://TWOJA_DOMENA/` sprawdź, czy przez proxy przechodzą `Content-Security-Policy` i `X-Content-Type-Options`. Późniejsze aktualizacje strony polegają na wymianie zawartości katalogu serwowanego przez prywatny Nginx.
+Po zapisaniu otwórz `https://TWOJA_DOMENA/`, `/en/` i `/pl/`. Poleceniem `curl -I https://TWOJA_DOMENA/` sprawdź, czy przez proxy przechodzą `Content-Security-Policy`, `X-Content-Type-Options` i `Vary: Accept-Language`. Późniejsze aktualizacje treści strony polegają na wymianie zawartości katalogu serwowanego przez prywatny Nginx. Zmiany konfiguracji Nginx wymagają osobnego przeładowania usługi.
 
 ## Bezpieczeństwo publikacji
 

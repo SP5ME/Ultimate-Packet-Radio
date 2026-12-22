@@ -6,7 +6,7 @@ import { downloadsEnabled, downloadUrl, history, products, repository } from '..
 
 const { lang } = Astro.props as { lang: Language };
 const text = copy[lang];
-const home = lang === 'pl' ? '/' : '/en/';
+const home = lang === 'pl' ? '/pl/' : '/en/';
 const english = lang === 'en';
 const sections = ['products', 'install', 'downloads', 'changelog'];
 const releaseTag = (id: string) => `v${products.find((product) => product.id === id)?.version}`;
@@ -21,8 +21,9 @@ const formatDate = (date: string) => new Intl.DateTimeFormat(lang === 'pl' ? 'pl
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={text.description} />
     <meta name="theme-color" content="#101512" />
-    <link rel="alternate" hreflang="pl" href="/" />
+    <link rel="alternate" hreflang="pl" href="/pl/" />
     <link rel="alternate" hreflang="en" href="/en/" />
+    <link rel="alternate" hreflang="x-default" href="/" />
     <link rel="icon" href="/upr-logo.png" type="image/png" />
     <title>Ultimate Packet Radio | UPR Terminal &amp; Station</title>
   </head>
@@ -38,7 +39,7 @@ const formatDate = (date: string) => new Intl.DateTimeFormat(lang === 'pl' ? 'pl
           {text.nav.map((label, index) => <a href={`#${sections[index]}`}>{label}</a>)}
         </nav>
         <nav class="languages" aria-label={english ? 'Language' : 'Język'}>
-          <a href="/" lang="pl" hreflang="pl" aria-current={lang === 'pl' ? 'page' : undefined}>PL</a>
+          <a href="/pl/" lang="pl" hreflang="pl" aria-current={lang === 'pl' ? 'page' : undefined}>PL</a>
           <a href="/en/" lang="en" hreflang="en" aria-current={lang === 'en' ? 'page' : undefined}>EN</a>
         </nav>
       </div>
