@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.1.9
+
+- **Terminal, Station** — Uporządkowano zakładki ustawień: interfejsy TNC są przed AX.25, powiadomienia pozostają rozwinięte, a pola wyboru mają jednolity kolor. Język, import i eksport konfiguracji oraz diagnostyka są w zakładce Aplikacja. / Settings tabs now place TNC interfaces before AX.25, show notification controls without collapsing, and use one checkbox color. Language, configuration import and export, and diagnostics are in Application.
+- **Terminal** — Instalator Windows domyślnie wybiera aktualizację bez odinstalowania starszej wersji. / The Windows installer defaults to upgrading an older installation in place.
+- **Terminal, Station** — Zachowano obsługę istniejących konfiguracji z `check_updates`. / Existing configurations containing `check_updates` remain supported.
+
 ## v0.1.8
 
 - **Station** — Świeża instalacja udostępnia panel lokalnie i używa `admin` / `packet` bez wymuszania zmiany hasła. Aktualizacja zachowuje konto i adres nasłuchu. / A fresh installation binds the panel to loopback and uses `admin` / `packet` with optional password changes. Updates keep the existing account and bind address.

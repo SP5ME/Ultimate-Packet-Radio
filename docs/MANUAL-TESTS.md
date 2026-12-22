@@ -16,13 +16,15 @@ W zgłoszeniu podaj produkt, commit lub nazwę pakietu, system, TNC i firmware, 
 
 ## Station
 
-[Pakiety Linux i usługa](../packaging/station/README.md) obejmują x86_64, ARM64 i ARMv7 hard-float. Z katalogu projektu można też uruchomić `cargo run --locked -p upr-station`. Domyślny adres to http://127.0.0.1:8080. Pierwsze logowanie wymaga nazwy admin i losowego hasła z data/operator.initial. Zmień je na własne (12–1024 bajtów). Stare hasło domyślne zostaje zastąpione losowym. Inne stare skróty migrują do Argon2id przy poprawnym logowaniu. Zachowaj kopię sprzed migracji.
+[Pakiety Linux i usługa](../packaging/station/README.md) obejmują x86_64, ARM64 i ARMv7 hard-float. Z katalogu projektu można też uruchomić `cargo run --locked -p upr-station`. Domyślny adres to http://127.0.0.1:8080. Przy świeżej instalacji zaloguj się jako `admin` z hasłem `packet`. Aktualizacja zachowuje dotychczasowe konto i hasło. Możesz zmienić hasło na własne (12–1024 bajtów). Inne stare skróty migrują do Argon2id przy poprawnym logowaniu. Zachowaj kopię sprzed migracji.
 
 Do pracy zdalnej użyj tunelu SSH opisanego w instrukcji pakietu. Wbudowany HTTP nie szyfruje danych. Przy nasłuchu poza loopback logowanie jest obowiązkowe, token API musi mieć przynajmniej 32 znaki. Nie udostępniaj portu w Internecie. Sprawdź odmowę dostępu do /api/state bez logowania, zmianę hasła, wylogowanie i zachowanie ustawień po restarcie. MQTT i Telegram testuj tylko z własnym brokerem i botem, po świadomym włączeniu.
 
 ## Terminal
 
 Wybierz [instalator desktopowy](../apps/desktop/README.md) oraz terminal-source z tego samego przebiegu Actions. Wersje testowe są niepodpisane. Terminal uruchamia własny silnik. Sprawdź konfigurację na osobnym profilu, autostart, powiadomienia i dźwięk. Zamknięcie okna może pozostawić proces w zasobniku. Zakończ go z menu aplikacji.
+
+Na Windows uruchom instalator 0.1.9 przy zainstalowanej wersji 0.1.5 lub 0.1.7. Sprawdź, czy domyślnie zaznaczono „Nie odinstalowuj”, a po aktualizacji program uruchamia się z dotychczasowym profilem i ustawieniami. Osobno sprawdź ponowne uruchomienie instalatora tej samej wersji oraz odmowę instalacji starszej wersji.
 
 ## Radio
 

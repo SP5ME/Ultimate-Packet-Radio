@@ -695,7 +695,7 @@ version = "0.1.0"
 
 [[package]]
 name = "upr-runtime"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "argon2",
  "getrandom 0.3.4",
@@ -712,7 +712,7 @@ dependencies = [
 
 [[package]]
 name = "upr-station"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "upr-runtime",
 ]
