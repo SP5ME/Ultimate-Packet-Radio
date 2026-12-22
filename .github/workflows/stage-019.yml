@@ -70,7 +70,7 @@ jobs:
           sha256sum * > SHA256SUMS
       - name: Publish verified packages
         run: |
-          release="repos/$GH_REPO/releases/tags/$TAG"
+          release="repos/$GH_REPO/releases/492662324"
           gh api "$release" > draft.json
           jq -e '.draft and .tag_name==env.TAG and .target_commitish==env.SOURCE and (.assets|length)==0' draft.json
           gh release upload "$TAG" dist/*
