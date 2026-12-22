@@ -1283,7 +1283,7 @@ function settingsTabItemsSeparated(){
   const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch'],notifications:['settings.notifications','Powiadomienia'],application:['settings.application','Aplikacja'],web:['settings.web','WWW']};
   const order=['station','beacon','mailbox','yapp','messages','ax25','notifications','application','web','interfaces'];
 @@terminal
-  const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch'],application:['settings.application','Aplikacja'],web:['settings.web','WWW']};
+  const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch'],notifications:['settings.notifications','Powiadomienia'],application:['settings.application','Aplikacja'],web:['settings.web','WWW']};
   const order=['station','beacon','mailbox','yapp','messages','ax25','notifications','application','interfaces'];
 @@end
   const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];
