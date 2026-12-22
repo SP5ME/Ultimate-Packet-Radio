@@ -8,6 +8,7 @@ pub mod digipeat;
 pub mod i18n;
 pub use upr_engine::kiss;
 pub mod link;
+mod mail_beacon;
 pub mod mailbox;
 pub mod mheard;
 #[cfg(feature = "station")]
@@ -18,6 +19,7 @@ pub mod storage;
 #[cfg(feature = "station")]
 pub mod telegram;
 pub mod transport;
+mod update;
 pub mod yapp;
 
 #[cfg(test)]

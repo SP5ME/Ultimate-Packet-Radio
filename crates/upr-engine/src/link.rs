@@ -260,13 +260,20 @@ impl Engine {
             .map(Peer::snapshot)
     }
     fn create(&mut self, r: Route, remote: Address) -> Result<Peer, Error> {
+        if remote == self.local {
+            return Err(Error::Configuration);
+        }
+        self.new_peer(r, remote)
+    }
+
+    fn new_peer(&mut self, r: Route, remote: Address) -> Result<Peer, Error> {
         let binding = self
             .routes
             .iter()
             .find(|b| b.route == r)
             .ok_or(Error::Stale)?;
         let cfg = binding.config.ok_or(Error::Stale)?;
-        if remote.ssid > 15 || remote == self.local {
+        if remote.ssid > 15 {
             return Err(Error::Configuration);
         }
         self.next = self.next.checked_add(1).ok_or(Error::Full)?;
@@ -514,13 +521,83 @@ impl Engine {
         Ok(p.out)
     }
     pub fn test(&mut self, r: Route, remote: Address, info: &[u8]) -> ResultSet {
-        let mut p = self.create(r, remote)?;
+        self.test_via(r, remote, info, vec![])
+    }
+    pub fn test_via(
+        &mut self,
+        r: Route,
+        remote: Address,
+        info: &[u8],
+        path: Vec<ax25::Hop>,
+    ) -> ResultSet {
+        self.validate_path(r, &path)?;
+        // A routed self-probe is a single TEST command, never a session.
+        if remote == self.local && (path.is_empty() || path.iter().any(|h| h.address == self.local))
+        {
+            return Err(Error::Configuration);
+        }
+        let mut p = self.new_peer(r, remote)?;
+        p.path = path;
         if p.cfg.revision == Revision::V20 || info.len() > 1024 {
             return Err(Error::Configuration);
         }
         p.tx(Command, true, Test(info));
         Ok(p.out)
     }
+    /// Optional feedback for buffered transports. Supply the one-based FIFO
+    /// record number for each queued Tx, before the next tick.
+    pub fn queued(&mut self, route: Route, bytes: &[u8], record: u64) {
+        let Ok((remote, source)) = Codec::addresses(bytes) else {
+            return;
+        };
+        if source != self.local {
+            return;
+        }
+        let Some(i) = self.index(route, remote) else {
+            return;
+        };
+        let p = &mut self.peers[i];
+        let codec = Codec {
+            revision: p.cfg.revision,
+            modulo: p.s.rx.modulo,
+            max_info: p.s.tx.n1,
+        };
+        let Ok(f) = codec.decode(bytes) else { return };
+        match (p.s.state, f.body) {
+            (Connected | Recovery, Information { ns, .. }) => {
+                let index = usize::from(p.distance(p.s.va, ns));
+                if let Some((_, ticket)) = p.flight.get_mut(index) {
+                    *ticket = record;
+                }
+            }
+            (Connecting, Sabm | Sabme) | (Closing, Disc) | (FrameReject(_), Frmr(_)) => {
+                p.control_write = record
+            }
+            (Recovery, Supervision { .. }) if f.role == Command && f.poll_final => {
+                p.control_write = record
+            }
+            _ => {}
+        }
+    }
+
+    /// The OS accepted records through this number. This is not an AX.25 ACK.
+    pub fn written(&mut self, route: Route, through: u64) {
+        for p in self.peers.iter_mut().filter(|p| p.route == route) {
+            let waiting = p.waiting_write();
+            if p.control_write <= through {
+                p.control_write = 0;
+            }
+            for (_, ticket) in &mut p.flight {
+                if *ticket <= through {
+                    *ticket = 0;
+                }
+            }
+            if waiting && !p.waiting_write() {
+                p.arm(self.now);
+            }
+        }
+    }
+
     /// Timestamp an input batch before processing available TNC bytes. Call
     /// tick(now) afterwards so an ACK read at T1 takes precedence over a retry.
     pub fn set_time(&mut self, now: u64) -> Result<(), Error> {
@@ -558,11 +635,16 @@ struct Peer {
     busy: bool,
     reject: bool,
     // The oldest unacknowledged I is VA. New data never overwrites it.
-    flight: VecDeque<Unit>,
+    // Zero means the whole record has reached the stream (or synchronous output).
+    flight: VecDeque<(Unit, u64)>,
+    control_write: u64,
     queue: VecDeque<(u8, Vec<u8>, usize)>,
     parts: VecDeque<Unit>,
     gaps: Vec<(u8, Unit)>,
     deadline: u64,
+    t1_started: Option<u64>,
+    smoothed_rtt: Option<u64>,
+    next_t1: u64,
     c5: C5,
     assembly: Reassembler,
     ui: Reassembler,
@@ -579,7 +661,7 @@ impl Peer {
             + self
                 .parts
                 .iter()
-                .chain(&self.flight)
+                .chain(self.flight.iter().map(|(unit, _)| unit))
                 .map(|(_, b)| b.len())
                 .sum::<usize>();
         Snapshot {
@@ -656,10 +738,14 @@ impl Peer {
             busy: false,
             reject: false,
             flight: VecDeque::new(),
+            control_write: 0,
             queue: VecDeque::new(),
             parts: VecDeque::new(),
             gaps: vec![],
             deadline: now,
+            t1_started: None,
+            smoothed_rtt: None,
+            next_t1: 0,
             c5: C5::default(),
             assembly: make(),
             ui: make(),

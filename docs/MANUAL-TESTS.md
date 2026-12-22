@@ -45,3 +45,12 @@ Maksymalnie 8 klientów na interfejs. Wirtualny port 0 odpowiada skonfigurowanem
 Po bezczynności sprawdź komunikaty rozłączenia w rozmowie. W Diagnostyce kliknij Odśwież i rozwiń wpis AX.25. Zachowywanych jest do 100 ostatnich zdarzeń w pamięci. KISS RX +N oznacza liczbę błędów dekodera KISS w danym odczycie. RX AX.25 HEX przedstawia bajty po usunięciu opakowania KISS, do pierwszego oktetu sterującego włącznie.
 
 Zanotuj wersję Ferrite i czas UTC. Porównaj tę samą ramkę z niezależnym odbiorem radiowym, zwłaszcza bity C/R i DM (0F). Przy różnicy sprawdź również surowy strumień KISS przed dekodowaniem. Powtórz próbę z innym TNC. Bez porównania nie można wskazać źródła rozbieżności. Rozłączenie BBS po bezczynności nie przesądza o przyczynie resetu.
+
+### Mail Beacon
+
+- Na odbiorcy ustaw własny znak i kanały powiadomień w kategorii MailBox. Odbiór działa przy wyłączonej lokalnej skrzynce. Ramka UI z PID F0 do `MAIL` z własnym znakiem na liście pokazuje nadawcę BBS w Terminalu. Powtórzenie z tego BBS, również na innym interfejsie, odświeża wpis. Wpis znika po 30 minutach ciszy. Powiadomienie dla danego BBS pojawia się raz na uruchomienie UPR i znak operatora. Sprawdź ponowny beacon po 45 minutach. Wpis wraca bez kolejnego dźwięku. Po osiągnięciu limitu 256 nadawców UPR pokazuje kolejne wpisy bez powiadomień. Znak bez SSID pasuje do własnego znaku bazowego. Jawny SSID musi się zgadzać.
+- Przycisk **Połącz z BBS** otwiera okno połączenia. Jeśli interfejs odbiorczy jest dostępny, okno uzupełnia także powrotną trasę przez przekaźniki. Operator zatwierdza nadanie.
+- Na nadawcy włącz MailBox oraz rozgłaszanie MAIL. Wybierz interfejsy i trasę w ustawieniach beaconu. Domyślne `Mail For:` możesz zmienić. Nagłówek przy odbiorze może kończyć się dwukropkiem lub końcem wiersza. Ramki przenoszą znaki odbiorców nieprzeczytanych wiadomości osobistych i ruchu. Każda część listy ma osobny nagłówek, bez tematu i treści wiadomości. Znaki odbiorców będą widoczne na kanale radiowym.
+- Okres pochodzi z ustawień beaconu. Pierwsze ogłoszenie i ponowne odliczanie po ręcznym beaconie stacji zaczynają się po połowie okresu. Opcja ogłaszania nowej poczty uruchamia wcześniejszą próbę z opóźnieniem i odstępem co najmniej minuty po poprzedniej liście. Nadawanie jest domyślnie wyłączone.
+
+Format `MAIL` i `Mail For:` porównano z procedurą SendMailFor w [LinBPQ](https://github.com/g8bpq/linbpq/blob/master/UIRoutines.c).

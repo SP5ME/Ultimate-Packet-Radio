@@ -36,7 +36,7 @@ function localizeNotificationRows(){
     }
   });
 }
-async function loadLanguage(code){const selected=/^[a-z]{2}(?:-[a-z]{2})?$/.test(code||'')?code:'en';let catalog;try{catalog=await fetch(`/lang/${selected}.json`).then(r=>r.ok?r.json():Promise.reject());}catch{catalog=selected==='en'?{}:await fetch('/lang/en.json').then(r=>r.json());}closeHelpPopover();state.language=selected;document.documentElement.lang=selected;state.catalog=catalog;applyCatalog();localizeNotificationRows();normalizeNotificationLabels();
+async function loadLanguage(code){const selected=/^[a-z]{2}(?:-[a-z]{2})?$/.test(code||'')?code:'en';let catalog;try{catalog=await fetch(`/lang/${selected}.json`).then(r=>r.ok?r.json():Promise.reject());}catch{catalog=selected==='en'?{}:await fetch('/lang/en.json').then(r=>r.json());}closeHelpPopover();state.language=selected;document.documentElement.lang=selected;state.catalog=catalog;applyCatalog();renderSettingsStatus();localizeMailBeacon();renderMailAnnouncements(state.snapshot);renderUpdate(state.snapshot?.update);localizeNotificationRows();normalizeNotificationLabels();
  refreshMonitorControls();
  if(state.fileResult)renderFiles(state.fileResult);
  document.querySelectorAll('[data-upr-text]').forEach(item=>{item.textContent=catalog[item.dataset.uprText]||item.textContent;});
@@ -177,7 +177,8 @@ function focusSettingsError(exception){
   let field=exception?.field;
   const message=String(exception?.message||exception||'');
   if(!field){
-    if(/callsign|znak/i.test(message))field=$('settings-callsign');
+    if(/callsign|znak|^Call must/i.test(message))field=$('settings-callsign');
+    else if(/Mail Beacon header/i.test(message))field=$('settings-mail-beacon-header');
     else if(/locator|lokator/i.test(message))field=$('settings-locator');
     else if(/KISS port|Port KISS/i.test(message))field=document.querySelector('#interface-forms .if-port');
     else if(/priority|Priorytet/i.test(message))field=document.querySelector('#interface-forms .if-priority');
@@ -204,13 +205,38 @@ function focusSettingsError(exception){
     setTimeout(()=>card.classList.remove('settings-error-target'),5000);
     requestAnimationFrame(()=>{const rect=card.getBoundingClientRect();window.scrollTo({top:Math.max(0,window.scrollY+rect.top-18),behavior:'smooth'});});
   }
+  if(field)showSettingsFieldError(field,friendlyErrorMessage(exception));
   focusSettingsField(field,{scroll:false});
 }
+let clearSettingsFieldError=()=>{};
+function showSettingsFieldError(field,message){
+  clearSettingsFieldError();
+  const help=node('span','settings-field-error',message);
+  help.id='settings-field-error';
+  const describedBy=field.getAttribute('aria-describedby');
+  const invalid=field.getAttribute('aria-invalid');
+  field.setAttribute('aria-invalid','true');
+  field.setAttribute('aria-describedby',[describedBy,help.id].filter(Boolean).join(' '));
+  field.after(help);
+  clearSettingsFieldError=()=>{
+    help.remove();
+    for(const [attribute,value] of [['aria-describedby',describedBy],['aria-invalid',invalid]]){
+      if(value===null)field.removeAttribute(attribute);
+      else field.setAttribute(attribute,value);
+    }
+    field.removeEventListener('input',clearSettingsFieldError);
+    clearSettingsFieldError=()=>{};
+  };
+  field.addEventListener('input',clearSettingsFieldError,{once:true});
+}
+
 function friendlyErrorMessage(exception){
   const raw=String(exception?.message||exception||'');
   const monitorErrors={
+    'Invalid Mail Beacon header':'mailBeacon.headerError',
     'TNC interface is offline':'monitor.offline',
     'Invalid interface':'monitor.invalid',
+    'Call must be 1-6 letters/digits with optional SSID 0-15':'error.callsign',
     'Configure your callsign first':'monitor.callsign',
     'Broadcast path allows at most 8 digipeaters':'monitor.pathLimit',
     'Broadcast message must contain 1-256 UTF-8 bytes':'monitor.length',
@@ -224,7 +250,36 @@ function friendlyErrorMessage(exception){
   if(/required|wymag|required field|brak/i.test(raw))return 'Brakuje wymaganej wartości. Sprawdź wskazane pole i uzupełnij je.';
   return raw||'Nie udało się zapisać ustawień. Sprawdź wskazane pola i spróbuj ponownie.';
 }
-function error(e){const message=friendlyErrorMessage(e);$('error').textContent=message;$('error').hidden=false;focusSettingsError({...e,message});}
+function dismissError(){
+  clearTimeout(error.timer);
+  $('error').hidden=true;
+  $('error').textContent='';
+}
+function dismissSettingsMessages(){
+  dismissError();
+  clearTimeout(toast.timer);
+  $('toast').hidden=true;
+}
+function error(e){
+  dismissError();
+  focusSettingsError(e);
+  const alert=$('error');
+  const dialog=[...document.querySelectorAll('dialog:modal')].at(-1);
+  if(dialog)dialog.append(alert);
+  else if(alert.closest('dialog'))document.querySelector('main').append(alert);
+  const close=node('button','dismiss-alert');
+  close.type='button';
+  close.title=state.catalog['settings.dismissError']||'Dismiss error';
+  close.setAttribute('aria-label',close.title);
+  close.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#close"></use></svg>';
+  close.onclick=dismissError;
+  alert.replaceChildren(node('span','',friendlyErrorMessage(e)),close);
+  alert.hidden=false;
+  error.timer=setTimeout(dismissError,10000);
+}
+document.addEventListener('close',event=>{
+  if(event.target instanceof HTMLDialogElement&&event.target.contains($('error')))dismissError();
+},true);
 function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,3500);}
 let notificationAudioContext=null;
 const notificationVolumeKey='upr-notification-volume';
@@ -307,7 +362,9 @@ const sessionStatusTranslations={
   'TCP lost; session and queued data cleared':'Utracono TCP; sesja zamknięta i usunięto dane z kolejki'
 };
 function translateSessionStatus(text){
-  for(const [prefix,key] of [['Connecting to ','connecting'],['Connected to ','connected'],['Disconnected from ','disconnected']]){
+  const existing=/^Session with ([A-Z0-9-]+) already exists$/.exec(text);
+  if(existing)return state.catalog['session.exists']?.replace('{call}',existing[1])||text;
+  for(const [prefix,key] of [['Link restored after reset: ','restored'],['Connecting to ','connecting'],['Connected to ','connected'],['Disconnected from ','disconnected']]){
     if(text.startsWith(prefix))return (state.catalog['session.'+key]||prefix.trim())+' '+text.slice(prefix.length);
   }
   if(state.language!=='pl')return text;if(sessionStatusTranslations[text])return sessionStatusTranslations[text];if(text.startsWith('YAPP: '))return`YAPP: ${text.slice(6)}`;if(text.startsWith('YAPP stopped: '))return`YAPP zatrzymany: ${text.slice(14)}`;if(text.startsWith('YAPP received: '))return`YAPP odebrany: ${text.slice(15)}`;if(text.startsWith('YAPP sent: '))return`YAPP wysłany: ${text.slice(11)}`;if(text==='Incoming YAPP: operator approval required')return'Przychodzący YAPP: wymagana zgoda operatora';if(text==='YAPP timeout')return'Przekroczono czas YAPP';return text;}
@@ -340,7 +397,7 @@ $('notification-clear')?.addEventListener('click',()=>{state.notificationDismiss
 $('presence-bar-select')?.addEventListener('change',event=>setPresenceMode(event.target.value));
  $('settings-presence-bar')?.addEventListener('change',event=>{event.target.dataset.changed='true';renderPresenceBar({...state.webDetails,presenceBarEnabled:event.target.checked});});
 document.addEventListener('change',event=>{if(event.target?.id==='settings-presence-bar')event.target.dataset.changed='true';});
-async function guard(fn,onError){try{$('error').hidden=true;await fn();}catch(e){if(onError)onError(e);else error(e);}}
+async function guard(fn,onError){try{dismissError();await fn();}catch(e){if(onError)onError(e);else error(e);}}
 function headers(){const h={'X-Station-Request':'1'};if(state.token)h.Authorization=`Bearer ${state.token}`;return h;}
 async function request(path,{body,raw,query,method='POST'}={}){
   if(path==='web/details')method='POST';
@@ -399,16 +456,77 @@ function collapseSettingsSections(){
   });
   document.querySelectorAll('#view-settings details').forEach(details=>{details.open=false;});
 }
-function showView(view){
+const settingsForm=document.querySelector('.settings-form');
+const settingsFooter=node('footer','settings-footer');
+const settingsStatus=node('span');
+settingsStatus.setAttribute('role','status');
+settingsFooter.append(settingsStatus,$('config-save'));
+$('view-settings').append(settingsFooter);
+let savedSettings=null;
+
+function settingsDraft(){
+  // Station preferences and local desktop settings have separate save endpoints.
+  const preferences=[...settingsForm.querySelectorAll('input[id^="settings-"],select[id^="settings-"],textarea[id^="settings-"]')]
+    .filter(field=>field.id!=='settings-desktop-autostart'&&!['button','file','hidden'].includes(field.type))
+    .map(field=>[field.id,field.type==='checkbox'?field.checked:field.value]);
+  return JSON.stringify([settingsConfigText(),preferences]);
+}
+function settingsDirty(){
+  return savedSettings!==null&&settingsDraft()!==savedSettings;
+}
+function renderSettingsStatus(){
+  settingsStatus.textContent=settingsDirty()?state.catalog['settings.unsaved']||'Unsaved changes':'';
+  $('config-save').disabled=savedSettings===null||settingsForm.inert||state.configSaveInProgress;
+}
+async function confirmLeaveSettings(){
+  const dialog=node('dialog');
+  const title=node('h2','',state.catalog['settings.unsaved']);
+  title.id='settings-leave-title';
+  dialog.setAttribute('aria-labelledby',title.id);
+  const form=node('form','actions');
+  form.method='dialog';
+  for(const [value,key] of [['stay','stay'],['discard','discard'],['save','save']]){
+    const button=node('button','button '+(value==='save'?'primary':'secondary'),state.catalog['settings.'+key]);
+    button.type='submit';
+    button.value=value;
+    if(value==='stay')button.autofocus=true;
+    form.append(button);
+  }
+  dialog.append(title,form);
+  document.body.append(dialog);
+  return new Promise(resolve=>{
+    dialog.addEventListener('close',()=>{
+      const result=dialog.returnValue;
+      dialog.remove();
+      resolve(result);
+    },{once:true});
+    dialog.showModal();
+  });
+}
+
+async function leaveSettings(view){
+  const choice=await confirmLeaveSettings();
+  if(choice==='save'&&!await saveAllConfiguration())return;
+  if(choice==='save'||choice==='discard')showView(view,true);
+}
+
+function showView(view, leaveConfirmed=false){
+  if(view==='mail'&&!bool(state.snapshot?.mailboxEnabled))view='terminal';
+  if(view===state.view&&view==='settings')return;
+  if(state.view==='settings'&&!leaveConfirmed){
+    if(state.configSaveInProgress||settingsForm.inert)return;
+    if(settingsDirty()){guard(()=>leaveSettings(view));return;}
+  }
+  if(view!==state.view){dismissSettingsMessages();clearSettingsFieldError();}
   if(view!=='settings')stopActiveScan?.();
   closeHelpPopover();
-  if(view==='mail'&&!bool(state.snapshot?.mailboxEnabled))view='terminal';
-  if(state.view==='settings'||view==='settings')collapseSettingsSections();
+  if(view==='settings')collapseSettingsSections();
   if(state.view==='heard'&&view!=='heard'){
     heardExpanded.clear();
     delete $('heard-table').dataset.renderKey;
     if(state.snapshot)renderHeard(state.snapshot);
   }
+  if(view!=='terminal')pendingMessageFocus=null;
   state.view=view;
   document.querySelectorAll('.view').forEach(n=>n.hidden=n.id!==`view-${view}`);
   document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.view===view));
@@ -418,24 +536,69 @@ function showView(view){
   window.scrollTo({top:0,left:0,behavior:'auto'});
   document.documentElement.scrollTop=0;document.body.scrollTop=0;
   if(view==='settings')guard(async()=>{
-    const form=document.querySelector('.settings-form');
-    if(form.inert)return;
-    form.inert=true;
-    try{await loadSettings();}finally{form.inert=false;}
+    settingsForm.inert=true;
+    savedSettings=null;
+    renderSettingsStatus();
+    try{
+      await loadSettings();
+      savedSettings=settingsDraft();
+    }finally{
+      settingsForm.inert=false;
+      renderSettingsStatus();
+    }
   });
   if(view==='files')guard(loadFiles);
   if(view==='diagnostics')guard(loadDiagnostics);
 }
 const connectButton=$('connect-open'),beaconButton=$('beacon'),terminalHead=document.querySelector('#view-terminal .conversation .panel-head');
-if(terminalHead){const headActions=node('div','terminal-head-actions');if(connectButton){connectButton.classList.add('small');headActions.append(connectButton);}if(beaconButton){beaconButton.classList.add('small');headActions.append(beaconButton);}if(headActions.childElementCount)terminalHead.append(headActions);}
+if(terminalHead){const headActions=node('div','terminal-head-actions');if(connectButton){connectButton.classList.add('small');headActions.append(connectButton,$('ping-open'));}if(beaconButton){beaconButton.classList.add('small');headActions.append(beaconButton);}if(headActions.childElementCount)terminalHead.append(headActions);}
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
 document.querySelectorAll('#connect-dialog').forEach((dialog,index)=>{if(index>0)dialog.remove();});
 $('setup-note')?.addEventListener('click',()=>{showView('settings');setTimeout(()=>$('settings-callsign')?.focus(),0);});
 $('setup-note')?.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();$('setup-note').click();}});
 document.addEventListener('click',event=>{const button=event.target.closest?.('[data-close]');const dialog=button?.closest('dialog');if(dialog?.open)dialog.close();});
 for(let i=0;i<8;i++){const b=button('',()=>selectSession(i),'session-tab');b.id=`tab-${i}`;b.role='tab';$('session-tabs').append(b);}
-function selectSession(id){state.drafts[state.selected]=$('message').value;state.selected=id;$('message').value=state.drafts[id];state.historyKey='';if(state.snapshot)render(state.snapshot);$('message').focus();}
+// Only the panel that requested this connection may claim focus.
+let pendingMessageFocus=null;
+function selectOutgoingSession(id){
+  selectSession(id);
+  pendingMessageFocus=id;
+}
+function focusOutgoingMessage(session){
+  if(pendingMessageFocus!==state.selected)return;
+  if(session.state==='Connecting'||session.state==='Negotiating')return;
+  pendingMessageFocus=null;
+  if(session.state==='Connected'&&session.incoming===false&&state.view==='terminal'
+      &&!$('message').disabled&&!document.querySelector('dialog[open]')){
+    $('message').focus({preventScroll:true});
+  }
+}
+function selectSession(id){pendingMessageFocus=null;state.drafts[state.selected]=$('message').value;state.selected=id;$('message').value=state.drafts[id];state.historyKey='';if(state.snapshot)render(state.snapshot);$('message').focus();}
 function rows(container,items){container.replaceChildren(...items);}
+const bleErrorKeys=new Map([
+  ["BLE startup timed out (35 s)","ble.error.timeout"],
+  ["BLE startup: ","ble.error.startup"],
+  ["helper stopped before GATT was ready","ble.error.stopped"],
+  ["device not found","ble.error.notFound"],
+  ["no Bluetooth adapter","ble.error.adapter"],
+  ["GATT connect: ","ble.error.connect"],
+  ["GATT discovery: ","ble.error.discovery"],
+  ["GATT subscribe: ","ble.error.subscribe"],
+  ["BLE device disconnected","ble.error.lost"],
+  ["disconnected during subscription","ble.error.duringSubscription"],
+  ["BLE notification channel closed","ble.error.closed"],
+  ["BLE stream lost","ble.error.stream"],
+  ["BLE receive queue full or closed","ble.error.queue"],
+  ["disconnected","ble.error.disconnected"],
+]);
+function interfaceErrorText(message){
+  if(!message)return '—';
+  if(!message.startsWith('BLE'))return message;
+  // Keep the platform diagnostic intact after the translated stage.
+  const text=message.replace(/^BLE startup: Error: /,'BLE startup: ').replace(/^BLE startup: "(.*)"$/, 'BLE startup: $1');
+  return text.replace(/^(BLE startup: |BLE: )?(GATT (?:connect|discovery|subscribe): )?(.*)$/,
+    (_,prefix='',stage='',detail)=>[prefix,stage,detail].map(part=>state.catalog[bleErrorKeys.get(part)]||part).join(''));
+}
 function renderInterfacesTable(container,items){
   if(!container)return;
   const c=state.catalog;
@@ -443,7 +606,7 @@ function renderInterfacesTable(container,items){
   if(container.dataset.renderKey===key)return;
   const wrap=node('div','table-wrap'),table=node('table','interfaces-table');
   const head=node('thead'),header=node('tr');
-  ['Nazwa','Opis','Adres / urządzenie','Status',c['tx.queued'],c['tx.written'],c['tx.invalid'],state.language==='pl'?'Błąd':'Error']
+  ['Nazwa','Opis','Adres / urządzenie','Status',c['tx.queued'],c['tx.written'],c['tx.invalid'],state.language==='pl'?'Błąd':'Error',c['tnc.reconnect']]
     .forEach(label=>header.append(node('th','',label)));
   header.children[5].title=c['tx.hint'];
   head.append(header);
@@ -456,7 +619,22 @@ function renderInterfacesTable(container,items){
       node('td','interface-endpoint-cell',(endpointLabelText(item.endpoint)||'—')+(item.proxyPort?' · TNC Proxy :'+item.proxyPort+' · '+tncText('clients')+' '+item.proxyClients:'')),
       node('td',`interface-status ${status[0]}`,status[1]),
       ...[item.queuedFrames,item.writtenFrames,item.invalidFrames].map(n=>node('td','',item.online?n:'—')),
-      node('td',item.error?'interface-error':'',item.error||'—'));
+      node('td',item.error?'interface-error':'',interfaceErrorText(item.error)));
+    const action=node('td'),button=node('button','text-button');
+    button.type='button';
+    button.title=c['tnc.reconnect']+' · '+item.name;
+    button.setAttribute('aria-label',button.title);
+    button.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh"></use></svg>';
+    button.disabled=!item.enabled;
+    button.onclick=()=>guard(async()=>{
+      button.disabled=true;
+      try{
+        await request('reconnect',{body:{interface:item.id,name:item.name}});
+        toast(state.catalog['tnc.reconnecting']+' · '+item.name);
+      }finally{button.disabled=false;}
+    });
+    action.append(button);
+    row.append(action);
     body.append(row);
   }
   if(!items?.length){
@@ -489,8 +667,8 @@ function formatHeardAge(seconds, relative=true){
 function render(s){
   if(state.language)setTimeout(translateDom,0);
   const hasActive=s.sessions.some(session=>session.state!=='Idle')||Number(s.mailboxSessions||0)>0;
-  if($('config-save')){$('config-save').disabled=false;$('config-save').title=hasActive?'Zmiana ustawień wymagających przebudowy konfiguracji wyświetli prośbę o rozłączenie':'';}
-  state.snapshot=s;syncMailboxView(s);renderNotifications(s);if(!state.configText&&$('config-text')?.value)state.configText=$('config-text').value;$('callsign').textContent=s.callsign||'NIE USTAWIONO';$('brand-callsign').textContent=s.callsign||'—';$('operator').textContent=s.operator||'Operator stacji';$('setup-note').hidden=!!s.callsign;
+  if($('config-save')){$('config-save').title=hasActive?'Zmiana ustawień wymagających przebudowy konfiguracji wyświetli prośbę o rozłączenie':'';}
+  state.snapshot=s;renderMailAnnouncements(s);syncMailboxView(s);renderNotifications(s);if(!state.configText&&$('config-text')?.value)state.configText=$('config-text').value;$('callsign').textContent=s.callsign||'NIE USTAWIONO';$('brand-callsign').textContent=s.callsign||'—';$('operator').textContent=s.operator||'Operator stacji';$('setup-note').hidden=!!s.callsign;
   const online=s.interfaces.filter(i=>i.online).length,active=s.sessions.filter(i=>i.state!=='Idle').length;
   $('tnc-stat').replaceChildren(document.createTextNode(`${online} `),node('em','',`/ ${s.interfaces.length}`));$('tnc-caption').textContent=online?'Połączone z TNC':'Brak połączenia z TNC';$('session-stat').replaceChildren(document.createTextNode(`${active} `),node('em','','/ 8'));$('rx-stat').textContent=s.rx;$('tx-stat').textContent=s.tx;$('uptime').textContent=`${state.catalog["diagnostics.uptime"]}: ${Math.floor(s.uptime/3600)}h ${Math.floor(s.uptime/60)%60}m`;
   const session=s.sessions[state.selected];
@@ -512,6 +690,7 @@ function render(s){
   $('peer').textContent=session.call||sessionText('noPeer','No connection');
   $('peer-state').textContent=sessionText(session.state,session.state);$('session-dot').className='dot'+(session.state==='Connected'?' green':'');
   $('disconnect').hidden=session.state==='Idle';$('message').disabled=session.state!=='Connected'||!!session.transfer;$('send-button').disabled=$('message').disabled;$('upload-button').disabled=$('message').disabled||!bool(s.yappEnabled);$('queue').textContent=`${state.catalog['tx.pending']}: ${session.queued} B · ${state.catalog['tx.ack']}: ${session.txAcked}`;
+  focusOutgoingMessage(session);
   const key=JSON.stringify(session.history)+`|${state.language}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,session.history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' ')));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','',sessionText('ready','Ready to connect')),node('p','',sessionText('hint','Connect to a station or wait for an incoming connection.')));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
   $('transfer').hidden=!session.transfer;if(session.transfer){const t=session.transfer;const items=[node('span','',t.confirm?state.catalog['files.confirm']:`${t.sending?'↑':'↓'} ${t.name||'YAPP'} · ${t.done} / ${t.size} B`)];if(t.confirm){items.push(button(state.catalog['files.accept'],()=>request('yapp/accept',{body:{session:state.selected,accept:true}})),button(state.catalog['files.reject'],()=>request('yapp/accept',{body:{session:state.selected,accept:false}})));}else{const p=node('progress');p.max=t.size||1;p.value=t.done;items.push(p,button(state.catalog['files.cancel'],()=>request('yapp/cancel',{body:{session:state.selected}})));}rows($('transfer'),items);}
   renderBroadcastInterfaces(s.interfaces);renderInterfacesTable($('interfaces'),s.interfaces);
@@ -578,9 +757,80 @@ function renderHeard(snapshot){
   $('heard-table').dataset.renderKey=key;
 }
 function findConnectRoute(){const status=$('connect-route-status'),call=$('connect-call').value.trim();if(!call){status.textContent='Wpisz znak stacji.';$('connect-call').focus();return;}const heard=heardForCall(call);if(!heard){status.textContent='Trasa do stacji jest nieznana. Wprowadź ręcznie parametry.';return;}const iface=(state.snapshot?.interfaces||[]).find(item=>String(item.id)===String(heard.interface));if(!iface||!iface.online){status.textContent='Trasa do stacji jest nieznana. Wprowadź ręcznie parametry.';return;}$('connect-interface').value=String(iface.id);const route=reverseHeardRoute(heard);$('connect-via').value=route;status.textContent=route?`Znaleziono trasę: ${iface.name} · ${route}`:`Znaleziono interfejs: ${iface.name}`;}
+const pingDialog=$('ping-dialog'),pingForm=$('ping-form'),pingOutput=$('ping-output');
+const pingText=key=>state.catalog['ping.'+key];
+let pingRun=0;
+function pingLine(text){
+  pingOutput.textContent+=text+'\n';
+  pingOutput.scrollTop=pingOutput.scrollHeight;
+}
+function pingBusy(active){
+  for(const field of pingForm.querySelectorAll('input,select'))field.disabled=active;
+  $('ping-start').disabled=active||!$('ping-interface').value;
+  $('ping-stop').hidden=!active;
+}
+$('ping-open').onclick=()=>{
+  for(const el of pingDialog.querySelectorAll('[data-ping]'))el.textContent=pingText(el.dataset.ping);
+  pingDialog.querySelector('[data-close]').setAttribute('aria-label',pingText('close'));
+  const ports=(state.snapshot?.interfaces||[]).filter(i=>i.online);
+  const select=$('ping-interface'),previous=select.value;
+  select.replaceChildren(...ports.map(i=>new Option(i.name,i.id)));
+  if(ports.some(i=>String(i.id)===previous))select.value=previous;
+  pingOutput.textContent=ports.length?pingText('ready'):state.catalog['monitor.offline'];
+  pingBusy(false);
+  pingDialog.showModal();
+  $('ping-call').focus();
+};
+function stopPing(){
+  ++pingRun;
+  pingBusy(false);
+}
+pingDialog.addEventListener('close',stopPing);
+$('ping-stop').onclick=()=>{stopPing();pingLine(pingText('stopped'));};
+pingForm.onsubmit=async event=>{
+  event.preventDefault();
+  if($('ping-start').disabled)return;
+  const run=++pingRun;
+  const active=()=>run===pingRun&&pingDialog.open;
+  const call=$('ping-call').value.trim().toUpperCase(),via=$('ping-via').value.trim().toUpperCase();
+  const port=$('ping-interface').value,count=Number($('ping-count').value);
+  let repeat=false;
+  const times=[];
+  pingBusy(true);
+  pingOutput.textContent='';
+  pingLine('PING '+call+(via?' VIA '+via:'')+' · '+$('ping-interface').selectedOptions[0].text);
+  try{
+    for(let seq=1;seq<=count&&active();seq++){
+      const probe=await request('ping',{body:{call,via,interface:port}});
+      if(!active())return;
+      repeat=probe.repeat;
+      pingLine('#'+seq+' '+pingText(repeat?'repeatQueued':'queued')+' · '+probe.timeout/1000+' s');
+      let result;
+      do{
+        await new Promise(resolve=>setTimeout(resolve,400));
+        if(!active())return;
+        result=await request('ping/status',{body:{interface:port,key:probe.key}});
+        if(!active())return;
+      }while(result.status==='waiting');
+      if(result.status==='lost'){pingLine(pingText('lost'));return;}
+      if(result.status==='reply'){
+        times.push(result.ms);
+        pingLine((repeat?pingText('repeated'):pingText('reply')+' '+call)+' · RTT '+result.ms+' ms');
+      }else pingLine(pingText(result.status));
+      if(seq<count)await new Promise(resolve=>setTimeout(resolve,2000));
+    }
+    if(!active())return;
+    pingLine(pingText(repeat?'returns':'matches')+' '+times.length+'/'+count);
+    if(times.length)pingLine(pingText('stats')+' '+Math.min(...times)+' / '+Math.round(times.reduce((a,b)=>a+b)/times.length)+' / '+Math.max(...times)+' ms');
+  }catch(e){
+    if(!active())return;
+    const key={'Ping busy':'busy','Self ping path':'selfPath','Local ping':'local','Invalid ping path':'pathError','Invalid SSID':'invalid','Call must be 1-6 letters/digits with optional SSID 0-15':'invalid'}[e.message];
+    pingLine(key?pingText(key):friendlyErrorMessage(e));
+  }finally{if(active())pingBusy(false);}
+};
 function openConnect(call='',route){$('connect-call').value=call;$('connect-via').value='';$('connect-route-status').textContent='';rows($('connect-interface'),(state.snapshot?.interfaces||[]).map(i=>{const o=node('option','',`${i.name}${i.online?'':' (offline)'}`);o.value=i.id;o.disabled=!i.online;return o;}));const preferred=route??state.snapshot?.interfaces.find(i=>i.online)?.id;if(preferred!==undefined)$('connect-interface').value=preferred;$('connect-dialog').showModal();$('connect-call').focus();}
-function connectDirect(call,route,entry){guard(async()=>{const interfaces=state.snapshot?.interfaces||[],heard=entry??heardForCall(call,route),preferred=route!==undefined?interfaces.find(item=>String(item.id)===String(route)&&item.online):interfaces.find(item=>heard&&String(item.id)===String(heard.interface)&&item.online)||interfaces.find(item=>item.online);if(!preferred)throw Error('Brak dostępnego interfejsu TNC.');const r=await request('connect',{body:{session:state.selected,call:call.trim(),interface:preferred.id,via:reverseHeardRoute(heard?.interface===preferred.id?heard:heardForCall(call,preferred.id))}});selectSession(r.session);showView('terminal');toast(`Rozpoczęto łączenie z ${call.trim()}`);});}
-$('connect-open').onclick=()=>openConnect();$('connect-find-route').onclick=findConnectRoute;$('connect-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const r=await request('connect',{body:{session:state.selected,call:$('connect-call').value.trim(),interface:$('connect-interface').value,via:$('connect-via').value}});selectSession(r.session);$('connect-dialog').close();toast('Rozpoczęto łączenie');});};
+function connectDirect(call,route,entry){guard(async()=>{const interfaces=state.snapshot?.interfaces||[],heard=entry??heardForCall(call,route),preferred=route!==undefined?interfaces.find(item=>String(item.id)===String(route)&&item.online):interfaces.find(item=>heard&&String(item.id)===String(heard.interface)&&item.online)||interfaces.find(item=>item.online);if(!preferred)throw Error('Brak dostępnego interfejsu TNC.');const r=await request('connect',{body:{session:state.selected,call:call.trim(),interface:preferred.id,via:reverseHeardRoute(heard?.interface===preferred.id?heard:heardForCall(call,preferred.id))}});selectOutgoingSession(r.session);showView('terminal');toast(`Rozpoczęto łączenie z ${call.trim()}`);});}
+$('connect-open').onclick=()=>openConnect();$('connect-find-route').onclick=findConnectRoute;$('connect-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const r=await request('connect',{body:{session:state.selected,call:$('connect-call').value.trim(),interface:$('connect-interface').value,via:$('connect-via').value}});selectOutgoingSession(r.session);$('connect-dialog').close();toast('Rozpoczęto łączenie');});};
 $('disconnect').onclick=()=>guard(()=>request('disconnect',{body:{session:state.selected}}));$('clear').onclick=()=>guard(()=>request('clear',{body:{session:state.selected}}));
 $('send-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const id=state.selected,text=$('message').value;if(!text.trim())return;await request('send',{body:{session:id,text}});state.drafts[id]='';if(state.selected===id&&$('message').value===text)$('message').value='';});};
 $('message').oninput=()=>state.drafts[state.selected]=$('message').value;
@@ -685,7 +935,7 @@ function renderMail(snapshot){
   if(!$('mail-table').dataset.bound){$('mail-table').dataset.bound='1';document.querySelectorAll('#view-mail [data-mail-folder]').forEach(button=>button.onclick=()=>{state.mailFolder=button.dataset.mailFolder;if(state.snapshot)renderMail(state.snapshot);});['mail-search','mail-filter-from','mail-filter-to','mail-filter-subject','mail-filter-read'].forEach(id=>$(id)?.addEventListener('input',()=>state.snapshot&&renderMail(state.snapshot)));$('mail-filter-clear')?.addEventListener('click',()=>{['mail-search','mail-filter-from','mail-filter-to','mail-filter-subject'].forEach(id=>field(id,''));if($('mail-filter-read'))$('mail-filter-read').value='all';if(state.snapshot)renderMail(state.snapshot);});$('mail-new')?.addEventListener('click',()=>{$('mail-form')?.reset();$('mail-dialog')?.showModal();});}
 }
 
-function notificationSetting(kind,channel,value){const services={mailbox:'settings-mailbox',yapp:'settings-yapp'};return services[kind]&&!$(services[kind])?.checked?(channel==='sound'?'0':false):value;}
+function notificationSetting(kind,channel,value){const services={yapp:'settings-yapp'};return services[kind]&&!$(services[kind])?.checked?(channel==='sound'?'0':false):value;}
 function updateModuleNotificationState(){const services={mailbox:'settings-mailbox',yapp:'settings-yapp'};Object.entries(services).forEach(([kind,id])=>{const enabled=$(id)?.checked===true;const row=document.querySelector('[data-notification-kind="'+kind+'"]');row?.classList.toggle('is-disabled',!enabled);row?.querySelectorAll('input,select').forEach(control=>{control.disabled=!enabled;});});}
 document.addEventListener('change',event=>{if(['settings-mailbox','settings-yapp'].includes(event.target?.id))updateModuleNotificationState();});
 $('interface-add').onclick=()=>{const items=[...document.querySelectorAll('#interface-forms > .interface-form')];const names=new Set(items.map(item=>item.querySelector('.if-name').value.trim().toUpperCase()));
@@ -700,7 +950,17 @@ function ensureConfigRestartDialog(){
   dialog.innerHTML='<div class="dialog-head"><h2>Wymagane rozłączenie</h2><button type="button" class="close" aria-label="Zamknij"><svg class="icon" aria-hidden="true"><use href="/icons.svg#close-circle-outline"></use></svg></button></div><p>Zmieniono krytyczne dane konfiguracji. Zapisanie wymaga rozłączenia aktywnych sesji terminala lub MailBoxa.</p><div class="actions"><button type="button" class="button primary" data-config-restart-confirm>Rozłącz i zapisz</button><button type="button" class="button secondary" data-config-restart-cancel>Anuluj</button></div>';
   document.body.append(dialog);return dialog;
 }
-function confirmConfigRestart(){const dialog=ensureConfigRestartDialog();return new Promise(resolve=>{const finish=value=>{dialog.close();resolve(value);};dialog.querySelector('[data-config-restart-confirm]').onclick=()=>finish(true);dialog.querySelector('[data-config-restart-cancel]').onclick=()=>finish(false);dialog.querySelector('.close').onclick=()=>finish(false);dialog.showModal();});}
+function confirmConfigRestart(){
+  const dialog=ensureConfigRestartDialog();
+  dialog.returnValue='';
+  dialog.querySelector('[data-config-restart-confirm]').onclick=()=>dialog.close('confirm');
+  dialog.querySelector('[data-config-restart-cancel]').onclick=()=>dialog.close();
+  dialog.querySelector('.close').onclick=()=>dialog.close();
+  return new Promise(resolve=>{
+    dialog.addEventListener('close',()=>resolve(dialog.returnValue==='confirm'),{once:true});
+    dialog.showModal();
+  });
+}
 async function waitForSessionsClosed(){for(let attempt=0;attempt<40;attempt++){const snapshot=await request('state',{method:'GET'});state.snapshot=snapshot;if(!activeSessions(snapshot))return;await new Promise(resolve=>setTimeout(resolve,250));}throw Error('Sesje nie zostały rozłączone w wymaganym czasie. Konfiguracja nie została zapisana.');}
 async function saveStationConfiguration(force=false){
   await ensureStationSettingsLoaded();
@@ -740,15 +1000,20 @@ async function refreshConfigurationUi(){
   render(refreshed);
   await syncStatsView();
 }async function saveAllConfiguration(force=false){
-  if(state.configSaveInProgress)return false;
+  if(state.configSaveInProgress||settingsForm.inert)return false;
+  clearSettingsFieldError();
   state.configSaveInProgress=true;
+  settingsForm.inert=true;
+  renderSettingsStatus();
 @@station
-  try{const saved=await saveStationConfiguration(force);if(!saved)return false;const webResult=await saveWebConfiguration();await refreshConfigurationUi();collapseSettingsSections();toast(webResult?.restartRequired==='true'||webResult?.restartRequired===true?'Ustawienia zapisane. Zrestartuj aplikację, aby zastosować zmiany dostępu WWW.':'Ustawienia zapisane.');return true;}finally{state.configSaveInProgress=false;}
+  try{const saved=await saveStationConfiguration(force);if(!saved)return false;const webResult=await saveWebConfiguration();await refreshConfigurationUi();savedSettings=settingsDraft();toast(webResult?.restartRequired==='true'||webResult?.restartRequired===true?'Ustawienia zapisane. Zrestartuj aplikację, aby zastosować zmiany dostępu WWW.':'Ustawienia zapisane.');return true;}finally{state.configSaveInProgress=false;settingsForm.inert=false;renderSettingsStatus();}
 @@terminal
-  try{const saved=await saveStationConfiguration(force);if(!saved)return false;const webResult=await saveLocalPreferences();await refreshConfigurationUi();collapseSettingsSections();toast(webResult?.restartRequired==='true'||webResult?.restartRequired===true?'Ustawienia zapisane. Zrestartuj aplikację, aby zastosować zmiany dostępu WWW.':'Ustawienia zapisane.');return true;}finally{state.configSaveInProgress=false;}
+  try{const saved=await saveStationConfiguration(force);if(!saved)return false;const webResult=await saveLocalPreferences();await refreshConfigurationUi();savedSettings=settingsDraft();toast(webResult?.restartRequired==='true'||webResult?.restartRequired===true?'Ustawienia zapisane. Zrestartuj aplikację, aby zastosować zmiany dostępu WWW.':'Ustawienia zapisane.');return true;}finally{state.configSaveInProgress=false;settingsForm.inert=false;renderSettingsStatus();}
 @@end
 }
 $('config-save').onclick=()=>guard(()=>saveAllConfiguration(false));
+for(const type of ['input','change'])settingsForm.addEventListener(type,renderSettingsStatus);
+new MutationObserver(renderSettingsStatus).observe($('interface-forms'),{childList:true,subtree:true});
 $('settings-language').addEventListener('change',()=>guard(()=>loadLanguage($('settings-language').value)));
 $('config-export').onclick=()=>guard(()=>saveExport('config','station.conf','Konfiguracja wyeksportowana.'));
 const settingsHelp={
@@ -761,7 +1026,7 @@ const settingsHelp={
   'settings-web-timeout':['W trybie Auto brak sygnałów obecności z przeglądarki (heartbeat) przez ten czas oznacza nieobecność operatora.','In Auto mode, no browser heartbeat for this duration marks the operator as absent.'],
 @@terminal
 @@end
-  'settings-t1':['Czas oczekiwania na potwierdzenie ramki AX.25.','AX.25 frame acknowledgement timeout.'],
+  'settings-t1':['Bazowy czas T1. Każdy przekaźnik dodaje jeden taki okres.','Base T1 timeout. Each digipeater adds one more base interval.'],
   'settings-t3':['Interwał kontroli bezczynnego połączenia AX.25.','Idle AX.25 connection check interval.'],
   'settings-retries':['Maksymalna liczba ponowień transmisji.','Maximum number of transmission retries.'],
   'settings-paclen':['Maksymalny rozmiar danych w jednej ramce.','Maximum payload size in one frame.'],
@@ -864,9 +1129,9 @@ function collapseApplicationSettings(application){
 @@end
   application.dataset.settingsGroupsReady='true';
 @@station
-}function organizeSettingsSections(){const form=document.querySelector('.settings-form');if(!form||form.dataset.sectionsOrganized==='true')return;const sections=[...form.querySelectorAll(':scope > .panel-content > .form-section')];const find=id=>$(id)?.closest('.form-section');const identity=find('settings-callsign'),interfaces=find('interface-forms'),ax25=find('settings-t1'),services=find('settings-welcome'),web=find('settings-web-bind'),application=web;if(!identity||!interfaces||!ax25||!services)return;form.dataset.sectionsOrganized='true';const mark=(section,key,title)=>{section.dataset.settingsKey=key;const heading=section.querySelector(':scope > h3');if(heading)heading.textContent=title;};mark(identity,'station','Stacja');mark(interfaces,'interfaces','Interfejsy TNC');mark(ax25,'ax25','AX.25 i ruch');if(web)mark(web,'application','Aplikacja i WWW');const panelContent=form.querySelector(':scope > .panel-content');const actions=form.querySelector(':scope > .panel-content > .actions');const section=(key,title,kind='form-grid')=>{const value=node('div','form-section');value.dataset.settingsKey=key;value.innerHTML=`<h3>${title}</h3><p class="section-help"></p><div class="${kind}"></div>`;panelContent.insertBefore(value,actions||null);return value;};const messages=section('messages','Komunikaty i komendy','check-grid'),beacon=section('beacon','Beacon','check-grid'),mailbox=section('mailbox','MailBox','check-grid'),yapp=section('yapp','YAPP','check-grid');const telegram=services.querySelector('.telegram-settings'),notifications=services.querySelector('.notification-settings');const formGrid=key=>{const target=key.querySelector('.form-grid');if(target)return target;const value=node('div','form-grid');key.append(value);return value;};const move=(id,target)=>{const value=$(id)?.closest('label');if(value)target.append(value);};['settings-welcome','settings-goodbye','settings-remote'].forEach(id=>move(id,messages));['settings-beacon'].forEach(id=>move(id,beacon));['settings-mailbox'].forEach(id=>move(id,mailbox));['settings-yapp','settings-yapp-auto','settings-yapp-location'].forEach(id=>move(id,yapp));['settings-beacon-seconds','settings-beacon-to'].forEach(id=>move(id,formGrid(beacon)));move('settings-mailbox-call',formGrid(mailbox));move('settings-yapp-dir',formGrid(yapp));const max=node('label','','Limit plików YAPP');const maxInput=node('input');maxInput.id='settings-yapp-max-files';maxInput.type='number';maxInput.min='1';maxInput.max='100000';maxInput.value='1000';max.append(maxInput);formGrid(yapp).append(max);const cleanup=node('label');cleanup.innerHTML='<input id="settings-yapp-cleanup" type="checkbox"> Automatycznie usuwaj najstarsze pliki po osiągnięciu limitu';yapp.append(cleanup);const side=form.querySelector(':scope > .panel-content > .settings-side');const templates=side?.querySelector('#template-select')?.closest('.panel');const access=side?.querySelector('#logout')?.closest('.panel');if(templates)messages.append(templates);if(access&&application)application.append(access);if(telegram&&application)application.append(telegram);if(notifications&&application)application.append(notifications);if(side&&!side.querySelector('.panel'))side.remove();services.remove();collapseApplicationSettings(application);const oldGrids=services.querySelectorAll('.form-grid,.check-grid');oldGrids.forEach(grid=>{if(!grid.children.length)grid.remove();});}
+}function organizeSettingsSections(){const form=document.querySelector('.settings-form');if(!form||form.dataset.sectionsOrganized==='true')return;const sections=[...form.querySelectorAll(':scope > .panel-content > .form-section')];const find=id=>$(id)?.closest('.form-section');const identity=find('settings-callsign'),interfaces=find('interface-forms'),ax25=find('settings-t1'),services=find('settings-welcome'),web=find('settings-web-bind'),application=web;if(!identity||!interfaces||!ax25||!services)return;form.dataset.sectionsOrganized='true';const mark=(section,key,title)=>{section.dataset.settingsKey=key;const heading=section.querySelector(':scope > h3');if(heading)heading.textContent=title;};mark(identity,'station','Stacja');mark(interfaces,'interfaces','Interfejsy TNC');mark(ax25,'ax25','AX.25 i ruch');if(web)mark(web,'application','Aplikacja i WWW');const panelContent=form.querySelector(':scope > .panel-content');const actions=form.querySelector(':scope > .panel-content > .actions');const section=(key,title,kind='form-grid')=>{const value=node('div','form-section');value.dataset.settingsKey=key;value.innerHTML=`<h3>${title}</h3><p class="section-help"></p><div class="${kind}"></div>`;panelContent.insertBefore(value,actions||null);return value;};const messages=section('messages','Komunikaty i komendy','check-grid'),beacon=section('beacon','Beacon','check-grid'),mailbox=section('mailbox','MailBox','check-grid'),yapp=section('yapp','YAPP','check-grid');const telegram=services.querySelector('.telegram-settings'),notifications=services.querySelector('.notification-settings');const formGrid=key=>{const target=key.querySelector('.form-grid');if(target)return target;const value=node('div','form-grid');key.append(value);return value;};const move=(id,target)=>{const value=$(id)?.closest('label');if(value)target.append(value);};['settings-welcome','settings-goodbye','settings-remote'].forEach(id=>move(id,messages));['settings-beacon'].forEach(id=>move(id,beacon));['settings-mailbox'].forEach(id=>move(id,mailbox));['settings-yapp','settings-yapp-auto','settings-yapp-location'].forEach(id=>move(id,yapp));['settings-beacon-seconds','settings-beacon-to'].forEach(id=>move(id,formGrid(beacon)));move('settings-mailbox-call',formGrid(mailbox));addMailBeaconSettings(formGrid(mailbox));move('settings-yapp-dir',formGrid(yapp));const max=node('label','','Limit plików YAPP');const maxInput=node('input');maxInput.id='settings-yapp-max-files';maxInput.type='number';maxInput.min='1';maxInput.max='100000';maxInput.value='1000';max.append(maxInput);formGrid(yapp).append(max);const cleanup=node('label');cleanup.innerHTML='<input id="settings-yapp-cleanup" type="checkbox"> Automatycznie usuwaj najstarsze pliki po osiągnięciu limitu';yapp.append(cleanup);const side=form.querySelector(':scope > .panel-content > .settings-side');const templates=side?.querySelector('#template-select')?.closest('.panel');const access=side?.querySelector('#logout')?.closest('.panel');if(templates)messages.append(templates);if(access&&application)application.append(access);if(telegram&&application)application.append(telegram);if(notifications&&application)application.append(notifications);if(side&&!side.querySelector('.panel'))side.remove();services.remove();collapseApplicationSettings(application);const oldGrids=services.querySelectorAll('.form-grid,.check-grid');oldGrids.forEach(grid=>{if(!grid.children.length)grid.remove();});}
 @@terminal
-}function organizeSettingsSections(){const form=document.querySelector('.settings-form');if(!form||form.dataset.sectionsOrganized==='true')return;const sections=[...form.querySelectorAll(':scope > .panel-content > .form-section')];const find=id=>$(id)?.closest('.form-section');const identity=find('settings-callsign'),interfaces=find('interface-forms'),ax25=find('settings-t1'),services=find('settings-welcome'),web=form.querySelector('.form-section[data-settings-key="application"]'),application=web;if(!identity||!interfaces||!ax25||!services)return;form.dataset.sectionsOrganized='true';const mark=(section,key,title)=>{section.dataset.settingsKey=key;const heading=section.querySelector(':scope > h3');if(heading)heading.textContent=title;};mark(identity,'station','Stacja');mark(interfaces,'interfaces','Interfejsy TNC');mark(ax25,'ax25','AX.25 i ruch');if(web)mark(web,'application','Aplikacja');const panelContent=form.querySelector(':scope > .panel-content');const actions=form.querySelector(':scope > .panel-content > .actions');const section=(key,title,kind='form-grid')=>{const value=node('div','form-section');value.dataset.settingsKey=key;value.innerHTML=`<h3>${title}</h3><p class="section-help"></p><div class="${kind}"></div>`;panelContent.insertBefore(value,actions||null);return value;};const messages=section('messages','Komunikaty i komendy','check-grid'),beacon=section('beacon','Beacon','check-grid'),mailbox=section('mailbox','MailBox','check-grid'),yapp=section('yapp','YAPP','check-grid');const notifications=services.querySelector('.notification-settings');const formGrid=key=>{const target=key.querySelector('.form-grid');if(target)return target;const value=node('div','form-grid');key.append(value);return value;};const move=(id,target)=>{const value=$(id)?.closest('label');if(value)target.append(value);};['settings-welcome','settings-goodbye','settings-remote'].forEach(id=>move(id,messages));['settings-beacon'].forEach(id=>move(id,beacon));['settings-mailbox'].forEach(id=>move(id,mailbox));['settings-yapp','settings-yapp-auto','settings-yapp-location'].forEach(id=>move(id,yapp));['settings-beacon-seconds','settings-beacon-to'].forEach(id=>move(id,formGrid(beacon)));move('settings-mailbox-call',formGrid(mailbox));move('settings-yapp-dir',formGrid(yapp));const max=node('label','','Limit plików YAPP');const maxInput=node('input');maxInput.id='settings-yapp-max-files';maxInput.type='number';maxInput.min='1';maxInput.max='100000';maxInput.value='1000';max.append(maxInput);formGrid(yapp).append(max);const cleanup=node('label');cleanup.innerHTML='<input id="settings-yapp-cleanup" type="checkbox"> Automatycznie usuwaj najstarsze pliki po osiągnięciu limitu';yapp.append(cleanup);const side=form.querySelector(':scope > .panel-content > .settings-side');const templates=side?.querySelector('#template-select')?.closest('.panel');const access=side?.querySelector('#logout')?.closest('.panel');if(templates)messages.append(templates);if(access&&application)application.append(access);if(notifications&&application)application.append(notifications);if(side&&!side.querySelector('.panel'))side.remove();services.remove();collapseApplicationSettings(application);const oldGrids=services.querySelectorAll('.form-grid,.check-grid');oldGrids.forEach(grid=>{if(!grid.children.length)grid.remove();});}
+}function organizeSettingsSections(){const form=document.querySelector('.settings-form');if(!form||form.dataset.sectionsOrganized==='true')return;const sections=[...form.querySelectorAll(':scope > .panel-content > .form-section')];const find=id=>$(id)?.closest('.form-section');const identity=find('settings-callsign'),interfaces=find('interface-forms'),ax25=find('settings-t1'),services=find('settings-welcome'),web=form.querySelector('.form-section[data-settings-key="application"]'),application=web;if(!identity||!interfaces||!ax25||!services)return;form.dataset.sectionsOrganized='true';const mark=(section,key,title)=>{section.dataset.settingsKey=key;const heading=section.querySelector(':scope > h3');if(heading)heading.textContent=title;};mark(identity,'station','Stacja');mark(interfaces,'interfaces','Interfejsy TNC');mark(ax25,'ax25','AX.25 i ruch');if(web)mark(web,'application','Aplikacja');const panelContent=form.querySelector(':scope > .panel-content');const actions=form.querySelector(':scope > .panel-content > .actions');const section=(key,title,kind='form-grid')=>{const value=node('div','form-section');value.dataset.settingsKey=key;value.innerHTML=`<h3>${title}</h3><p class="section-help"></p><div class="${kind}"></div>`;panelContent.insertBefore(value,actions||null);return value;};const messages=section('messages','Komunikaty i komendy','check-grid'),beacon=section('beacon','Beacon','check-grid'),mailbox=section('mailbox','MailBox','check-grid'),yapp=section('yapp','YAPP','check-grid');const notifications=services.querySelector('.notification-settings');const formGrid=key=>{const target=key.querySelector('.form-grid');if(target)return target;const value=node('div','form-grid');key.append(value);return value;};const move=(id,target)=>{const value=$(id)?.closest('label');if(value)target.append(value);};['settings-welcome','settings-goodbye','settings-remote'].forEach(id=>move(id,messages));['settings-beacon'].forEach(id=>move(id,beacon));['settings-mailbox'].forEach(id=>move(id,mailbox));['settings-yapp','settings-yapp-auto','settings-yapp-location'].forEach(id=>move(id,yapp));['settings-beacon-seconds','settings-beacon-to'].forEach(id=>move(id,formGrid(beacon)));move('settings-mailbox-call',formGrid(mailbox));addMailBeaconSettings(formGrid(mailbox));move('settings-yapp-dir',formGrid(yapp));const max=node('label','','Limit plików YAPP');const maxInput=node('input');maxInput.id='settings-yapp-max-files';maxInput.type='number';maxInput.min='1';maxInput.max='100000';maxInput.value='1000';max.append(maxInput);formGrid(yapp).append(max);const cleanup=node('label');cleanup.innerHTML='<input id="settings-yapp-cleanup" type="checkbox"> Automatycznie usuwaj najstarsze pliki po osiągnięciu limitu';yapp.append(cleanup);const side=form.querySelector(':scope > .panel-content > .settings-side');const templates=side?.querySelector('#template-select')?.closest('.panel');const access=side?.querySelector('#logout')?.closest('.panel');if(templates)messages.append(templates);if(access&&application)application.append(access);if(notifications&&application)application.append(notifications);if(side&&!side.querySelector('.panel'))side.remove();services.remove();collapseApplicationSettings(application);const oldGrids=services.querySelectorAll('.form-grid,.check-grid');oldGrids.forEach(grid=>{if(!grid.children.length)grid.remove();});}
 @@end
 function applySettingsFullWidth(){const form=document.querySelector('.settings-form');const grid=document.querySelector('#view-settings .settings-grid');if(!form||!grid)return;grid.style.display='block';form.style.width='100%';form.querySelector(':scope > .panel-content > .settings-side')?.setAttribute('hidden','');}
 function collapseTemplateSettings(application){
@@ -906,7 +1171,10 @@ function collapseTemplateSettings(application){
 }
 function settingsTabItems(){const form=document.querySelector('.settings-form');if(!form)return[];const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch']};const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25'];const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];const byKey=key=>sections.find(element=>element.dataset.settingsKey===key);const items=order.map(type=>{const element=byKey(type);if(!element)return null;const [key,fallback]=labels[type];return {element,key,fallback,section:true};}).filter(Boolean);const web=byKey('web'),application=byKey('application');if(web||application)items.push({element:[web,application].filter(Boolean),key:'settings.application_web',fallback:'Aplikacja i WWW',section:true});return items;}
 function ensureSettingsTabs(force=false){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();let tabs=$('settings-tabs');if(tabs&&!force&&tabs.children.length===items.length)return;const previous=Number(tabs?.dataset.selected||0);if(tabs)tabs.remove();tabs=node('div','settings-tabs');tabs.id='settings-tabs';items.forEach((item,index)=>{const b=node('button','settings-tab');b.type='button';b.dataset.index=index;b.append(svgIcon(settingsTabIcons[item.key.replace(/^settings\./,'').replace('application_web','application')]||'cog-outline'),node('span','settings-tab-label',state.catalog[item.key]||item.fallback));b.onclick=()=>selectSettingsTab(index);tabs.append(b);});const anchor=Array.isArray(items[0]?.element)?items[0].element[0]:items[0]?.element;anchor?.before(tabs);selectSettingsTab(Math.min(previous,items.length-1));}
-function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs)tabs.dataset.selected=selected;form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector('.actions')?.toggleAttribute('hidden',!isSection);form.querySelector('.advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
+function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs){
+    if(state.view==='settings'&&Number(tabs.dataset.selected||0)!==selected){dismissSettingsMessages();stopActiveScan?.();}
+    tabs.dataset.selected=selected;
+  }form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector('.actions')?.toggleAttribute('hidden',!isSection);form.querySelector('.advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
 function refreshSettingsTabs(){settingsTabItems().forEach((item,index)=>{const button=document.querySelector(`.settings-tab[data-index="${index}"]`);const label=button?.querySelector('.settings-tab-label');if(label)label.textContent=state.catalog[item.key]||item.fallback;});}
 function fixSettingsHeadings(){const keys={station:'settings.station',web:'settings.web',application:'settings.application',interfaces:'settings.interfaces',ax25:'settings.ax25',messages:'settings.messages',beacon:'settings.beacon',mailbox:'settings.mailbox',yapp:'settings.yapp'};ensureSettingsTabs();document.querySelectorAll('.settings-form .form-section[data-settings-key] h3').forEach(heading=>{const key=keys[heading.closest('.form-section').dataset.settingsKey];if(key&&state.catalog[key])heading.textContent=state.catalog[key];});refreshSettingsTabs();decorateSettingsSections();collapseApplicationSettings(document.querySelector('.settings-form .form-section[data-settings-key="application"]'));document.querySelectorAll('#interface-forms > .interface-form').forEach(syncInterfaceTransport);refreshInterfaceToggles();bindAllCardHelp();}
 @@station
@@ -933,7 +1201,7 @@ bindAllCardHelp();
 // second asynchronous loader here could overwrite a user's checkbox change
 // while the form was still being opened.
 @@station
-async function poll(){try{const [snapshotResult,webDetailsResult]=await Promise.allSettled([request('state',{method:'GET'}),request('web/details',{method:'GET'})]);if(snapshotResult.status!=='fulfilled')throw snapshotResult.reason;const snapshot=snapshotResult.value;state.snapshot=snapshot;$('server-light').classList.add('online');$('server-state').textContent=state.catalog['panel.online']||'Panel connected';if(webDetailsResult.status==='fulfilled'){state.webDetails=webDetailsResult.value;renderPresenceBar(webDetailsResult.value);}try{if(!activeHelpPopover&&state.view!=='settings')render(snapshot);}catch{} }catch(exception){$('server-light').classList.remove('online');$('server-state').textContent=state.catalog['panel.connecting']||'Connecting to panel…';}finally{setTimeout(poll,1500);}}
+async function poll(){try{const [snapshotResult,webDetailsResult]=await Promise.allSettled([request('state',{method:'GET'}),request('web/details',{method:'GET'})]);if(snapshotResult.status!=='fulfilled')throw snapshotResult.reason;const snapshot=snapshotResult.value;state.snapshot=snapshot;renderUpdate(snapshot.update);$('server-light').classList.add('online');$('server-state').textContent=state.catalog['panel.online']||'Panel connected';if(webDetailsResult.status==='fulfilled'){state.webDetails=webDetailsResult.value;renderPresenceBar(webDetailsResult.value);}try{if(!activeHelpPopover&&state.view!=='settings')render(snapshot);}catch{} }catch(exception){$('server-light').classList.remove('online');$('server-state').textContent=state.catalog['panel.connecting']||'Connecting to panel…';}finally{setTimeout(poll,1500);}}
 async function saveWebConfiguration(){const result=await request('web/save',{body:{bind:$('settings-web-bind')?.value.trim()||'127.0.0.1:8080',token_file:$('settings-web-token-file')?.value.trim()||'',auth_enabled:String(Boolean($('settings-web-auth')?.checked)),presence_mode:$('settings-web-presence')?.value||'auto',presence_bar_enabled:String(Boolean($('settings-presence-bar')?.checked)),absence_profile:$('settings-web-profile')?.value||'2',heartbeat_timeout:$('settings-web-timeout')?.value||'90',statistics_enabled:String(Boolean($('settings-statistics')?.checked)),mqtt_enabled:String(Boolean($('settings-mqtt-enabled')?.checked)),mqtt_broker:$('settings-mqtt-broker')?.value.trim()||'',mqtt_username:$('settings-mqtt-username')?.value.trim()||'',mqtt_tls:String(Boolean($('settings-mqtt-tls')?.checked)),mqtt_client_id:$('settings-mqtt-client-id')?.value.trim()||'ultimatepr-station',mqtt_topic_prefix:$('settings-mqtt-topic-prefix')?.value.trim()||'ultimatepr',mqtt_discovery_topic:$('settings-mqtt-discovery-topic')?.value.trim()||'homeassistant'}});state.webDetails={...(state.webDetails||{}),presenceBarEnabled:Boolean($('settings-presence-bar')?.checked),presenceMode:$('settings-web-presence')?.value||state.webDetails?.presenceMode||'auto'};delete $('settings-presence-bar')?.dataset.changed;renderPresenceBar(state.webDetails);return result;}
 function syncMqttSettings(){const d=state.webDetails,card=$('settings-mqtt-card');if(!$('settings-mqtt-enabled')||!d||card?.dataset.mqttLoaded==='true')return;checked('settings-mqtt-enabled',d.mqttEnabled);field('settings-mqtt-broker',d.mqttBroker||'');field('settings-mqtt-username',d.mqttUsername||'');checked('settings-mqtt-tls',d.mqttTls);field('settings-mqtt-client-id',d.mqttClientId||'ultimatepr-station');field('settings-mqtt-topic-prefix',d.mqttTopicPrefix||'ultimatepr');field('settings-mqtt-discovery-topic',d.mqttDiscoveryTopic||'homeassistant');const status=$('settings-mqtt-password-status');if(status)status.textContent=`Hasło: ${d.mqttPasswordPresent?'zapisane w osobnym pliku':'nieustawione'}`;if(card)card.dataset.mqttLoaded='true';}
 setInterval(syncMqttSettings,500);
@@ -943,7 +1211,7 @@ async function poll(){
   try{
     const [snapshotResult,webDetailsResult]=await Promise.allSettled([request('state',{method:'GET'}),request('web/details',{method:'GET'})]);
     if(snapshotResult.status!=='fulfilled')throw snapshotResult.reason;
-    const snapshot=snapshotResult.value;state.snapshot=snapshot;
+    const snapshot=snapshotResult.value;state.snapshot=snapshot;renderUpdate(snapshot.update);
     $('server-light').classList.add('online');$('server-state').textContent=state.catalog['panel.online']||'Panel connected';
     if(webDetailsResult.status==='fulfilled'){state.webDetails=webDetailsResult.value;renderPresenceBar(webDetailsResult.value);}
     try{if(!activeHelpPopover&&state.view!=='settings')render(snapshot);}catch{}
@@ -1030,20 +1298,20 @@ function updateTelegramStatus(){const el=$('telegram-status');if(!el)return;cons
 async function saveTelegramToken(){const token=$('settings-telegram-token')?.value.trim()||'';await request('telegram/token',{body:{token}});telegramFeedback('Token Telegrama zapisany.');state.telegramTokenPresent=Boolean(token);$('settings-telegram-token').value='';updateTelegramStatus();toast(token?'Token Telegrama zapisany.':'Token Telegrama usunięty.');}
 async function discoverTelegramChats(){const chats=await request('telegram/discover');const list=$('telegram-chat-list');list.replaceChildren(new Option('Wybierz wykryty czat',''));(chats||[]).forEach(chat=>list.append(new Option(chat.name+' ('+chat.kind+') · '+chat.id,chat.id)));list.hidden=!(chats||[]).length;if(!chats?.length)throw Error('Nie znaleziono czatów. Wyślij /start do bota i spróbuj ponownie.');telegramFeedback('Wybierz wykryty czat z listy.');toast('Wybierz wykryty czat z listy.');}
 $('settings-telegram-enabled')?.addEventListener('change',updateTelegramStatus);$('settings-telegram-chat-id')?.addEventListener('input',updateTelegramStatus);$('telegram-save-token')?.addEventListener('click',()=>guard(saveTelegramToken,e=>telegramFeedback(e.message||String(e),true)));$('telegram-discover')?.addEventListener('click',()=>guard(discoverTelegramChats,e=>telegramFeedback(e.message||String(e),true)));$('telegram-chat-list')?.addEventListener('change',e=>{if(e.target.value){$('settings-telegram-chat-id').value=e.target.value;updateTelegramStatus();}});$('telegram-test')?.addEventListener('click',()=>guard(async()=>{await request('telegram/test',{body:{chat_id:$('settings-telegram-chat-id').value.trim()}});telegramFeedback('Wiadomość testowa Telegrama została wysłana.');toast('Wiadomość testowa Telegrama została wysłana.');}),e=>telegramFeedback(e.message||String(e),true));
-function settingsConfigText(){const v=id=>$(id)?.value.trim()||'',b=id=>Boolean($(id)?.checked);const notificationLines=["incoming_connection","outgoing_connection","terminal_message","disconnection","mailbox","yapp","tnc","critical"].flatMap(k=>[`notification_${k}_in_app=${notificationSetting(k,'in-app',b(`notification-${k}-in-app`))}`,`notification_${k}_telegram=${notificationSetting(k,'telegram',b(`notification-${k}-telegram`))}`,`notification_${k}_sound=${notificationSetting(k,'sound',v(`notification-${k}-sound`)||0)}`]);const lines=[...notificationLines,`telegram_enabled=${b('settings-telegram-enabled')}`,`telegram_chat_id=${v('settings-telegram-chat-id')}`,`telegram_token_file=telegram.bot-token`,`callsign=${v('settings-callsign')}`,`myname=${v('settings-myname')}`,`locator=${v('settings-locator')}`,`language=${v('settings-language')}`,`welcome_enabled=${b('settings-welcome')}`,`goodbye_enabled=${b('settings-goodbye')}`,`remote_commands=${b('settings-remote')}`,`beacon_enabled=${b('settings-beacon')}`,`beacon_seconds=${Math.round(Number(v('settings-beacon-seconds'))*60)}`,`beacon_to=${v('settings-beacon-to')}`,`digipeat_enabled=${b('settings-digipeat')}`,`t1_ms=${v('settings-t1')}`,`t3_ms=${v('settings-t3')}`,`retries=${v('settings-retries')}`,`paclen=${v('settings-paclen')}`,`accept_incoming=${b('settings-accept')}`,`ax25_autonegotiation=${b('settings-autoneg')}`,`mailbox_enabled=${b('settings-mailbox')}`,`mailbox_callsign=${v('settings-mailbox-call')}`,`yapp_enabled=${b('settings-yapp')}`,`yapp_auto_receive=${b('settings-yapp-auto')}`,`yapp_ask_location=${b('settings-yapp-location')}`,`yapp_download_dir=${v('settings-yapp-dir')}`,`yapp_max_files=${v('settings-yapp-max-files')||1000}`,`yapp_auto_cleanup=${b('settings-yapp-cleanup')}`];document.querySelectorAll('#interface-forms > .interface-form').forEach(card=>{const q=s=>card.querySelector(s),name=q('.if-name')?.value.trim()||'',transport=q('[id^="if-transport"]')?.value||'tcp',endpoint=q('[id^="if-endpoint"]')?.value.trim()||'',baud=q('[id^="if-baud"]')?.value||9600,encoded=transport==='ble'?`ble:${endpoint}`:transport==='serial'?`serial:${endpoint}@${baud}`:endpoint;lines.push(`interface_${name}=${encoded},${q('[id^="if-port"]')?.value||0},${q('[id^="if-priority"]')?.value||0},${q('.if-enabled')?.checked!==false},${q('[id^="if-description"]')?.value.trim()||''}`);lines.push(...card.proxyLine(name));lines.push(`beacon_interface_${name}=${q('.if-beacon')?.checked!==false},${q('.if-path')?.value.trim()||''}`);});return lines.join('\n')+'\n';}
-async function loadSettings(){const [details,templates,webDetails]=await Promise.all([request('config/details'),request('templates'),request('web/details')]);await loadLanguage(details.language);ensureWebSettings();field('settings-web-bind',webDetails.bind);field('settings-web-token-file',webDetails.tokenFile||'');checked('settings-web-auth',webDetails.authEnabled);field('settings-web-presence',webDetails.presenceMode||'auto');field('settings-web-profile',webDetails.absenceProfile||2);field('settings-web-timeout',webDetails.heartbeatTimeout||90);checked('settings-statistics',webDetails.statisticsEnabled);const warning=$('settings-web-warning');if(warning)warning.hidden=bool(webDetails.authEnabled)||String(webDetails.bind||'').startsWith('127.0.0.1:')||String(webDetails.bind||'').startsWith('localhost:');ensureLocatorField();field('settings-callsign',details.callsign);field('settings-myname',details.myname);field('settings-locator',details.locator);field('settings-language',details.language);[['welcome','welcome'],['goodbye','goodbye'],['remoteCommands','remote'],['beacon','beacon'],['digipeat','digipeat'],['accept','accept'],['ax25Autonegotiation','autoneg'],['mailboxEnabled','mailbox'],['yappEnabled','yapp'],['yappAutoReceive','yapp-auto'],['yappAskLocation','yapp-location']].forEach(([key,id])=>checked(`settings-${id}`,details[key]));field('settings-beacon-seconds',Math.max(10,Math.round(Number(details.beaconSeconds||600)/60)));field('settings-beacon-to',details.beaconTo);field('settings-t1',details.t1);field('settings-t3',details.t3);field('settings-retries',details.retries);field('settings-paclen',details.paclen);field('settings-mailbox-call',details.mailboxCall);field('settings-yapp-dir',details.yappDownloadDir);state.telegramTokenPresent=Boolean(details.telegramTokenPresent);field('settings-yapp-max-files',details.yappMaxFiles||1000);checked('settings-yapp-cleanup',details.yappAutoCleanup);checked('settings-telegram-enabled',details.telegramEnabled);field('settings-telegram-chat-id',details.telegramChatId||'');updateTelegramStatus();(details.notifications||[]).forEach(item=>{checked(`notification-${item.kind}-in-app`,item.inApp);checked(`notification-${item.kind}-native`,item.native);checked(`notification-${item.kind}-telegram`,item.telegram);field(`notification-${item.kind}-sound`,item.sound);});updateModuleNotificationState();renderInterfaceForms(details.interfaces);state.templates=templates;$('template-text').value=templates[Number($('template-select').value)]||'';$('config-text').value=settingsConfigText();state.configText=$('config-text').value;}
+function settingsConfigText(){const v=id=>$(id)?.value.trim()||'',b=id=>Boolean($(id)?.checked);const notificationLines=["incoming_connection","outgoing_connection","terminal_message","disconnection","mailbox","yapp","tnc","critical"].flatMap(k=>[`notification_${k}_in_app=${notificationSetting(k,'in-app',b(`notification-${k}-in-app`))}`,`notification_${k}_telegram=${notificationSetting(k,'telegram',b(`notification-${k}-telegram`))}`,`notification_${k}_sound=${notificationSetting(k,'sound',v(`notification-${k}-sound`)||0)}`]);const lines=[...notificationLines,`telegram_enabled=${b('settings-telegram-enabled')}`,`telegram_chat_id=${v('settings-telegram-chat-id')}`,`telegram_token_file=telegram.bot-token`,`callsign=${v('settings-callsign')}`,`myname=${v('settings-myname')}`,`locator=${v('settings-locator')}`,`language=${v('settings-language')}`,`check_updates=${b('settings-updates')}`,`welcome_enabled=${b('settings-welcome')}`,`goodbye_enabled=${b('settings-goodbye')}`,`remote_commands=${b('settings-remote')}`,`beacon_enabled=${b('settings-beacon')}`,`beacon_seconds=${Math.round(Number(v('settings-beacon-seconds'))*60)}`,`beacon_to=${v('settings-beacon-to')}`,`digipeat_enabled=${b('settings-digipeat')}`,`t1_ms=${v('settings-t1')}`,`t3_ms=${v('settings-t3')}`,`retries=${v('settings-retries')}`,`paclen=${v('settings-paclen')}`,`accept_incoming=${b('settings-accept')}`,`ax25_autonegotiation=${b('settings-autoneg')}`,`mailbox_enabled=${b('settings-mailbox')}`,`mailbox_callsign=${v('settings-mailbox-call')}`,`mail_beacon=${b('settings-mail-beacon')}`,`mail_beacon_on_new=${b('settings-mail-beacon-new')}`,`mail_beacon_header=${v('settings-mail-beacon-header')||'Mail For'}`,`yapp_enabled=${b('settings-yapp')}`,`yapp_auto_receive=${b('settings-yapp-auto')}`,`yapp_ask_location=${b('settings-yapp-location')}`,`yapp_download_dir=${v('settings-yapp-dir')}`,`yapp_max_files=${v('settings-yapp-max-files')||1000}`,`yapp_auto_cleanup=${b('settings-yapp-cleanup')}`];document.querySelectorAll('#interface-forms > .interface-form').forEach(card=>{const q=s=>card.querySelector(s),name=q('.if-name')?.value.trim()||'',transport=q('[id^="if-transport"]')?.value||'tcp',endpoint=q('[id^="if-endpoint"]')?.value.trim()||'',baud=q('[id^="if-baud"]')?.value||9600,encoded=transport==='ble'?`ble:${endpoint}`:transport==='serial'?`serial:${endpoint}@${baud}`:endpoint;lines.push(`interface_${name}=${encoded},${q('[id^="if-port"]')?.value||0},${q('[id^="if-priority"]')?.value||0},${q('.if-enabled')?.checked!==false},${q('[id^="if-description"]')?.value.trim()||''}`);lines.push(...card.proxyLine(name));lines.push(`beacon_interface_${name}=${q('.if-beacon')?.checked!==false},${q('.if-path')?.value.trim()||''}`);});return lines.join('\n')+'\n';}
+async function loadSettings(){const [details,templates,webDetails]=await Promise.all([request('config/details'),request('templates'),request('web/details')]);await loadLanguage(details.language);ensureWebSettings();field('settings-web-bind',webDetails.bind);field('settings-web-token-file',webDetails.tokenFile||'');checked('settings-web-auth',webDetails.authEnabled);field('settings-web-presence',webDetails.presenceMode||'auto');field('settings-web-profile',webDetails.absenceProfile||2);field('settings-web-timeout',webDetails.heartbeatTimeout||90);checked('settings-statistics',webDetails.statisticsEnabled);const warning=$('settings-web-warning');if(warning)warning.hidden=bool(webDetails.authEnabled)||String(webDetails.bind||'').startsWith('127.0.0.1:')||String(webDetails.bind||'').startsWith('localhost:');ensureLocatorField();field('settings-callsign',details.callsign);field('settings-myname',details.myname);field('settings-locator',details.locator);field('settings-language',details.language);[['checkUpdates','updates'],['welcome','welcome'],['goodbye','goodbye'],['remoteCommands','remote'],['beacon','beacon'],['digipeat','digipeat'],['accept','accept'],['ax25Autonegotiation','autoneg'],['mailboxEnabled','mailbox'],['yappEnabled','yapp'],['yappAutoReceive','yapp-auto'],['yappAskLocation','yapp-location']].forEach(([key,id])=>checked(`settings-${id}`,details[key]));field('settings-beacon-seconds',Math.max(10,Math.round(Number(details.beaconSeconds||600)/60)));field('settings-beacon-to',details.beaconTo);field('settings-t1',details.t1);field('settings-t3',details.t3);field('settings-retries',details.retries);field('settings-paclen',details.paclen);field('settings-mailbox-call',details.mailboxCall);checked('settings-mail-beacon',details.mailBeacon);checked('settings-mail-beacon-new',details.mailBeaconOnNew);field('settings-mail-beacon-header',details.mailBeaconHeader||'Mail For');field('settings-yapp-dir',details.yappDownloadDir);state.telegramTokenPresent=Boolean(details.telegramTokenPresent);field('settings-yapp-max-files',details.yappMaxFiles||1000);checked('settings-yapp-cleanup',details.yappAutoCleanup);checked('settings-telegram-enabled',details.telegramEnabled);field('settings-telegram-chat-id',details.telegramChatId||'');updateTelegramStatus();(details.notifications||[]).forEach(item=>{checked(`notification-${item.kind}-in-app`,item.inApp);checked(`notification-${item.kind}-native`,item.native);checked(`notification-${item.kind}-telegram`,item.telegram);field(`notification-${item.kind}-sound`,item.sound);});updateModuleNotificationState();renderInterfaceForms(details.interfaces);state.templates=templates;$('template-text').value=templates[Number($('template-select').value)]||'';$('config-text').value=settingsConfigText();state.configText=$('config-text').value;}
 @@terminal
-function settingsConfigText(){const v=id=>$(id)?.value.trim()||'',b=id=>Boolean($(id)?.checked);const notificationLines=["incoming_connection","outgoing_connection","terminal_message","disconnection","mailbox","yapp","tnc","critical"].flatMap(k=>[`notification_${k}_in_app=${notificationSetting(k,'in-app',b(`notification-${k}-in-app`))}`,`notification_${k}_native=${notificationSetting(k,'native',b(`notification-${k}-native`))}`,`notification_${k}_sound=${notificationSetting(k,'sound',v(`notification-${k}-sound`)||0)}`]);const lines=[...notificationLines,`callsign=${v('settings-callsign')}`,`myname=${v('settings-myname')}`,`locator=${v('settings-locator')}`,`language=${v('settings-language')}`,`welcome_enabled=${b('settings-welcome')}`,`goodbye_enabled=${b('settings-goodbye')}`,`remote_commands=${b('settings-remote')}`,`beacon_enabled=${b('settings-beacon')}`,`beacon_seconds=${Math.round(Number(v('settings-beacon-seconds'))*60)}`,`beacon_to=${v('settings-beacon-to')}`,`digipeat_enabled=${b('settings-digipeat')}`,`t1_ms=${v('settings-t1')}`,`t3_ms=${v('settings-t3')}`,`retries=${v('settings-retries')}`,`paclen=${v('settings-paclen')}`,`accept_incoming=${b('settings-accept')}`,`ax25_autonegotiation=${b('settings-autoneg')}`,`mailbox_enabled=${b('settings-mailbox')}`,`mailbox_callsign=${v('settings-mailbox-call')}`,`yapp_enabled=${b('settings-yapp')}`,`yapp_auto_receive=${b('settings-yapp-auto')}`,`yapp_ask_location=${b('settings-yapp-location')}`,`yapp_download_dir=${v('settings-yapp-dir')}`,`yapp_max_files=${v('settings-yapp-max-files')||1000}`,`yapp_auto_cleanup=${b('settings-yapp-cleanup')}`];document.querySelectorAll('#interface-forms > .interface-form').forEach(card=>{const q=s=>card.querySelector(s),name=q('.if-name')?.value.trim()||'',transport=q('[id^="if-transport"]')?.value||'tcp',endpoint=q('[id^="if-endpoint"]')?.value.trim()||'',baud=q('[id^="if-baud"]')?.value||9600,encoded=transport==='ble'?`ble:${endpoint}`:transport==='serial'?`serial:${endpoint}@${baud}`:endpoint;lines.push(`interface_${name}=${encoded},${q('[id^="if-port"]')?.value||0},${q('[id^="if-priority"]')?.value||0},${q('.if-enabled')?.checked!==false},${q('[id^="if-description"]')?.value.trim()||''}`);lines.push(...card.proxyLine(name));lines.push(`beacon_interface_${name}=${q('.if-beacon')?.checked!==false},${q('.if-path')?.value.trim()||''}`);});return lines.join('\n')+'\n';}
-async function loadSettings(){const [details,templates,webDetails]=await Promise.all([request('config/details'),request('templates'),request('web/details')]);await loadLanguage(details.language);ensureLocalPreferences();checked('settings-statistics',webDetails.statisticsEnabled);const warning=$('settings-web-warning');if(warning)warning.hidden=bool(webDetails.authEnabled)||String(webDetails.bind||'').startsWith('127.0.0.1:')||String(webDetails.bind||'').startsWith('localhost:');ensureLocatorField();field('settings-callsign',details.callsign);field('settings-myname',details.myname);field('settings-locator',details.locator);field('settings-language',details.language);[['welcome','welcome'],['goodbye','goodbye'],['remoteCommands','remote'],['beacon','beacon'],['digipeat','digipeat'],['accept','accept'],['ax25Autonegotiation','autoneg'],['mailboxEnabled','mailbox'],['yappEnabled','yapp'],['yappAutoReceive','yapp-auto'],['yappAskLocation','yapp-location']].forEach(([key,id])=>checked(`settings-${id}`,details[key]));field('settings-beacon-seconds',Math.max(10,Math.round(Number(details.beaconSeconds||600)/60)));field('settings-beacon-to',details.beaconTo);field('settings-t1',details.t1);field('settings-t3',details.t3);field('settings-retries',details.retries);field('settings-paclen',details.paclen);field('settings-mailbox-call',details.mailboxCall);field('settings-yapp-dir',details.yappDownloadDir);field('settings-yapp-max-files',details.yappMaxFiles||1000);checked('settings-yapp-cleanup',details.yappAutoCleanup);(details.notifications||[]).forEach(item=>{checked(`notification-${item.kind}-in-app`,item.inApp);checked(`notification-${item.kind}-native`,item.native);checked(`notification-${item.kind}-telegram`,item.telegram);field(`notification-${item.kind}-sound`,item.sound);});updateModuleNotificationState();renderInterfaceForms(details.interfaces);state.templates=templates;$('template-text').value=templates[Number($('template-select').value)]||'';$('config-text').value=settingsConfigText();state.configText=$('config-text').value;}
+function settingsConfigText(){const v=id=>$(id)?.value.trim()||'',b=id=>Boolean($(id)?.checked);const notificationLines=["incoming_connection","outgoing_connection","terminal_message","disconnection","mailbox","yapp","tnc","critical"].flatMap(k=>[`notification_${k}_in_app=${notificationSetting(k,'in-app',b(`notification-${k}-in-app`))}`,`notification_${k}_native=${notificationSetting(k,'native',b(`notification-${k}-native`))}`,`notification_${k}_sound=${notificationSetting(k,'sound',v(`notification-${k}-sound`)||0)}`]);const lines=[...notificationLines,`callsign=${v('settings-callsign')}`,`myname=${v('settings-myname')}`,`locator=${v('settings-locator')}`,`language=${v('settings-language')}`,`check_updates=${b('settings-updates')}`,`welcome_enabled=${b('settings-welcome')}`,`goodbye_enabled=${b('settings-goodbye')}`,`remote_commands=${b('settings-remote')}`,`beacon_enabled=${b('settings-beacon')}`,`beacon_seconds=${Math.round(Number(v('settings-beacon-seconds'))*60)}`,`beacon_to=${v('settings-beacon-to')}`,`digipeat_enabled=${b('settings-digipeat')}`,`t1_ms=${v('settings-t1')}`,`t3_ms=${v('settings-t3')}`,`retries=${v('settings-retries')}`,`paclen=${v('settings-paclen')}`,`accept_incoming=${b('settings-accept')}`,`ax25_autonegotiation=${b('settings-autoneg')}`,`mailbox_enabled=${b('settings-mailbox')}`,`mailbox_callsign=${v('settings-mailbox-call')}`,`mail_beacon=${b('settings-mail-beacon')}`,`mail_beacon_on_new=${b('settings-mail-beacon-new')}`,`mail_beacon_header=${v('settings-mail-beacon-header')||'Mail For'}`,`yapp_enabled=${b('settings-yapp')}`,`yapp_auto_receive=${b('settings-yapp-auto')}`,`yapp_ask_location=${b('settings-yapp-location')}`,`yapp_download_dir=${v('settings-yapp-dir')}`,`yapp_max_files=${v('settings-yapp-max-files')||1000}`,`yapp_auto_cleanup=${b('settings-yapp-cleanup')}`];document.querySelectorAll('#interface-forms > .interface-form').forEach(card=>{const q=s=>card.querySelector(s),name=q('.if-name')?.value.trim()||'',transport=q('[id^="if-transport"]')?.value||'tcp',endpoint=q('[id^="if-endpoint"]')?.value.trim()||'',baud=q('[id^="if-baud"]')?.value||9600,encoded=transport==='ble'?`ble:${endpoint}`:transport==='serial'?`serial:${endpoint}@${baud}`:endpoint;lines.push(`interface_${name}=${encoded},${q('[id^="if-port"]')?.value||0},${q('[id^="if-priority"]')?.value||0},${q('.if-enabled')?.checked!==false},${q('[id^="if-description"]')?.value.trim()||''}`);lines.push(...card.proxyLine(name));lines.push(`beacon_interface_${name}=${q('.if-beacon')?.checked!==false},${q('.if-path')?.value.trim()||''}`);});return lines.join('\n')+'\n';}
+async function loadSettings(){const [details,templates,webDetails]=await Promise.all([request('config/details'),request('templates'),request('web/details')]);await loadLanguage(details.language);ensureLocalPreferences();checked('settings-statistics',webDetails.statisticsEnabled);const warning=$('settings-web-warning');if(warning)warning.hidden=bool(webDetails.authEnabled)||String(webDetails.bind||'').startsWith('127.0.0.1:')||String(webDetails.bind||'').startsWith('localhost:');ensureLocatorField();field('settings-callsign',details.callsign);field('settings-myname',details.myname);field('settings-locator',details.locator);field('settings-language',details.language);[['checkUpdates','updates'],['welcome','welcome'],['goodbye','goodbye'],['remoteCommands','remote'],['beacon','beacon'],['digipeat','digipeat'],['accept','accept'],['ax25Autonegotiation','autoneg'],['mailboxEnabled','mailbox'],['yappEnabled','yapp'],['yappAutoReceive','yapp-auto'],['yappAskLocation','yapp-location']].forEach(([key,id])=>checked(`settings-${id}`,details[key]));field('settings-beacon-seconds',Math.max(10,Math.round(Number(details.beaconSeconds||600)/60)));field('settings-beacon-to',details.beaconTo);field('settings-t1',details.t1);field('settings-t3',details.t3);field('settings-retries',details.retries);field('settings-paclen',details.paclen);field('settings-mailbox-call',details.mailboxCall);checked('settings-mail-beacon',details.mailBeacon);checked('settings-mail-beacon-new',details.mailBeaconOnNew);field('settings-mail-beacon-header',details.mailBeaconHeader||'Mail For');field('settings-yapp-dir',details.yappDownloadDir);field('settings-yapp-max-files',details.yappMaxFiles||1000);checked('settings-yapp-cleanup',details.yappAutoCleanup);(details.notifications||[]).forEach(item=>{checked(`notification-${item.kind}-in-app`,item.inApp);checked(`notification-${item.kind}-native`,item.native);checked(`notification-${item.kind}-telegram`,item.telegram);field(`notification-${item.kind}-sound`,item.sound);});updateModuleNotificationState();renderInterfaceForms(details.interfaces);state.templates=templates;$('template-text').value=templates[Number($('template-select').value)]||'';$('config-text').value=settingsConfigText();state.configText=$('config-text').value;}
 @@end
 function validateSettings(){const locator=v=>$(v)?.value.trim()||'',beaconMinutes=Number(locator('settings-beacon-seconds'));if(!Number.isInteger(beaconMinutes)||beaconMinutes<10||beaconMinutes>1440)throw settingsError('Interwał beaconu musi wynosić od 10 do 1440 minut.',$('settings-beacon-seconds'));if(locator('settings-locator')&&!/^[A-Ra-r]{2}[0-9]{2}([A-Xa-x]{2})?$/.test(locator('settings-locator')))throw settingsError('Lokator QTH musi mieć format Maidenhead, np. JO92AA.',$('settings-locator'));const cards=[...document.querySelectorAll('#interface-forms > .interface-form')],names=[];if(cards.length>10)throw settingsError('Można skonfigurować maksymalnie 10 interfejsów TNC.',cards[10]?.querySelector('.if-name'));validateProxies(cards);for(const card of cards){const name=card.querySelector('.if-name'),transport=card.querySelector('.if-transport'),endpoint=card.querySelector('.if-endpoint'),baud=card.querySelector('.if-baud'),port=card.querySelector('.if-port'),priority=card.querySelector('.if-priority'),nameValue=name?.value.trim()||'';if(!/^[A-Za-z0-9_]{1,16}$/.test(nameValue))throw settingsError('Nazwa interfejsu musi mieć 1-16 znaków ASCII: litery, cyfry lub _.',name);if(names.includes(nameValue))throw settingsError('Nazwy interfejsów TNC muszą być unikalne.',name);names.push(nameValue);const endpointValue=endpoint?.value.trim()||'';if(transport?.value==='serial'){if(!endpointValue||(!/^COM[0-9]+$/i.test(endpointValue)&&!/^\/dev\/[^\s]+$/.test(endpointValue)))throw settingsError('Podaj poprawne urządzenie szeregowe, np. COM3 lub /dev/ttyUSB0.',endpoint);const baudValue=Number(baud?.value);if(![1200,2400,4800,9600,19200,38400,57600,115200].includes(baudValue))throw settingsError('Wybierz obsługiwaną prędkość portu szeregowego.',baud);}else if(transport?.value==='ble'){
  if(!readGatt(endpointValue) && (!/^(?:\/|[A-Za-z]:[\\/])/.test(endpointValue)||endpointValue.includes(',')))throw settingsError(state.catalog['tnc.bleError'],endpoint);
 }else{const match=endpointValue.match(/^(.+):([0-9]+)$/);if(!match||Number(match[2])<1||Number(match[2])>65535)throw settingsError('Adres TCP/IP musi mieć format host:port.',endpoint);}const kissPort=Number(port?.value);if(!Number.isInteger(kissPort)||kissPort<0||kissPort>15)throw settingsError('Port KISS musi mieć wartość od 0 do 15.',port);const interfacePriority=Number(priority?.value);if(!Number.isInteger(interfacePriority)||interfacePriority<0||interfacePriority>255)throw settingsError('Priorytet interfejsu musi mieć wartość od 0 do 255.',priority);}}
 
 @@station
-function importConfigForm(text){const values=new Map(),interfaces=[],profiles=new Map();for(const raw of text.split(/\r?\n/)){const line=raw.trim();if(!line||line.startsWith('#'))continue;const [key,...rest]=line.split('=');const value=rest.join('=');if(key.startsWith('interface_')){const parts=value.split(',',5),endpoint=parts[0]||'',serial=endpoint.startsWith('serial:'),match=serial?endpoint.slice(7).match(/^(.*)@(\d+)$/):null;interfaces.push({name:key.slice(10),description:parts[4]||'',endpoint:match?match[1]:endpoint.startsWith('ble:')?endpoint.slice(4):endpoint,transport:serial?'serial':endpoint.startsWith('ble:')?'ble':'tcp',baud:match?Number(match[2]):9600,port:Number(parts[1]||0),priority:Number(parts[2]||0),enabled:parts[3]!=='false'});}else if(key.startsWith('beacon_interface_')){const [enabled,...route]=value.split(',');profiles.set(key.slice(17),{beaconEnabled:enabled==='true',beaconPath:route.join(',').trim()});}else values.set(key,value);}interfaces.forEach(item=>Object.assign(item,profiles.get(item.name)||{},proxySettings(values.get('proxy_'+item.name))));const set=(id,key)=>field(id,values.get(key));ensureLocatorField();set('settings-callsign','callsign');set('settings-myname','myname');set('settings-locator','locator');set('settings-language','language');set('settings-t1','t1_ms');set('settings-t3','t3_ms');set('settings-retries','retries');set('settings-paclen','paclen');set('settings-beacon-seconds','beacon_seconds');field('settings-beacon-seconds',Math.max(10,Math.round(Number($('settings-beacon-seconds').value||600)/60)));set('settings-beacon-to','beacon_to');set('settings-mailbox-call','mailbox_callsign');set('settings-yapp-dir','yapp_download_dir');set('settings-yapp-max-files','yapp_max_files');checked('settings-yapp-cleanup',values.get('yapp_auto_cleanup')==='true');checked('settings-telegram-enabled',values.get('telegram_enabled')==='true');set('settings-telegram-chat-id','telegram_chat_id');updateTelegramStatus();['incoming_connection','outgoing_connection','terminal_message','disconnection','mailbox','yapp','tnc','critical'].forEach(k=>{checked(`notification-${k}-in-app`,values.get(`notification_${k}_in_app`)==='true');checked(`notification-${k}-native`,values.get(`notification_${k}_native`)!=='false');checked(`notification-${k}-telegram`,values.get(`notification_${k}_telegram`)==='true');field(`notification-${k}-sound`,values.get(`notification_${k}_sound`)||0);});[['welcome','welcome_enabled'],['goodbye','goodbye_enabled'],['remote','remote_commands'],['beacon','beacon_enabled'],['digipeat','digipeat_enabled'],['accept','accept_incoming'],['autoneg','ax25_autonegotiation'],['mailbox','mailbox_enabled'],['yapp','yapp_enabled'],['yapp-auto','yapp_auto_receive'],['yapp-location','yapp_ask_location']].forEach(([id,key])=>checked(`settings-${id}`,values.get(key)==='true'));renderInterfaceForms(interfaces);}
+function importConfigForm(text){const values=new Map(),interfaces=[],profiles=new Map();for(const raw of text.split(/\r?\n/)){const line=raw.trim();if(!line||line.startsWith('#'))continue;const [key,...rest]=line.split('=');const value=rest.join('=');if(key.startsWith('interface_')){const parts=value.split(',',5),endpoint=parts[0]||'',serial=endpoint.startsWith('serial:'),match=serial?endpoint.slice(7).match(/^(.*)@(\d+)$/):null;interfaces.push({name:key.slice(10),description:parts[4]||'',endpoint:match?match[1]:endpoint.startsWith('ble:')?endpoint.slice(4):endpoint,transport:serial?'serial':endpoint.startsWith('ble:')?'ble':'tcp',baud:match?Number(match[2]):9600,port:Number(parts[1]||0),priority:Number(parts[2]||0),enabled:parts[3]!=='false'});}else if(key.startsWith('beacon_interface_')){const [enabled,...route]=value.split(',');profiles.set(key.slice(17),{beaconEnabled:enabled==='true',beaconPath:route.join(',').trim()});}else values.set(key,value);}interfaces.forEach(item=>Object.assign(item,profiles.get(item.name)||{},proxySettings(values.get('proxy_'+item.name))));const set=(id,key)=>field(id,values.get(key));ensureLocatorField();set('settings-callsign','callsign');set('settings-myname','myname');set('settings-locator','locator');set('settings-language','language');set('settings-t1','t1_ms');set('settings-t3','t3_ms');set('settings-retries','retries');set('settings-paclen','paclen');set('settings-beacon-seconds','beacon_seconds');field('settings-beacon-seconds',Math.max(10,Math.round(Number($('settings-beacon-seconds').value||600)/60)));set('settings-beacon-to','beacon_to');set('settings-mailbox-call','mailbox_callsign');checked('settings-mail-beacon',values.get('mail_beacon')==='true');checked('settings-mail-beacon-new',values.get('mail_beacon_on_new')==='true');field('settings-mail-beacon-header',values.get('mail_beacon_header')||'Mail For');set('settings-yapp-dir','yapp_download_dir');set('settings-yapp-max-files','yapp_max_files');checked('settings-yapp-cleanup',values.get('yapp_auto_cleanup')==='true');checked('settings-telegram-enabled',values.get('telegram_enabled')==='true');set('settings-telegram-chat-id','telegram_chat_id');updateTelegramStatus();['incoming_connection','outgoing_connection','terminal_message','disconnection','mailbox','yapp','tnc','critical'].forEach(k=>{checked(`notification-${k}-in-app`,values.get(`notification_${k}_in_app`)==='true');checked(`notification-${k}-native`,values.get(`notification_${k}_native`)!=='false');checked(`notification-${k}-telegram`,values.get(`notification_${k}_telegram`)==='true');field(`notification-${k}-sound`,values.get(`notification_${k}_sound`)||0);});checked('settings-updates',values.get('check_updates')!=='false');[['welcome','welcome_enabled'],['goodbye','goodbye_enabled'],['remote','remote_commands'],['beacon','beacon_enabled'],['digipeat','digipeat_enabled'],['accept','accept_incoming'],['autoneg','ax25_autonegotiation'],['mailbox','mailbox_enabled'],['yapp','yapp_enabled'],['yapp-auto','yapp_auto_receive'],['yapp-location','yapp_ask_location']].forEach(([id,key])=>checked(`settings-${id}`,values.get(key)==='true'));renderInterfaceForms(interfaces);}
 @@terminal
-function importConfigForm(text){const values=new Map(),interfaces=[],profiles=new Map();for(const raw of text.split(/\r?\n/)){const line=raw.trim();if(!line||line.startsWith('#'))continue;const [key,...rest]=line.split('=');const value=rest.join('=');if(key.startsWith('interface_')){const parts=value.split(',',5),endpoint=parts[0]||'',serial=endpoint.startsWith('serial:'),match=serial?endpoint.slice(7).match(/^(.*)@(\d+)$/):null;interfaces.push({name:key.slice(10),description:parts[4]||'',endpoint:match?match[1]:endpoint.startsWith('ble:')?endpoint.slice(4):endpoint,transport:serial?'serial':endpoint.startsWith('ble:')?'ble':'tcp',baud:match?Number(match[2]):9600,port:Number(parts[1]||0),priority:Number(parts[2]||0),enabled:parts[3]!=='false'});}else if(key.startsWith('beacon_interface_')){const [enabled,...route]=value.split(',');profiles.set(key.slice(17),{beaconEnabled:enabled==='true',beaconPath:route.join(',').trim()});}else values.set(key,value);}interfaces.forEach(item=>Object.assign(item,profiles.get(item.name)||{},proxySettings(values.get('proxy_'+item.name))));const set=(id,key)=>field(id,values.get(key));ensureLocatorField();set('settings-callsign','callsign');set('settings-myname','myname');set('settings-locator','locator');set('settings-language','language');set('settings-t1','t1_ms');set('settings-t3','t3_ms');set('settings-retries','retries');set('settings-paclen','paclen');set('settings-beacon-seconds','beacon_seconds');field('settings-beacon-seconds',Math.max(10,Math.round(Number($('settings-beacon-seconds').value||600)/60)));set('settings-beacon-to','beacon_to');set('settings-mailbox-call','mailbox_callsign');set('settings-yapp-dir','yapp_download_dir');set('settings-yapp-max-files','yapp_max_files');checked('settings-yapp-cleanup',values.get('yapp_auto_cleanup')==='true');['incoming_connection','outgoing_connection','terminal_message','disconnection','mailbox','yapp','tnc','critical'].forEach(k=>{checked(`notification-${k}-in-app`,values.get(`notification_${k}_in_app`)==='true');checked(`notification-${k}-native`,values.get(`notification_${k}_native`)!=='false');field(`notification-${k}-sound`,values.get(`notification_${k}_sound`)||0);});[['welcome','welcome_enabled'],['goodbye','goodbye_enabled'],['remote','remote_commands'],['beacon','beacon_enabled'],['digipeat','digipeat_enabled'],['accept','accept_incoming'],['autoneg','ax25_autonegotiation'],['mailbox','mailbox_enabled'],['yapp','yapp_enabled'],['yapp-auto','yapp_auto_receive'],['yapp-location','yapp_ask_location']].forEach(([id,key])=>checked(`settings-${id}`,values.get(key)==='true'));renderInterfaceForms(interfaces);}
+function importConfigForm(text){const values=new Map(),interfaces=[],profiles=new Map();for(const raw of text.split(/\r?\n/)){const line=raw.trim();if(!line||line.startsWith('#'))continue;const [key,...rest]=line.split('=');const value=rest.join('=');if(key.startsWith('interface_')){const parts=value.split(',',5),endpoint=parts[0]||'',serial=endpoint.startsWith('serial:'),match=serial?endpoint.slice(7).match(/^(.*)@(\d+)$/):null;interfaces.push({name:key.slice(10),description:parts[4]||'',endpoint:match?match[1]:endpoint.startsWith('ble:')?endpoint.slice(4):endpoint,transport:serial?'serial':endpoint.startsWith('ble:')?'ble':'tcp',baud:match?Number(match[2]):9600,port:Number(parts[1]||0),priority:Number(parts[2]||0),enabled:parts[3]!=='false'});}else if(key.startsWith('beacon_interface_')){const [enabled,...route]=value.split(',');profiles.set(key.slice(17),{beaconEnabled:enabled==='true',beaconPath:route.join(',').trim()});}else values.set(key,value);}interfaces.forEach(item=>Object.assign(item,profiles.get(item.name)||{},proxySettings(values.get('proxy_'+item.name))));const set=(id,key)=>field(id,values.get(key));ensureLocatorField();set('settings-callsign','callsign');set('settings-myname','myname');set('settings-locator','locator');set('settings-language','language');set('settings-t1','t1_ms');set('settings-t3','t3_ms');set('settings-retries','retries');set('settings-paclen','paclen');set('settings-beacon-seconds','beacon_seconds');field('settings-beacon-seconds',Math.max(10,Math.round(Number($('settings-beacon-seconds').value||600)/60)));set('settings-beacon-to','beacon_to');set('settings-mailbox-call','mailbox_callsign');checked('settings-mail-beacon',values.get('mail_beacon')==='true');checked('settings-mail-beacon-new',values.get('mail_beacon_on_new')==='true');field('settings-mail-beacon-header',values.get('mail_beacon_header')||'Mail For');set('settings-yapp-dir','yapp_download_dir');set('settings-yapp-max-files','yapp_max_files');checked('settings-yapp-cleanup',values.get('yapp_auto_cleanup')==='true');['incoming_connection','outgoing_connection','terminal_message','disconnection','mailbox','yapp','tnc','critical'].forEach(k=>{checked(`notification-${k}-in-app`,values.get(`notification_${k}_in_app`)==='true');checked(`notification-${k}-native`,values.get(`notification_${k}_native`)!=='false');field(`notification-${k}-sound`,values.get(`notification_${k}_sound`)||0);});checked('settings-updates',values.get('check_updates')!=='false');[['welcome','welcome_enabled'],['goodbye','goodbye_enabled'],['remote','remote_commands'],['beacon','beacon_enabled'],['digipeat','digipeat_enabled'],['accept','accept_incoming'],['autoneg','ax25_autonegotiation'],['mailbox','mailbox_enabled'],['yapp','yapp_enabled'],['yapp-auto','yapp_auto_receive'],['yapp-location','yapp_ask_location']].forEach(([id,key])=>checked(`settings-${id}`,values.get(key)==='true'));renderInterfaceForms(interfaces);}
 @@end
 
 Object.assign(staticTranslations,{
@@ -1090,11 +1358,6 @@ const importConfigFormBase=importConfigForm;
 importConfigForm=function(text){importConfigFormBase(text);checked('settings-modulo-128',text.split(/\r?\n/).some(line=>line.trim()==='ax25_modulo_128=true'));};
 
 // Keep all form examples neutral; real station data comes only from the user's profile.
-function sanitizePublicExamples(){document.querySelectorAll('input[placeholder]').forEach(input=>{
-  input.placeholder=input.placeholder.replace(/SR5DDD-10/g,'RMS-1').replace(/SR5DDD-1/g,'N0CALL-1');
-});}
-sanitizePublicExamples();
-new MutationObserver(sanitizePublicExamples).observe(document.body,{childList:true,subtree:true});
 
 async function testNotificationChannel(channel){
 @@station
@@ -1421,7 +1684,95 @@ setInterval(syncSettingsRuntime,500);
 @@station
   loadSettings=async function(){ensureNotificationRows();await oldLoadSettings();syncNotificationChannels();};
 @@terminal
-  loadSettings=async function(){ensureNotificationRows();await oldLoadSettings();syncNotificationChannels();await loadDesktopApplicationSettings();};
+  loadSettings=async function(){ensureNotificationRows();await oldLoadSettings();syncNotificationChannels();await loadDesktopApplicationSettings().catch(error);};
 @@end
   document.addEventListener('DOMContentLoaded',ensureNotificationRows);
 })();
+
+
+function renderUpdate(update){
+  const c=state.catalog;
+  if(!c?.['update.title'])return;
+  const label=$('updates-label');
+  if(label&&label.textContent!==c['update.check'])label.textContent=c['update.check'];
+  const old=$('update-notice');
+  if(!update||state.dismissedUpdate===update.id){old?.remove();return;}
+  if(old?.dataset.release===update.id&&old.lang===state.language)return;
+  old?.remove();
+  try{if(sessionStorage.getItem('upr-dismissed-update')===update.id)return;}catch{}
+  const notice=node('aside','panel');
+  notice.id='update-notice';
+  notice.setAttribute('role','status');
+  notice.dataset.release=update.id;
+  notice.lang=state.language;
+  const base='https://github.com/SP5ME/Ultimate-Packet-Radio/releases/';
+  const actions=node('div','actions');
+  function link(key,path){
+    const a=node('a',key==='download'?'button primary':'button',c['update.'+key]);
+    a.href=base+path;
+    a.target='_blank';
+    a.rel='noopener noreferrer';
+    actions.append(a);
+  }
+  if(update.file)link('download','download/v'+update.latest+'/'+update.file);
+  link('notes','tag/v'+update.latest);
+  const close=node('button','',c['update.close']);
+  close.type='button';
+  close.onclick=()=>{
+    state.dismissedUpdate=update.id;
+    try{sessionStorage.setItem('upr-dismissed-update',update.id);}catch{}
+    notice.remove();
+  };
+  actions.append(close);
+  notice.append(node('strong','',c['update.title']),node('div','',update.current+' → '+update.latest),actions);
+  document.body.append(notice);
+}
+
+
+function addMailBeaconSettings(parent){
+  for(const [suffix,type,key] of [['','checkbox','enabled'],['-new','checkbox','onNew'],['-header','text','header']]){
+    const label=node('label');
+    const text=node('span');
+    text.dataset.mailBeaconLabel=key;
+    const input=node('input');
+    input.type=type;
+    input.id='settings-mail-beacon'+suffix;
+    if(type==='text'){input.value='Mail For';input.maxLength=64;}
+    label.append(...(type==='checkbox'?[input,text]:[text,input]));
+    parent.append(label);
+  }
+  localizeMailBeacon();
+}
+function localizeMailBeacon(){
+  for(const label of document.querySelectorAll('[data-mail-beacon-label]')){
+    label.textContent=state.catalog['mailBeacon.'+label.dataset.mailBeaconLabel]||'';
+  }
+}
+function renderMailAnnouncements(snapshot){
+  const entries=snapshot?.mailAnnouncements||[];
+  let panel=$('mail-announcements');
+  if(!entries.length){panel?.remove();return;}
+  if(!panel){
+    panel=node('section','panel mail-announcements');
+    panel.id='mail-announcements';
+    $('view-terminal').prepend(panel);
+  }
+  const key=JSON.stringify([state.language,entries,snapshot.interfaces?.filter(i=>i.online).map(i=>i.name)]);
+  if(panel.dataset.key===key)return;
+  panel.dataset.key=key;
+  const heading=node('h2','',state.catalog['mailBeacon.waiting']||'Mail waiting at BBS');
+  const list=node('ul');
+  for(const entry of entries){
+    const row=node('li');
+    const connect=node('button','button secondary',state.catalog['mailBeacon.connect']||'Connect to BBS');
+    connect.type='button';
+    connect.onclick=()=>{
+      const route=state.snapshot?.interfaces.find(i=>i.name===entry.interface&&i.online)?.id;
+      openConnect(entry.call,route);
+      if(route!==undefined)$('connect-via').value=entry.via;
+    };
+    row.append(node('span','',entry.call+' · '+entry.interface),connect);
+    list.append(row);
+  }
+  panel.replaceChildren(heading,list);
+}

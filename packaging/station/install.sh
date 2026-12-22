@@ -63,8 +63,14 @@ chown upr-station:upr-station "$home/web.conf" "$home"
 if [ "$system" = systemd ]; then
     install -m 0644 upr-station.service "$unit"
     systemctl daemon-reload
-    echo "Installed. Start explicitly with systemctl enable --now upr-station"
+    if [ "${UPR_DEFER_START:-0}" != 1 ]; then systemctl enable --now upr-station.service; fi
 else
     install -m 0755 upr-station.initd "$init"
-    echo "Installed. Start explicitly with rc-update add upr-station default && rc-service upr-station start"
+    if [ "${UPR_DEFER_START:-0}" != 1 ]; then
+        rc-update add upr-station default
+        rc-service upr-station start
+    fi
+fi
+if [ "${UPR_DEFER_START:-0}" != 1 ]; then
+    echo "http://127.0.0.1:8080 · default login: admin / packet"
 fi

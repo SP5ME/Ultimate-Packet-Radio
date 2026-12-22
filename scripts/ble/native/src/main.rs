@@ -2,10 +2,10 @@
 //! Optional one-device GATT transport. The host owns reconnection and KISS.
 use btleplug::{
     api::{
-        Central, CharPropFlags as Flags, Characteristic, Manager as _, Peripheral, ScanFilter,
-        WriteType,
+        Central, CentralEvent, CharPropFlags as Flags, Characteristic, Manager as _, Peripheral,
+        ScanFilter, WriteType,
     },
-    platform::{Manager, Peripheral as Device},
+    platform::{Adapter, Manager, Peripheral as Device},
 };
 use serde::Deserialize;
 use std::{
@@ -109,7 +109,7 @@ async fn watch() -> Result<()> {
     Ok(())
 }
 
-async fn find(target: Option<&str>) -> Result<Option<Device>> {
+async fn find(target: Option<&str>) -> Result<Option<(Adapter, Device)>> {
     let adapter = Manager::new()
         .await?
         .adapters()
@@ -119,8 +119,11 @@ async fn find(target: Option<&str>) -> Result<Option<Device>> {
         .ok_or("no Bluetooth adapter")?;
     // A selected Windows address need not advertise again within eight seconds.
     #[cfg(windows)]
-    if let Some(address) = target.and_then(|id| id.parse::<btleplug::api::BDAddr>().ok()) {
-        return Ok(Some(adapter.add_peripheral(&address.into()).await?));
+    if std::env::var_os("UPR_BLE_RESCAN").is_none()
+        && let Some(address) = target.and_then(|id| id.parse::<btleplug::api::BDAddr>().ok())
+    {
+        let d = adapter.add_peripheral(&address.into()).await?;
+        return Ok(Some((adapter, d)));
     }
     adapter.start_scan(ScanFilter::default()).await?;
     sleep(Duration::from_secs(8)).await;
@@ -132,7 +135,7 @@ async fn find(target: Option<&str>) -> Result<Option<Device>> {
             if target.eq_ignore_ascii_case(&id)
                 || (address != "00:00:00:00:00:00" && target.eq_ignore_ascii_case(&address))
             {
-                return Ok(Some(dev));
+                return Ok(Some((adapter, dev)));
             }
         } else {
             let name = dev.properties().await?.and_then(|p| p.local_name);
@@ -144,7 +147,34 @@ async fn find(target: Option<&str>) -> Result<Option<Device>> {
     }
     Ok(None)
 }
-async fn bridge(d: &Device, p: &Profile) -> Result<()> {
+// btleplug keeps its GattSession private. Request maintenance only while
+// this helper owns an established link, never while scanning or inspecting.
+#[cfg(windows)]
+struct Lease(windows::Devices::Bluetooth::GenericAttributeProfile::GattSession);
+#[cfg(windows)]
+impl Lease {
+    async fn acquire(d: &Device) -> Result<Self> {
+        use windows::Devices::Bluetooth::{
+            BluetoothLEDevice, GenericAttributeProfile::GattSession,
+        };
+        let device = BluetoothLEDevice::FromBluetoothAddressAsync(d.address().into())?.await?;
+        let session = GattSession::FromDeviceIdAsync(&device.BluetoothDeviceId()?)?.await?;
+        if !session.CanMaintainConnection()? {
+            return Err("maintenance unavailable".into());
+        }
+        session.SetMaintainConnection(true)?;
+        Ok(Self(session))
+    }
+}
+#[cfg(windows)]
+impl Drop for Lease {
+    fn drop(&mut self) {
+        let _ = self.0.SetMaintainConnection(false);
+    }
+}
+
+async fn bridge(adapter: &Adapter, d: &Device, p: &Profile) -> Result<()> {
+    let mut changes = adapter.events().await.ok();
     let chars: Vec<_> = d.characteristics().into_iter().collect();
     let (rx, tx) = p.endpoints(&chars)?;
     let size = p.fragment(d.mtu())?;
@@ -154,7 +184,17 @@ async fn bridge(d: &Device, p: &Profile) -> Result<()> {
         WriteType::WithoutResponse
     };
     let mut notifications = d.notifications().await?;
-    d.subscribe(&rx).await?;
+    d.subscribe(&rx)
+        .await
+        .map_err(|e| format!("GATT subscribe: {e}"))?;
+    #[cfg(windows)]
+    let _lease = timeout(Duration::from_secs(2), Lease::acquire(d))
+        .await
+        .ok()
+        .and_then(Result::ok);
+    if !d.is_connected().await? {
+        return Err("disconnected during subscription".into());
+    }
     let mut stdout = std::io::stdout();
     stdout.write_all(b"R")?;
     stdout.flush()?;
@@ -203,6 +243,17 @@ async fn bridge(d: &Device, p: &Profile) -> Result<()> {
         }
         Err("BLE notification channel closed".into())
     };
+    let disconnected = async {
+        if let Some(events) = changes.as_mut() {
+            while let Some(event) = events.next().await {
+                if matches!(event, CentralEvent::DeviceDisconnected(id) if id == d.id()) {
+                    return Err("BLE device disconnected".into());
+                }
+            }
+        }
+        // Some adapters do not deliver events. Keep the status check below.
+        std::future::pending::<Result<()>>().await
+    };
     let monitor = async {
         loop {
             sleep(Duration::from_secs(1)).await;
@@ -211,7 +262,7 @@ async fn bridge(d: &Device, p: &Profile) -> Result<()> {
             }
         }
     };
-    tokio::select! { result=reader=>result,result=writer=>result,result=monitor=>result }
+    tokio::select! { result=disconnected=>result,result=reader=>result,result=writer=>result,result=monitor=>result }
 }
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
@@ -242,15 +293,19 @@ async fn main() -> Result<()> {
         .map(|p| p.device.clone())
         .or_else(|| args.next())
         .ok_or("missing device")?;
-    let device = timeout(Duration::from_secs(30), async {
-        let d = find(Some(&target)).await?.ok_or("device not found")?;
-        d.connect_with_timeout(Duration::from_secs(12)).await?;
-        d.discover_services().await?;
-        Result::Ok(d)
+    let (adapter, device) = timeout(Duration::from_secs(30), async {
+        let (adapter, d) = find(Some(&target)).await?.ok_or("device not found")?;
+        d.connect_with_timeout(Duration::from_secs(12))
+            .await
+            .map_err(|e| format!("GATT connect: {e}"))?;
+        d.discover_services()
+            .await
+            .map_err(|e| format!("GATT discovery: {e}"))?;
+        Result::Ok((adapter, d))
     })
     .await??;
     let result = if let Some(p) = profile {
-        bridge(&device, &p).await
+        bridge(&adapter, &device, &p).await
     } else {
         for c in device.characteristics() {
             println!(
@@ -263,6 +318,9 @@ async fn main() -> Result<()> {
         }
         Ok(())
     };
+    if let Err(e) = &result {
+        eprintln!("{e}");
+    }
     let _ = timeout(Duration::from_secs(2), device.disconnect()).await;
     result
 }

@@ -149,10 +149,23 @@ impl Server {
                     Ok(f) => f,
                     Err(e) => return send(stream, 400, "text/plain", e.as_bytes()),
                 };
-                let result = self.auth.lock().unwrap().login(
-                    fields.get("username").map(String::as_str).unwrap_or(""),
-                    fields.get("password").map(String::as_str).unwrap_or(""),
-                );
+                let name = fields.get("username").map(String::as_str).unwrap_or("");
+                let password = fields.get("password").map(String::as_str).unwrap_or("");
+                #[cfg(feature = "station")]
+                if name == "admin"
+                    && password == "packet"
+                    && !stream
+                        .peer_addr()
+                        .is_ok_and(|peer| initial_login_from_lan(peer.ip()))
+                {
+                    return send(
+                        stream,
+                        401,
+                        "application/json",
+                        b"{\"error\":\"Invalid login\"}",
+                    );
+                }
+                let result = self.auth.lock().unwrap().login(name, password);
                 return match result {
                     Some((value, force)) => {
                         let body = format!("{{\"forceChange\":{force}}}");
@@ -514,6 +527,27 @@ fn test_tcp(endpoint: &str) -> io::Result<()> {
         }
     }
     Err(io::ErrorKind::NotConnected.into())
+}
+
+#[cfg(feature = "station")]
+fn initial_login_from_lan(ip: std::net::IpAddr) -> bool {
+    match ip.to_canonical() {
+        std::net::IpAddr::V4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        std::net::IpAddr::V6(ip) => {
+            ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local()
+        }
+    }
+}
+
+#[cfg(all(test, feature = "station"))]
+#[test]
+fn initial_login_requires_local_peer() {
+    for ip in ["127.0.0.1", "192.168.10.1", "::ffff:10.0.0.2", "fd00::1"] {
+        assert!(initial_login_from_lan(ip.parse().unwrap()));
+    }
+    for ip in ["8.8.8.8", "2001:4860::1", "::ffff:8.8.8.8"] {
+        assert!(!initial_login_from_lan(ip.parse().unwrap()));
+    }
 }
 
 #[cfg(test)]
