@@ -4363,7 +4363,7 @@ dependencies = [
 
 [[package]]
 name = "ultimatepr-station-desktop"
-version = "0.1.7"
+version = "0.1.9"
 dependencies = [
  "getrandom 0.3.4",
  "rfd",

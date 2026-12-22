@@ -942,6 +942,16 @@ mod tests {
     use std::{fs, path::PathBuf};
 
     #[test]
+    fn existing_update_preference_survives_upgrade_and_save() {
+        let config = Config::parse("callsign=TEST-1\ncheck_updates=false\n").unwrap();
+        assert!(!config.check_updates);
+        let saved = encode(&config);
+        assert!(saved.contains("check_updates=false\n"));
+        assert!(!Config::parse(&saved).unwrap().check_updates);
+        assert!(Config::parse("check_updates=invalid\n").is_err());
+    }
+
+    #[test]
     fn legacy_font_size_config_is_accepted_but_has_no_application_effect() {
         assert!(Config::parse("callsign=TEST-1\nfont_size=10").is_ok());
         assert!(Config::parse("callsign=TEST-1\nfont_size=37").is_err());

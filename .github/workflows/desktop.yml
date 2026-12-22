@@ -19,7 +19,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Prepare corresponding source for all desktop targets
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          python3 apps/desktop/check-version.py
           mkdir -p "$RUNNER_TEMP/src"
           git archive HEAD | tar -xf - -C "$RUNNER_TEMP/src"
           cd "$RUNNER_TEMP/src/apps/desktop"
