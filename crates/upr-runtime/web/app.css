@@ -431,3 +431,4 @@ main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
   .settings-form .settings-tabs{gap:7px}
   .settings-form .settings-tab{min-height:40px}
 }
+.settings-form input[type=checkbox]{accent-color:#769954}

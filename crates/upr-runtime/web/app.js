@@ -1086,29 +1086,32 @@ function collapseApplicationSettings(application){
   // again after language/runtime refreshes, so selecting all direct children
   // would make the same section nest inside itself on every pass.
   const directChildren=[...application.children].filter(item=>!item.classList.contains('settings-collapsible'));
-  const group=(title,predicate,open=false)=>{
+  const group=(title,predicate,open=false,collapsible=true)=>{
     const items=directChildren.filter(predicate).filter(item=>item.parentElement===application);
     if(!items.length)return;
     const card=node('div','interface-form settings-collapsible');
     const header=node('div','section-title');
     const strong=node('strong','',title);
-    const toggle=node('button','text-button interface-toggle',interfaceToggleText(open));
-    toggle.type='button';
-    toggle.setAttribute('aria-expanded',String(open));
     const body=node('div','interface-body');
-    const toggleCard=event=>{if(event.target.closest('button'))return;toggle.click();};
-    toggle.onclick=()=>{
-      const collapsed=card.classList.toggle('collapsed');
-      toggle.textContent=interfaceToggleText(!collapsed);
-      toggle.setAttribute('aria-expanded',String(!collapsed));
-      if(!collapsed)scrollExpandedSettingsCard(card);
-    };
-    header.addEventListener('click',toggleCard);
-    header.append(strong,toggle);
+    header.append(strong);
+    if(collapsible){
+      const toggle=node('button','text-button interface-toggle',interfaceToggleText(open));
+      toggle.type='button';
+      toggle.setAttribute('aria-expanded',String(open));
+      const toggleCard=event=>{if(event.target.closest('button'))return;toggle.click();};
+      toggle.onclick=()=>{
+        const collapsed=card.classList.toggle('collapsed');
+        toggle.textContent=interfaceToggleText(!collapsed);
+        toggle.setAttribute('aria-expanded',String(!collapsed));
+        if(!collapsed)scrollExpandedSettingsCard(card);
+      };
+      header.addEventListener('click',toggleCard);
+      header.append(toggle);
+      if(!open)card.classList.add('collapsed');
+    }
     application.insertBefore(card,items[0]);
     body.append(...items);
     card.append(header,body);
-    if(!open)card.classList.add('collapsed');
   };
 @@station
   group('Serwer WWW i logowanie',item=>item.dataset.webGroup==='server'||item.id==='settings-web-warning');
@@ -1121,7 +1124,7 @@ function collapseApplicationSettings(application){
   group('Telegram',item=>item.matches('.telegram-settings'));
 @@terminal
 @@end
-  group('Powiadomienia',item=>item.matches('.notification-settings'));
+  group('Powiadomienia',item=>item.matches('.notification-settings'),true,false);
 @@station
 @@terminal
   group('Uruchamianie',item=>item.matches('.desktop-settings'));
@@ -1546,10 +1549,10 @@ function settingsTabItemsSeparated(){
   if(!form)return[];
 @@station
   const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch'],notifications:['settings.notifications','Powiadomienia'],application:['settings.application','Aplikacja'],web:['settings.web','WWW']};
-  const order=['station','beacon','mailbox','yapp','messages','ax25','notifications','application','web','interfaces'];
+  const order=['station','beacon','mailbox','yapp','messages','interfaces','ax25','notifications','application','web'];
 @@terminal
   const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch'],notifications:['settings.notifications','Powiadomienia'],application:['settings.application','Aplikacja'],web:['settings.web','WWW']};
-  const order=['station','beacon','mailbox','yapp','messages','ax25','notifications','application','interfaces'];
+  const order=['station','beacon','mailbox','yapp','messages','interfaces','ax25','notifications','application'];
 @@end
   const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];
   return order.map(type=>{
