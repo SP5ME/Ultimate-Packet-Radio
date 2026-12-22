@@ -19,7 +19,9 @@ jobs:
     steps:
       - name: Require successful builds from release source
         run: |
-          for id in 51038960772 51038960778 51038960776 51038960777; do
+          # The desktop macOS job builds the same native BLE sidecar. The
+          # separate BLE macOS job was cancelled twice before runner startup.
+          for id in 51038960778 51038960776 51038960777; do
             for i in {1..240}; do
               gh api "repos/$GH_REPO/actions/runs/$id" > run.json
               jq -e '.head_sha==env.SOURCE and .head_branch=="main" and .event=="push" and .head_repository.full_name==env.GH_REPO' run.json
