@@ -20,7 +20,16 @@ pub struct Auth {
 }
 
 impl Auth {
+    #[cfg(feature = "station")]
+    pub fn load_station(path: PathBuf) -> Result<Self, String> {
+        Self::load_with_initial(path, Some("packet"))
+    }
+    #[cfg(any(test, not(feature = "station")))]
     pub fn load(path: PathBuf) -> Result<Self, String> {
+        Self::load_with_initial(path, None)
+    }
+
+    fn load_with_initial(path: PathBuf, initial: Option<&str>) -> Result<Self, String> {
         if !path.exists() {
             let mut auth = Self {
                 path,
@@ -30,7 +39,12 @@ impl Auth {
                 force_change: false,
                 sessions: HashMap::new(),
             };
-            auth.initialize()?;
+            if let Some(password) = initial {
+                auth.set_password(password)?;
+                auth.persist()?;
+            } else {
+                auth.initialize()?;
+            }
             return Ok(auth);
         }
         let mut values = HashMap::new();
@@ -240,6 +254,28 @@ mod tests {
         assert!(auth.login("admin", "packet").is_none());
         let initial = std::fs::read_to_string(path.with_extension("initial")).unwrap();
         assert!(auth.login("admin", &initial).unwrap().1);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[cfg(feature = "station")]
+    #[test]
+    fn station_bootstraps_locally_without_resetting_existing_accounts() {
+        let root = crate::test_temp_dir("station-initial-account");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("operator.account");
+        let mut auth = Auth::load_station(path.clone()).unwrap();
+        assert!(auth.login("ADMIN", "packet").is_none());
+        assert!(auth.login("admin", "PACKET").is_none());
+        let (token, forced) = auth.login("admin", "packet").unwrap();
+        assert!(!forced);
+        assert!(!path.with_extension("initial").exists());
+        auth.update(&token, "admin", "long test password").unwrap();
+        let mut reopened = Auth::load_station(path).unwrap();
+        assert!(reopened.login("admin", "packet").is_none());
+        assert!(
+            reopened
+                .login("admin", "long test password")
+                .is_some_and(|(_, forced)| !forced)
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]

@@ -6,7 +6,7 @@ use crate::station_events::StationEvent;
 use crate::telegram;
 use crate::{
     automation::{Automation, FILES},
-    ax25::{Call, Frame},
+    ax25::{Call, Frame, MonitorFrame},
     config::{Config, InterfaceConfig, TransportKind},
     digipeat::mark_for_repeat,
     link::{Engine, Event, SESSIONS, State},
@@ -29,7 +29,64 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+const PING_TIMEOUT_MS: u64 = 15_000;
+struct Ping {
+    repeat_path: Option<Vec<Call>>,
+    remote: Call,
+    nonce: [u8; 8],
+    started: u64,
+    reply: Option<(u64, bool)>,
+}
+impl Ping {
+    fn pending(&self, now: u64) -> bool {
+        self.reply.is_none() && now.saturating_sub(self.started) < PING_TIMEOUT_MS
+    }
+    fn observe(&mut self, frame: &Frame, local: &Call, now: u64) {
+        if let Some(path) = &self.repeat_path {
+            if self.pending(now)
+                && frame.control == 0xf3
+                && frame.command
+                && !frame.response
+                && frame.source == *local
+                && frame.destination == *local
+                && frame.info == self.nonce
+                && frame.path.len() == path.len()
+                && frame
+                    .path
+                    .iter()
+                    .zip(path)
+                    .all(|((call, h), expected)| *h && call == expected)
+            {
+                self.reply = Some((now.saturating_sub(self.started), true));
+            }
+            return;
+        }
+        // AX.25 §4.3.3.8. A TEST response may omit the information field.
+        if self.pending(now)
+            && frame.control == 0xf3
+            && frame.response
+            && !frame.command
+            && frame.source == self.remote
+            && frame.destination == *local
+            && frame.path.iter().all(|(_, repeated)| *repeated)
+            && (frame.info == self.nonce || frame.info.is_empty())
+        {
+            self.reply = Some((now.saturating_sub(self.started), !frame.info.is_empty()));
+        }
+    }
+    fn key(&self) -> String {
+        format!("{:016x}", u64::from_be_bytes(self.nonce))
+    }
+}
+
+enum TxOwner {
+    Terminal,
+    Mailbox,
+    Digi,
+}
+
 struct Interface {
+    ping: Option<Ping>,
     proxy: crate::proxy::Proxy,
     config: InterfaceConfig,
     transport: Option<Transport>,
@@ -37,6 +94,7 @@ struct Interface {
     error: String,
 }
 pub struct Station {
+    update: crate::update::Update,
     config: Config,
     path: PathBuf,
     web_path: PathBuf,
@@ -67,6 +125,10 @@ pub struct Station {
     #[cfg(not(feature = "station"))]
     event_sender: Option<std::sync::mpsc::SyncSender<crate::station_events::StationEvent>>,
     mailbox_seen: u64,
+    mail_announcements: crate::mail_beacon::Inbox,
+    mail_beacon_due: u64,
+    mail_beacon_earliest: u64,
+    mail_beacon_pending: VecDeque<String>,
     presence_mode: String,
     absence_profile: u8,
     heartbeat_timeout: Duration,
@@ -130,23 +192,16 @@ fn engine(config: &Config, mail: bool) -> Engine {
     e
 }
 impl Station {
-    /// Select the AX.25 control-field width from the engine that owns the
-    /// connected session.  The terminal and MailBox engines may share
-    /// the station callsign, so destination matching alone is ambiguous.
-    /// A new SABM/SABME has no session yet and is deliberately decoded in
-    /// modulo 8; after the link is created the negotiated mode is retained.
-    fn extended_mode_for_incoming(&self, dest: &Call, source: &Call, id: usize) -> bool {
-        if let Some(engine) = &self.mailbox_engine
-            && &engine.local == dest
-            && engine
-                .sessions
-                .iter()
-                .flatten()
-                .any(|session| &session.remote == source && session.interface == id)
-        {
-            return engine.extended_on(source, id);
-        }
-        self.engine.extended_on(source, id)
+    // Match both endpoints. A remote can simultaneously talk to another
+    // station in a different mode, or be heard on another interface.
+    fn incoming_mode(&self, dest: &Call, source: &Call, id: usize) -> Option<bool> {
+        self.mailbox_engine
+            .iter()
+            .chain(std::iter::once(&self.engine))
+            .filter(|engine| &engine.local == dest)
+            .flat_map(|engine| engine.sessions.iter().flatten())
+            .find(|s| s.interface == id && &s.remote == source)
+            .map(|s| s.extended)
     }
 
     #[cfg(feature = "station")]
@@ -191,7 +246,6 @@ impl Station {
             return;
         }
         let module_enabled = match kind {
-            NotificationKind::Mailbox => self.config.mailbox_enabled,
             NotificationKind::Yapp => self.config.yapp_enabled,
             _ => true,
         };
@@ -282,7 +336,6 @@ impl Station {
             return;
         }
         let module_enabled = match kind {
-            NotificationKind::Mailbox => self.config.mailbox_enabled,
             NotificationKind::Yapp => self.config.yapp_enabled,
             _ => true,
         };
@@ -330,7 +383,121 @@ impl Station {
             let _ = sender.try_send(StationEvent::Sound(rule.sound));
         }
     }
+    fn receive_mail_beacon(&mut self, frame: &Frame, interface: usize, now: u64) {
+        let Some(local) = &self.config.call else {
+            return;
+        };
+        if frame.control & 0xef != 0x03
+            || frame.pid != Some(0xf0)
+            || frame.destination.to_string() != "MAIL"
+            || frame.source == *local
+            || self.config.mailbox_call.as_ref() == Some(&frame.source)
+            || !frame.path.iter().all(|(_, repeated)| *repeated)
+            || !crate::mail_beacon::matches(&frame.info, local)
+        {
+            return;
+        }
+        let via = frame
+            .path
+            .iter()
+            .rev()
+            .map(|(call, _)| call.clone())
+            .collect();
+        if self.mail_announcements.observe(
+            &frame.source,
+            &self.interfaces[interface].config.name,
+            via,
+            now,
+        ) {
+            let title = if self.config.language == "pl" {
+                "Poczta oczekuje w BBS"
+            } else {
+                "Mail waiting at BBS"
+            };
+            self.notify(NotificationKind::Mailbox, title, frame.source.to_string());
+        }
+    }
+
+    fn send_mail_beacon(&mut self, now: u64, station_beacon_sent: bool) {
+        if self.stopping || !self.config.mail_beacon || !self.config.mailbox_enabled {
+            self.mail_beacon_pending.clear();
+            return;
+        }
+        if station_beacon_sent {
+            self.mail_beacon_earliest = self.mail_beacon_earliest.max(now + 5_000);
+            return;
+        }
+        if now < self.mail_beacon_earliest {
+            return;
+        }
+        let Some(source) = self.config.mailbox_call.clone() else {
+            return;
+        };
+        let routes: Vec<_> = self
+            .interfaces
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| {
+                i.config.beacon_enabled
+                    && i.transport.as_ref().is_some_and(|t| t.queued_frames() < 8)
+            })
+            .map(|(id, i)| (id, i.config.beacon_path.clone()))
+            .collect();
+        if routes.is_empty() {
+            return;
+        }
+        if self.mail_beacon_pending.is_empty() {
+            if now < self.mail_beacon_due {
+                return;
+            }
+            self.mail_beacon_due = now + self.config.beacon_seconds * 1000;
+            self.mail_beacon_pending = crate::mail_beacon::payloads(
+                &self.config.mail_beacon_header,
+                self.mailbox.messages(),
+            )
+            .into();
+        }
+        let Some(payload) = self.mail_beacon_pending.pop_front() else {
+            return;
+        };
+        self.mail_beacon_earliest = now
+            + if self.mail_beacon_pending.is_empty() {
+                60_000
+            } else {
+                5_000
+            };
+        let destination: Call = "MAIL".parse().expect("static callsign");
+        for (route, path) in routes {
+            self.transmit(
+                route,
+                Frame {
+                    source: source.clone(),
+                    destination: destination.clone(),
+                    path: path.into_iter().map(|call| (call, false)).collect(),
+                    command: true,
+                    response: false,
+                    control: 0x03,
+                    extended: false,
+                    pid: Some(0xf0),
+                    info: payload.as_bytes().to_vec(),
+                },
+                TxOwner::Mailbox,
+            );
+        }
+    }
+
     pub fn notify_mail(&mut self) {
+        if self.config.mailbox_enabled
+            && self.config.mail_beacon
+            && self.config.mail_beacon_on_new
+            && self.mailbox.messages().iter().any(|m| {
+                m.id > self.mailbox_seen
+                    && !m.read
+                    && matches!(m.message_type, MessageType::Personal | MessageType::Traffic)
+            })
+        {
+            self.mail_beacon_due = self.mail_beacon_due.min(self.now().saturating_add(5_000));
+        }
         let mailbox_events = self
             .mailbox
             .messages()
@@ -346,6 +513,9 @@ impl Station {
         for m in self.mailbox.messages() {
             self.mailbox_seen = self.mailbox_seen.max(m.id);
         }
+        if !self.config.mailbox_enabled {
+            return;
+        }
         for (_, from, subject) in mailbox_events {
             self.notify(
                 NotificationKind::Mailbox,
@@ -357,7 +527,11 @@ impl Station {
 
     pub fn new_with_web_config(path: PathBuf, web_path: Option<PathBuf>) -> Result<Self, String> {
         let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        Self::from_text(path, raw, web_path)
+        let s = Self::from_text(path, raw, web_path)?;
+        if s.config.check_updates {
+            s.update.start();
+        }
+        Ok(s)
     }
     fn from_text(path: PathBuf, raw: String, web_path: Option<PathBuf>) -> Result<Self, String> {
         let config = Config::parse(&raw)?;
@@ -399,7 +573,9 @@ impl Station {
         let yapp_auto_cleanup = config.yapp_auto_cleanup;
         let mheard_path = path.clone().with_file_name("mheard.dat");
         let heard = Heard::load(&mheard_path, Heard::current_utc(), config.interfaces.len());
+        let mail_beacon_due = config.beacon_seconds * 500;
         let mut s = Self {
+            update: Default::default(),
             engine: engine(&config, false),
             mailbox_engine: config.mailbox_enabled.then(|| engine(&config, true)),
             automatic: Automation::new(&config, &path, 0)?,
@@ -407,6 +583,7 @@ impl Station {
                 .interfaces
                 .iter()
                 .map(|c| Interface {
+                    ping: None,
                     proxy: Default::default(),
                     config: c.clone(),
                     transport: None,
@@ -444,6 +621,10 @@ impl Station {
             #[cfg(not(feature = "station"))]
             event_sender: None,
             mailbox_seen,
+            mail_announcements: Default::default(),
+            mail_beacon_due,
+            mail_beacon_earliest: 0,
+            mail_beacon_pending: VecDeque::new(),
             presence_mode: web_settings.presence_mode,
             absence_profile: web_settings.absence_profile,
             heartbeat_timeout: Duration::from_secs(web_settings.heartbeat_timeout),
@@ -556,14 +737,20 @@ impl Station {
                 format!("Interfejs {name} · {error}"),
             );
         }
-        self.interfaces[id].proxy = Default::default();
-        self.interfaces[id].transport = None;
-        self.interfaces[id].error = error.clone();
-        self.interfaces[id].connector.reset(retry);
         self.log(
             "error",
             &format!("TNC {}: {error}", self.interfaces[id].config.name),
         );
+        self.reset_interface(id, retry, error);
+    }
+
+    fn reset_interface(&mut self, id: usize, retry: u64, error: String) {
+        let interface = &mut self.interfaces[id];
+        interface.proxy = Default::default();
+        interface.transport = None;
+        interface.ping = None;
+        interface.error = error;
+        interface.connector.reset(retry);
         let ev = self.engine.interface_lost(id);
         self.events(ev, id, false);
         if let Some(e) = &mut self.mailbox_engine {
@@ -571,25 +758,32 @@ impl Station {
             self.events(ev, id, true);
         }
     }
-    fn transmit(&mut self, route: usize, frame: Frame) {
+    fn record_tx(&mut self, route: usize, summary: &str, proxy: bool) {
+        self.tx += 1;
+        let name = &self.interfaces[route].config.name;
+        self.statistics.tx(name);
+        let prefix = if proxy { "PROXY " } else { "" };
+        self.log("tx", &format!("{prefix}[{name}] {summary}"));
+    }
+
+    fn transmit(&mut self, route: usize, frame: Frame, owner: TxOwner) {
         if let Some(i) = self.interfaces.get_mut(route)
             && let Some(t) = &mut i.transport
         {
             let bytes = frame.encode();
             match t.send(i.config.port, &bytes) {
                 Ok(()) => {
-                    i.proxy.broadcast(&bytes, None);
-                    self.tx += 1;
-                    let name = self.interfaces[route].config.name.clone();
-                    self.statistics.tx(&name);
-                    self.log(
-                        "tx",
-                        &format!(
-                            "[{}] {}",
-                            self.interfaces[route].config.name,
-                            frame.summary()
+                    match owner {
+                        TxOwner::Mailbox => self.mailbox_engine.as_mut().unwrap().queued(
+                            route,
+                            &bytes,
+                            t.last_record(),
                         ),
-                    );
+                        TxOwner::Terminal => self.engine.queued(route, &bytes, t.last_record()),
+                        TxOwner::Digi => {} // forwarded digi traffic has no local session
+                    }
+                    i.proxy.broadcast(&bytes, None);
+                    self.record_tx(route, &frame.summary(), false);
                 }
                 Err(e) => self.lost(route, e.to_string()),
             }
@@ -666,9 +860,31 @@ impl Station {
                         .flatten()
                         .find(|s| s.remote == f.destination)
                         .map_or(hint, |s| s.interface);
-                    self.transmit(route, f);
+                    self.transmit(
+                        route,
+                        f,
+                        if mail {
+                            TxOwner::Mailbox
+                        } else {
+                            TxOwner::Terminal
+                        },
+                    );
                 }
-                Event::TransmitOn(route, f) => self.transmit(route, f),
+                Event::TransmitOn(route, f) => self.transmit(
+                    route,
+                    f,
+                    if mail {
+                        TxOwner::Mailbox
+                    } else {
+                        TxOwner::Terminal
+                    },
+                ),
+                Event::Restored(id) => {
+                    if !mail && let Some(s) = &self.engine.sessions[id] {
+                        self.histories[id]
+                            .note("info", &format!("Link restored after reset: {}", s.remote));
+                    }
+                }
                 Event::Established(id) if mail => {
                     let e = self.mailbox_engine.as_mut().unwrap();
                     let greeting = self.mail_protocol.connected(id, &e.local);
@@ -823,13 +1039,17 @@ impl Station {
         let ev = self
             .automatic
             .tick_on_interfaces(&mut self.engine, now, &ports, self.stopping);
-        let beacon=ev.iter().any(|e|matches!(e,Event::TransmitOn(_,f) if f.control==3 && f.destination==self.config.beacon_to));
+        let sent_station_beacon = !ev.is_empty();
         self.events(ev, 0, false);
-        if beacon
+        self.send_mail_beacon(now, sent_station_beacon);
+        if !self.config.mail_beacon
             && let Some(e) = &self.mailbox_engine
-            && let Ok(ev) = self.automatic.beacon_events(e, &ports)
         {
-            self.events(ev, 0, true);
+            match self.automatic.mailbox_beacon(e, now, &ports) {
+                Ok(ev) if !ev.is_empty() => self.events(ev, 0, true),
+                Err(error) => self.log("error", &error),
+                _ => {}
+            }
         }
         for id in 0..self.interfaces.len() {
             let i = &mut self.interfaces[id];
@@ -858,6 +1078,14 @@ impl Station {
                     }
                     Err(e) => {
                         i.error = e.to_string();
+                        if matches!(i.config.transport, TransportKind::Ble) {
+                            let (attempt, delay) = i.connector.ble_retry(now);
+                            let name = i.config.name.clone();
+                            self.log(
+                                "error",
+                                &format!("TNC {name} · BLE #{attempt} · +{delay}s · {e}"),
+                            );
+                        }
                     }
                 }
             }
@@ -865,24 +1093,80 @@ impl Station {
             if i.config.proxy_port.is_some() && (self.stopping || i.transport.is_none()) {
                 i.proxy = Default::default();
             } else if let (Some(t), Some(port)) = (&mut i.transport, i.config.proxy_port) {
+                let mut summaries = Vec::new();
                 i.proxy.poll(port, i.config.proxy_lan, now, |data| {
                     if t.queued_frames() >= 8 || data.len() > 4096 {
                         return Err(std::io::ErrorKind::WouldBlock.into());
                     }
-                    t.send(i.config.port, data)
+                    t.send(i.config.port, data)?;
+                    // The proxy client owns its sequence mode. Only U frames
+                    // have an unambiguous control field without session state.
+                    let summary = match Frame::decode(data) {
+                        Ok(f) if f.control & 3 == 3 => f.summary(),
+                        Ok(f) => {
+                            format!("{} > {} [AX.25] {} B", f.source, f.destination, data.len())
+                        }
+                        Err(_) => format!("[KISS DATA] {} B", data.len()),
+                    };
+                    summaries.push(summary);
+                    Ok(())
                 });
+                for summary in summaries {
+                    self.record_tx(id, &summary, true);
+                }
             }
-            let before = i.transport.as_ref().map_or(0, Transport::invalid_frames);
-            let frames = match &mut self.interfaces[id].transport {
-                Some(t) => match t.poll() {
-                    Ok(f) => f,
-                    Err(e) => {
-                        self.lost(id, e.to_string());
-                        vec![]
+            let before = self.interfaces[id]
+                .transport
+                .as_ref()
+                .map_or(0, Transport::invalid_frames);
+            let mut frames = vec![];
+            let i = &mut self.interfaces[id];
+            if let Some(t) = &mut i.transport {
+                let written = t.written_frames();
+                if let Err(e) = t.poll_into(&mut frames) {
+                    // Preserve counts for diagnosis, never replay a dead connection's batch.
+                    let summary = format!(
+                        "{} · {:?} · KISS · {:?} · {}",
+                        i.config.name,
+                        i.config.transport,
+                        e.kind(),
+                        e
+                    );
+                    let (written_label, queued_label, dropped_label, invalid_label) =
+                        if self.config.language == "pl" {
+                            (
+                                "Zapisane KISS",
+                                "W kolejce",
+                                "Odrzucone RX przy utracie TNC",
+                                "Błędy KISS",
+                            )
+                        } else {
+                            (
+                                "KISS written",
+                                "Queued",
+                                "RX discarded on TNC loss",
+                                "KISS errors",
+                            )
+                        };
+                    let detail = format!(
+                        "{written_label} {} · {queued_label} {} · {dropped_label} {} · {invalid_label} {}",
+                        t.written_frames(),
+                        t.queued_frames(),
+                        frames.len(),
+                        t.invalid_frames()
+                    );
+                    self.record_diagnostic(summary, detail);
+                    self.lost(id, e.to_string());
+                    continue;
+                }
+                let through = t.written_frames();
+                if written != through {
+                    self.engine.written(id, through, now);
+                    if let Some(m) = &mut self.mailbox_engine {
+                        m.written(id, through, now);
                     }
-                },
-                None => vec![],
-            };
+                }
+            }
             let i = &self.interfaces[id];
             let after = i.transport.as_ref().map_or(0, Transport::invalid_frames);
             if after > before {
@@ -900,15 +1184,20 @@ impl Station {
                 if kind & 15 != 0 || kind >> 4 != self.interfaces[id].config.port {
                     continue;
                 }
-                self.interfaces[id].proxy.broadcast(&bytes, None);
+                let forwarded = self.interfaces[id].proxy.broadcast(&bytes, None);
+                let prefix = if forwarded { "PROXY " } else { "" };
                 let decoded = (|| {
                     let source = Frame::peek_source(&bytes)?;
                     let dest = Frame::peek_destination(&bytes)?;
-                    let ext = self.extended_mode_for_incoming(&dest, &source, id);
-                    Frame::decode_with_mode(&bytes, ext)
+                    let mode = self.incoming_mode(&dest, &source, id);
+                    Frame::decode_for_monitor(&bytes, mode)
                 })();
                 match decoded {
-                    Ok(f) => {
+                    Ok(MonitorFrame::Decoded(f)) => {
+                        self.receive_mail_beacon(&f, id, now);
+                        if let Some(ping) = &mut self.interfaces[id].ping {
+                            ping.observe(&f, &self.engine.local, now);
+                        }
                         self.rx += 1;
                         let name = self.interfaces[id].config.name.clone();
                         let route = f
@@ -923,7 +1212,7 @@ impl Station {
                         self.log(
                             "rx",
                             &format!(
-                                "[{}] {} {}",
+                                "{prefix}[{}] {} {}",
                                 self.interfaces[id].config.name,
                                 f.summary(),
                                 String::from_utf8_lossy(&f.info)
@@ -955,10 +1244,27 @@ impl Station {
                         if self.config.digipeat {
                             let mut repeated = f.clone();
                             if mark_for_repeat(&mut repeated, &self.engine.local) {
-                                self.transmit(id, repeated);
+                                self.transmit(id, repeated, TxOwner::Digi);
                             }
                         }
                     }
+                    Ok(MonitorFrame::AmbiguousS { src, dst }) => {
+                        self.log(
+                            "rx",
+                            &format!(
+                                "{prefix}[{}] {src} > {dst} [S · modulo 8/128 ?]",
+                                self.interfaces[id].config.name
+                            ),
+                        );
+                    }
+                    Err(e) if forwarded => self.log(
+                        "rx",
+                        &format!(
+                            "PROXY [{}] [KISS DATA] {} B · {e}",
+                            self.interfaces[id].config.name,
+                            bytes.len()
+                        ),
+                    ),
                     Err(e) => self.log("error", e),
                 }
                 let mail = self.mailbox_engine.as_ref().is_some_and(|e| {
@@ -1110,6 +1416,83 @@ impl Station {
                     ("available", "true".into()),
                 ])));
             }
+            "ping" | "ping/status" => {
+                let route = get("interface")
+                    .parse::<usize>()
+                    .map_err(|_| "Invalid interface")?;
+                let i = self.interfaces.get_mut(route).ok_or("Invalid interface")?;
+                if r.action == "ping/status" {
+                    let Some(p) = i.ping.as_ref().filter(|p| p.key() == get("key")) else {
+                        return Ok(Reply::json(r#"{"status":"lost"}"#.into()));
+                    };
+                    let status = match p.reply {
+                        Some((_, true)) => "reply",
+                        Some((_, false)) => "empty",
+                        None if p.pending(now) => "waiting",
+                        None => "timeout",
+                    };
+                    return Ok(Reply::json(json::object([
+                        ("status", js(status)),
+                        (
+                            "ms",
+                            p.reply.map_or("null".into(), |(ms, _)| ms.to_string()),
+                        ),
+                    ])));
+                }
+                let local = self
+                    .config
+                    .call
+                    .as_ref()
+                    .ok_or("Configure your callsign first")?;
+                let remote: Call = get("call").trim().parse()?;
+                if self
+                    .mailbox_engine
+                    .as_ref()
+                    .is_some_and(|e| remote == e.local)
+                {
+                    return Err("Local ping".into());
+                }
+                let path = get("via")
+                    .split(|c: char| c.is_whitespace() || c == ',')
+                    .filter(|v| !v.is_empty())
+                    .take(9)
+                    .map(str::parse)
+                    .collect::<Result<Vec<Call>, _>>()?;
+                let repeat = remote == *local;
+                if repeat && (path.is_empty() || path.contains(local)) {
+                    return Err("Self ping path".into());
+                }
+                if path.len() > 8 {
+                    return Err("Invalid ping path".into());
+                }
+                let transport = i.transport.as_mut().ok_or("TNC interface is offline")?;
+                if i.ping.as_ref().is_some_and(|p| p.pending(now)) {
+                    return Err("Ping busy".into());
+                }
+                let mut nonce = [0; 8];
+                getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
+                let frame = self.engine.test_frame(route, &remote, &path, &nonce)?;
+                let bytes = frame.encode();
+                transport
+                    .send(i.config.port, &bytes)
+                    .map_err(|e| e.to_string())?;
+                i.proxy.broadcast(&bytes, None);
+                let ping = Ping {
+                    repeat_path: repeat.then_some(path),
+                    remote,
+                    nonce,
+                    started: now,
+                    reply: None,
+                };
+                let key = ping.key();
+                i.ping = Some(ping);
+                self.record_tx(route, &frame.summary(), false);
+                return Ok(Reply::json(json::object([
+                    ("repeat", repeat.to_string()),
+                    ("key", js(&key)),
+                    ("timeout", PING_TIMEOUT_MS.to_string()),
+                ])));
+            }
             "connect" => {
                 if self.config.call.is_none() {
                     return Err("Configure your callsign first".into());
@@ -1218,12 +1601,27 @@ impl Station {
                     return Err("Configure your callsign first".into());
                 }
                 let ports = self.ports();
-                let ev = self.automatic.beacon_events(&self.engine, &ports)?;
+                let ev = self.automatic.station_beacon(&self.engine, now, &ports)?;
+                self.mail_beacon_pending.clear();
+                self.mail_beacon_due = now + self.config.beacon_seconds * 500;
                 self.events(ev, 0, false);
-                if let Some(e) = &self.mailbox_engine {
-                    let ev = self.automatic.beacon_events(e, &ports)?;
-                    self.events(ev, 0, true);
+            }
+            "reconnect" => {
+                let id = get("interface")
+                    .parse::<usize>()
+                    .map_err(|_| "Invalid interface")?;
+                let interface = self.interfaces.get(id).ok_or("Invalid interface")?;
+                if !interface.config.enabled || interface.config.name != get("name") {
+                    return Err("Interface disabled or changed".into());
                 }
+                if self.config.call.is_none() {
+                    return Err("Set a callsign first".into());
+                }
+                self.log(
+                    "info",
+                    &format!("TNC {}: manual reconnect", interface.config.name),
+                );
+                self.reset_interface(id, now, String::new());
             }
             "retry" => {
                 for i in &mut self.interfaces {
@@ -1815,6 +2213,7 @@ impl Station {
                     ("myname", js(&self.config.myname)),
                     ("locator", js(&self.config.locator)),
                     ("language", js(&self.config.language)),
+                    ("checkUpdates", self.config.check_updates.to_string()),
                     ("welcome", self.config.welcome.to_string()),
                     ("goodbye", self.config.goodbye.to_string()),
                     ("remoteCommands", self.config.remote_commands.to_string()),
@@ -1833,6 +2232,12 @@ impl Station {
                     ),
                     ("ax25Modulo128", self.config.ax25_modulo_128.to_string()),
                     ("mailboxEnabled", self.config.mailbox_enabled.to_string()),
+                    ("mailBeacon", self.config.mail_beacon.to_string()),
+                    (
+                        "mailBeaconOnNew",
+                        self.config.mail_beacon_on_new.to_string(),
+                    ),
+                    ("mailBeaconHeader", js(&self.config.mail_beacon_header)),
                     (
                         "mailboxCall",
                         js(&self
@@ -1920,6 +2325,13 @@ impl Station {
                     self.engine.accept = config.accept && self.incoming_profile() != 4;
                     self.transfers.max_files = config.yapp_max_files;
                     self.transfers.auto_cleanup = config.yapp_auto_cleanup;
+                    if self.config.mail_beacon != config.mail_beacon
+                        || self.config.mail_beacon_header != config.mail_beacon_header
+                        || self.config.beacon_seconds != config.beacon_seconds
+                    {
+                        self.mail_beacon_pending.clear();
+                        self.mail_beacon_due = self.now() + config.beacon_seconds * 500;
+                    }
                     self.config = config;
                     self.raw = text;
                     return Ok(Reply::ok());
@@ -1934,6 +2346,11 @@ impl Station {
                 next.set_mqtt_discovery_sender(self.mqtt_discovery_sender.clone());
                 #[cfg(not(feature = "station"))]
                 next.set_events(self.event_sender.clone());
+                next.update = self.update.clone();
+                if next.config.call == self.config.call {
+                    next.mail_announcements
+                        .preserve_notifications_from(&mut self.mail_announcements);
+                }
                 *self = next;
             }
             "templates" => {
@@ -2217,6 +2634,12 @@ impl Station {
                     s.as_ref()
                         .map_or("null".into(), |s| s.interface.to_string()),
                 ),
+                (
+                    "incoming",
+                    s.as_ref()
+                        .is_some_and(|session| session.incoming)
+                        .to_string(),
+                ),
                 ("txAcked", s.as_ref().map_or(0, |s| s.tx_acked).to_string()),
                 ("queued", s.as_ref().map_or(0, |s| s.buffered()).to_string()),
                 ("history", self.histories[id].json()),
@@ -2238,6 +2661,7 @@ impl Station {
             ("rx", self.rx.to_string()),
             ("tx", self.tx.to_string()),
             ("stopping", self.stopping.to_string()),
+            ("update", self.update.snapshot(self.config.check_updates)),
             ("sessions", sessions),
             (
                 "interfaces",
@@ -2335,6 +2759,10 @@ impl Station {
                 })),
             ),
             ("locator", js(&self.config.locator)),
+            (
+                "mailAnnouncements",
+                self.mail_announcements.snapshot(self.now()),
+            ),
             ("mailboxEnabled", self.config.mailbox_enabled.to_string()),
             (
                 "mailboxSessions",
@@ -2615,6 +3043,177 @@ mod configuration_tests {
     }
 
     #[test]
+    fn ping_correlates_only_final_responses_within_deadline() {
+        let local: Call = "LOCAL".parse().unwrap();
+        let remote: Call = "PEER-2".parse().unwrap();
+        let mut ping = Ping {
+            repeat_path: None,
+            remote: remote.clone(),
+            nonce: *b"12345678",
+            started: 500,
+            reply: None,
+        };
+        let mut station = Engine::new(local.clone());
+        let mut peer = Engine::new(remote.clone());
+        let request = station.test_frame(1, &remote, &[], &ping.nonce).unwrap();
+        assert_eq!((request.control, request.pid), (0xf3, None));
+        let events = peer.receive_raw_on(&request.encode(), 100, 0);
+        let mut reply = events
+            .into_iter()
+            .find_map(|e| match e {
+                Event::TransmitOn(0, frame) => Some(frame),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(reply.info, ping.nonce);
+        let valid = reply.clone();
+        reply.control = 0xe3;
+        ping.observe(&reply, &local, 600);
+        reply = valid.clone();
+        reply.source = "PEER-3".parse().unwrap();
+        ping.observe(&reply, &local, 600);
+        reply = valid.clone();
+        reply.info[0] ^= 1;
+        ping.observe(&reply, &local, 600);
+        reply = valid.clone();
+        reply.path.push(("DIGI".parse().unwrap(), false));
+        ping.observe(&reply, &local, 600);
+        assert!(ping.reply.is_none());
+        ping.observe(&valid, &local, 725);
+        ping.observe(&valid, &local, 750);
+        assert_eq!(ping.reply, Some((225, true)));
+        ping.reply = None;
+        ping.started = 1000;
+        ping.observe(&valid, &local, 1000 + PING_TIMEOUT_MS);
+        assert!(ping.reply.is_none());
+        assert!(!ping.pending(1000 + PING_TIMEOUT_MS));
+        ping.started = 20_000;
+        reply = valid;
+        reply.info.clear();
+        ping.observe(&reply, &local, 20_001);
+        assert_eq!(ping.reply, Some((1, false)));
+        assert!(
+            station
+                .sessions
+                .iter()
+                .chain(&peer.sessions)
+                .all(Option::is_none)
+        );
+    }
+
+    #[test]
+    fn proxy_monitor_marks_each_direction_once() {
+        use std::{
+            io::Write,
+            net::{TcpListener, TcpStream},
+        };
+        let root = crate::test_temp_dir("proxy-monitor");
+        fs::create_dir_all(&root).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let mut station = Station::from_text(
+            root.join("station.conf"),
+            format!("callsign=TEST-1\ninterface_A={addr},0,0,true,Test\n"),
+            None,
+        )
+        .unwrap();
+        station.statistics.set_enabled(true);
+        station.interfaces[0].config.proxy_port = Some(0);
+        station.interfaces[0].transport = Some(Transport::connect(&addr).unwrap());
+        let (mut radio, _) = listener.accept().unwrap();
+        station.tick();
+        let address = station.interfaces[0].proxy.address();
+        let mut client = TcpStream::connect(address).unwrap();
+        let _other = TcpStream::connect(address).unwrap();
+        station.tick();
+        station.tick();
+        assert_eq!(station.interfaces[0].proxy.clients(), 2);
+        let wire = [
+            0xc0, 0, 0x86, 0xa2, 0x40, 0x40, 0x40, 0x40, 0xe0, 0x9c, 0x60, 0x86, 0x82, 0x98, 0x98,
+            0x63, 3, 0xf0, 65, 0xc0,
+        ];
+        client.write_all(&[0xc0, 1, 30, 0xc0]).unwrap();
+        client.write_all(&wire).unwrap();
+        radio.write_all(&wire).unwrap();
+        for _ in 0..100 {
+            station.tick();
+            if station.tx == 1 && station.rx == 1 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!((station.tx, station.rx), (1, 1));
+        assert_eq!(
+            station
+                .monitor
+                .text()
+                .matches("PROXY [A] N0CALL-1 > CQ")
+                .count(),
+            2
+        );
+        let json = station.monitor.json();
+        for kind in ["tx", "rx"] {
+            assert!(json.contains(&format!(r#""kind":"{kind}""#)));
+        }
+        assert!(
+            station
+                .statistics
+                .snapshot()
+                .contains(r#""name":"A","rx":1,"tx":1"#)
+        );
+        drop(station);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn reconnect_reopens_only_selected_tnc() {
+        let root = crate::test_temp_dir("reconnect");
+        fs::create_dir_all(&root).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let text = format!(
+            "callsign=TEST-1\ninterface_A={addr},0,0,true,First\ninterface_B={addr},0,0,true,Second\ninterface_C={addr},0,0,false,Third\n"
+        );
+        let mut station = Station::from_text(root.join("station.conf"), text, None).unwrap();
+        let mut peers = Vec::new();
+        for i in &mut station.interfaces[..2] {
+            i.transport = Some(Transport::connect(&addr).unwrap());
+            peers.push(listener.accept().unwrap().0);
+        }
+        let reconnect = |id: &str, name: &str| {
+            let mut r = request("reconnect", "");
+            r.fields.insert("interface".into(), id.into());
+            r.fields.insert("name".into(), name.into());
+            r
+        };
+        for (id, name) in [("0", "B"), ("2", "C"), ("9", "A")] {
+            assert!(station.command(reconnect(id, name)).is_err());
+        }
+        assert!(station.interfaces[0].transport.is_some());
+        station.command(reconnect("0", "A")).unwrap();
+        assert!(station.interfaces[0].transport.is_none());
+        assert!(station.interfaces[1].transport.is_some());
+        station.command(reconnect("0", "A")).unwrap();
+        for _ in 0..200 {
+            station.tick();
+            if station.interfaces[0].transport.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(station.interfaces[0].transport.is_some());
+        listener.set_nonblocking(true).unwrap();
+        assert!(listener.accept().is_ok());
+        peers[1].set_nonblocking(true).unwrap();
+        assert_eq!(
+            peers[1].peek(&mut [0]).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        drop(station);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn live_preferences_preserve_session_transport_and_station_state() {
         let root = crate::test_temp_dir("station-live-settings");
         fs::create_dir_all(&root).unwrap();
@@ -2750,6 +3349,142 @@ mod configuration_tests {
         assert!(!root.join("wl2k/messages").exists());
         assert!(!root.join("wl2k/attachments").exists());
         assert_eq!(fs::read_to_string(root.join("station.bak")).unwrap(), text);
+        drop(station);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tcp_audit {
+    use super::*;
+    use std::{
+        io::Write,
+        net::{Shutdown, TcpListener},
+        time::Duration,
+    };
+
+    #[test]
+    fn idle_tcp_is_not_eof_and_peer_fin_ends_the_session() {
+        let root = crate::test_temp_dir("fin");
+        fs::create_dir_all(&root).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        let mut s = Station::from_text(
+            root.join("station.conf"),
+            format!("callsign=A\nwelcome_enabled=false\ninterface_A={addr},0,0,true,Test\n"),
+            None,
+        )
+        .unwrap();
+        s.interfaces[0].transport = Some(Transport::connect(&addr).unwrap());
+        let (mut peer, _) = listener.accept().unwrap();
+        // KISS port 0, SABM(P) B -> A via D*.
+        peer.write_all(&[
+            192, 0, 130, 64, 64, 64, 64, 64, 224, 132, 64, 64, 64, 64, 64, 96, 136, 64, 64, 64, 64,
+            64, 225, 63, 192,
+        ])
+        .unwrap();
+        for _ in 0..100 {
+            s.tick();
+            if s.engine.sessions.iter().any(Option::is_some) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        for _ in 0..5 {
+            s.tick();
+        }
+        assert!(s.engine.sessions.iter().any(Option::is_some));
+        peer.shutdown(Shutdown::Write).unwrap();
+        for _ in 0..100 {
+            s.tick();
+            if s.interfaces[0].transport.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(s.interfaces[0].transport.is_none());
+        assert!(
+            s.diagnostics
+                .iter()
+                .any(|(summary, detail)| summary.contains("UnexpectedEof")
+                    && detail.contains("KISS written"))
+        );
+        assert!(s.engine.sessions.iter().all(Option::is_none));
+        assert_eq!(
+            s.interfaces[0].error,
+            std::io::Error::from(std::io::ErrorKind::UnexpectedEof).to_string()
+        );
+        drop(s);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod mail_beacon_tests {
+    use super::*;
+    use std::{io::Read, net::TcpListener};
+
+    #[test]
+    fn unread_mail_is_sent_as_ui_to_mail_on_enabled_route() {
+        let root = crate::test_temp_dir("mail-beacon");
+        fs::create_dir_all(&root).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = listener.local_addr().unwrap().to_string();
+        let mut station=Station::from_text(root.join("station.conf"),
+            format!("callsign=LOCAL-1\nmailbox_enabled=true\nmailbox_callsign=BBS-8\nmail_beacon=true\ninterface_A={endpoint},0,0,true,Test\n"),
+            None).unwrap();
+        station.interfaces[0].transport = Some(Transport::connect(&endpoint).unwrap());
+        let (mut tnc, _) = listener.accept().unwrap();
+        tnc.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let from: Call = "PEER".parse().unwrap();
+        let id = station
+            .mailbox
+            .add(from.clone(), "ALPHA".parse().unwrap(), "subject", "body")
+            .unwrap();
+        station
+            .mailbox
+            .add(from, "BRAVO-1".parse().unwrap(), "subject", "body")
+            .unwrap();
+        station.mailbox.mark_read(id).unwrap();
+        station.send_mail_beacon(0, false);
+        assert_eq!(
+            station.interfaces[0]
+                .transport
+                .as_ref()
+                .unwrap()
+                .queued_frames(),
+            0
+        );
+        station.send_mail_beacon(300_000, false);
+        station.interfaces[0]
+            .transport
+            .as_mut()
+            .unwrap()
+            .poll()
+            .unwrap();
+        let mut wire = [0; 512];
+        let mut frames = vec![];
+        let mut decoder = upr_engine::kiss::Decoder::new(upr_engine::kiss::Direction::ToTnc);
+        while frames.is_empty() {
+            let count = tnc.read(&mut wire).unwrap();
+            assert!(count > 0);
+            decoder.feed(&wire[..count], |f| frames.push(f.unwrap()));
+        }
+        assert_eq!(frames.len(), 1);
+        let upr_engine::kiss::Command::Data(bytes) = &frames[0].command else {
+            panic!("expected data")
+        };
+        let frame = Frame::decode(bytes).unwrap();
+        assert_eq!(
+            (
+                frame.source.to_string(),
+                frame.destination.to_string(),
+                frame.control,
+                frame.pid
+            ),
+            ("BBS-8".into(), "MAIL".into(), 0x03, Some(0xf0))
+        );
+        assert_eq!(frame.info, b"Mail For: BRAVO-1");
         drop(station);
         fs::remove_dir_all(root).unwrap();
     }

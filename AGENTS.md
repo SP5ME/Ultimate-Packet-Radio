@@ -4,6 +4,10 @@ Właścicielem jest SP5ME. Sprawdź gałąź i lokalne zmiany. Pracuj na osobnej
 
 ## Zasady właściciela
 
+W formularzach pozostaw pola znaków wywoławczych i tras puste, bez przykładów. Zachowuj dane podane lub wybrane przez użytkownika.
+
+Ikony interfejsu dobieraj z [Material Design Icons](https://pictogrammers.com/library/mdi/). Korzystaj z lokalnego `icons.svg` i zachowuj noty licencyjne.
+
 1. Analizuj tylko pliki istotne dla zadania. Korzystaj z istniejących decyzji, audytów i wyników testów. Nie powtarzaj zakończonych analiz ani nie czytaj ponownie całej dokumentacji i historii bez konkretnej potrzeby.
 2. Przestrzegaj zatwierdzonej architektury.
 3. Nie zmieniaj samodzielnie fundamentalnych założeń projektu.

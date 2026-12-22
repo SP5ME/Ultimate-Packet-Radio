@@ -25,3 +25,7 @@ strip = true
 # Static Station builds have no host libdbus development tree.
 [target.'cfg(target_env = "musl")'.dependencies]
 dbus = { version = "0.9", features = ["vendored"] }
+
+# Same WinRT bindings and features as btleplug, for a scoped connection lease.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.62.2", features = ["Devices_Bluetooth_GenericAttributeProfile"] }

@@ -1,5 +1,52 @@
 # Historia zmian
 
+## Unreleased
+
+## v0.1.8
+
+- **Station** — Świeża instalacja udostępnia panel lokalnie i używa `admin` / `packet` bez wymuszania zmiany hasła. Aktualizacja zachowuje konto i adres nasłuchu. / A fresh installation binds the panel to loopback and uses `admin` / `packet` with optional password changes. Updates keep the existing account and bind address.
+- Instrukcja instalacji i aktualizacji dla systemd i Alpine OpenRC. / Installation and update instructions for systemd and Alpine OpenRC.
+
+## v0.1.7
+
+- Ustawienia zachowują edycję między sekcjami i proszą o decyzję przed opuszczeniem widoku. / Settings retain edits between sections and prompt before leaving.
+
+- Błędy formularzy wyświetlają się jako zamykane dymki w każdej zakładce. / Form errors appear as dismissible notices on all tabs.
+
+## v0.1.6
+
+### Added / Dodano
+- Add MAIL beacons for unread personal mail and traffic, with deduplicated reception alerts and manual BBS connection. / Dodano beacony MAIL i powiadomienia o poczcie z możliwością ręcznego połączenia z BBS.
+- Optional one-time GitHub release check at startup with a direct download link. / Opcjonalne sprawdzenie wydania na GitHubie raz przy starcie z przyciskiem pobierania.
+
+- **Terminal, Station** — Ping AX.25 TEST z wyborem TNC i opcjonalną trasą digi. Jedna lub cztery próby bez otwierania sesji. Limit 15 s na próbę i odstęp 2 s między próbami to ustawienia UPR. RTT liczymy od zakolejkowania do odbioru odpowiedzi. Pusta odpowiedź nie potwierdza echa.
+
+- **Terminal, Station** — Monitor i eksport oznaczają prefiksem `PROXY` ramki klientów zakolejkowane do TNC oraz ramki odebrane z TNC zakolejkowane dla klientów. Liczniki TX uwzględniają ruch klientów.
+
+- **Terminal, Station** — W zakładce Interfejsy TNC można ponownie połączyć wybrany TNC bez przerywania pracy pozostałych. Reset kończy sesje AX.25 i połączenia proxy tego interfejsu.
+
+### Changed / Zmieniono
+- Station starts with lowercase admin and packet on fresh installations on the LAN and requires a password change. / Świeża instalacja w LAN Station używa admin i packet oraz wymaga zmiany hasła.
+- Removed the extra line above Terminal and MHeard. / Usunięto dodatkową linię nad sesjami i MHeard.
+- Ping with your own callsign checks for a repeat over the full digi path. / Ping własnego znaku sprawdza powrót ramki przez całą trasę digi.
+- Removed sample callsigns and paths from forms. / Usunięto przykładowe znaki i trasy z formularzy.
+
+- **Terminal, Station** — Po nawiązaniu połączenia wychodzącego kursor trafia do pola wiadomości w wybranej sesji. Połączenia przychodzące nie zmieniają położenia kursora.
+
+- **Terminal, Station** — Po błędach BLE kolejne próby następują po 1–30 s. Monitor pokazuje numer próby, czas oczekiwania i dostępny opis błędu. Windows ponawia też wyszukiwanie zapisanego urządzenia i żąda utrzymania aktywnego połączenia GATT, jeśli system na to pozwala.
+
+- **Terminal, Station** — Beacon MailBoxa przypada w połowie interwału stacji. Ręczne wysłanie nadaje tylko beacon stacji i rozpoczyna nowy cykl, jeśli automatyka jest włączona.
+
+### Fixed / Naprawiono
+- Mail Beacon alerts are deduplicated for the entire run. / Mail Beacon powiadamia o danym BBS raz na uruchomienie.
+- AX.25 September 2017 uses the first clean UA to estimate RTT and increases T1 after timeout. / AX.25 w rewizji z 2017 r. szacuje RTT po UA bez ponowienia i wydłuża T1 po przekroczeniu czasu.
+- Show release notices even with settings open. / Powiadomienia o aktualizacji pojawiają się także w ustawieniach.
+- Distinguish link recovery from a new connection and localize duplicate session notices. / Rozróżniono przywrócenie łącza po resecie i nowe połączenie oraz przetłumaczono komunikat o istniejącej sesji.
+- AX.25 v2.2 sends DM on recovery exhaustion. T1 accounts for digi hops and completed KISS writes. TNC diagnostics include discarded RX counts and the monitor flags ambiguous S frames.
+- AX.25 v2.2 wysyła DM po wyczerpaniu prób odzyskania sesji. T1 uwzględnia trasę digi i pełny zapis KISS. Diagnostyka TNC podaje liczbę odrzuconych ramek RX, a monitor oznacza niejednoznaczne ramki S.
+
+- **Terminal, Station** — Błędy ustawień pojawiają się w dymku u góry okna. Można go zamknąć ręcznie. Znika też po 10 sekundach lub po zmianie zakładki.
+
 ## v0.1.5
 
 Pierwsze wspólne wydanie Terminala i Station. Dodano instalator Station przez curl z weryfikacją SHA-256, uzupełniono tłumaczenia Monitora i opublikowano instrukcje instalacji PL/EN.

@@ -41,6 +41,8 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo test --locked -p upr-runtime --no-default-features
       - run: cargo build --locked -p upr-runtime --no-default-features --example radio_host
+      - if: runner.os == 'Linux'
+        run: python3 scripts/test-reconnect.py
       - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/smoke.py target/debug
       - run: cargo run --locked -p upr-engine --example virtual_link
       - run: cargo run --locked -p upr-engine --example virtual_session
