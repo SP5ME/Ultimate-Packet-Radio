@@ -28,14 +28,17 @@ paths = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others"
                                  "--exclude-standard"]).decode().split("\0")
 for name in filter(None, paths):
     path = Path(name)
-    if path.suffix not in {".rs", ".py", ".sh", ".ps1"} and path.name not in {
+    if path.suffix not in {".rs", ".cs", ".csproj", ".py", ".sh", ".ps1"} and path.name not in {
         "Cargo.toml", "rust-toolchain.toml"
     } and not name.startswith(".github/workflows/"):
         continue
     text = path.read_text(encoding="utf-8")
-    prefix = "//" if path.suffix == ".rs" else "#"
-    headers = [line for line in text.splitlines() if line.lstrip("/ #").startswith("SPDX-License-Identifier:")]
-    if headers != [f"{prefix} SPDX-License-Identifier: {SPDX}"]:
+    prefix = "//" if path.suffix in {".rs", ".cs"} else "#"
+    expected = f"{prefix} SPDX-License-Identifier: {SPDX}"
+    if path.suffix == ".csproj":
+        expected = f"<!-- SPDX-License-Identifier: {SPDX} -->"
+    headers = [line for line in text.splitlines() if line.lstrip("/ #<!-").startswith("SPDX-License-Identifier:")]
+    if headers != [expected]:
         errors.append(name)
 
 if errors:
