@@ -310,3 +310,29 @@ input[aria-invalid="true"],select[aria-invalid="true"],textarea[aria-invalid="tr
 .tnc-proxy small {display:block;margin-top:8px;line-height:1.4}
 #diagnostics-body summary {cursor:pointer;white-space:normal}
 #diagnostics-body code {display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Settings use one field rhythm across station, services, application and TNC. */
+.settings-form .form-section,.settings-form .form-grid,.settings-form .form-grid>label,.settings-form .interface-form{min-width:0}
+.settings-form .form-grid>label{gap:6px;line-height:1.4}
+.settings-form .form-grid>label input:not([type=checkbox]):not([type=range]),
+.settings-form .form-grid>label select,
+.settings-form .interface-form>label input:not([type=checkbox]):not([type=range]){box-sizing:border-box;width:100%;min-width:0;min-height:42px;margin:0;padding:9px 11px;border-radius:6px}
+.settings-form .form-grid>label:has(> input[type=checkbox]){gap:9px;margin:0;min-height:42px}
+.settings-form .check-grid>label{min-width:0;min-height:38px}
+.settings-form .form-grid input:focus-visible,.settings-form .form-grid select:focus-visible,
+.settings-form .settings-transfer button:focus-visible,.settings-form .settings-diagnostics summary:focus-visible{outline:2px solid #769954;outline-offset:2px}
+.settings-form .settings-transfer,.settings-form .settings-diagnostics{margin-top:24px;padding-top:20px;border-top:1px solid #e3eadc}
+.settings-form .settings-transfer h4{margin:0 0 8px;font-size:13px;color:#536747}
+.settings-form .settings-transfer .section-help{margin:0 0 12px}
+.settings-form .settings-transfer .actions{display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0;border:0}
+.settings-form .settings-diagnostics summary{cursor:pointer;font-size:13px;font-weight:650;color:#536747}
+.settings-form .settings-diagnostics-content{padding-top:14px}
+.settings-form .settings-diagnostics-content>.button{margin-bottom:12px}
+.settings-form #diagnostics-body{height:auto;max-height:360px;overflow:auto;overflow-wrap:anywhere}
+.settings-form .application-preferences{margin:12px 0 18px}
+@media(max-width:700px){
+  .settings-form .form-grid,.settings-form .check-grid{grid-template-columns:minmax(0,1fr)}
+  .settings-form .panel-content{padding:18px 16px 22px}
+  .settings-form .settings-tabs{gap:7px}
+  .settings-form .settings-tab{min-height:40px}
+}
