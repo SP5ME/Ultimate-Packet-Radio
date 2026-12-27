@@ -295,9 +295,14 @@ async fn main() -> Result<()> {
         .ok_or("missing device")?;
     let (adapter, device) = timeout(Duration::from_secs(30), async {
         let (adapter, d) = find(Some(&target)).await?.ok_or("device not found")?;
-        d.connect_with_timeout(Duration::from_secs(12))
-            .await
-            .map_err(|e| format!("GATT connect: {e}"))?;
+        if !d.is_connected().await? {
+            d.connect_with_timeout(Duration::from_secs(12))
+                .await
+                .map_err(|e| format!("GATT connect: {e}"))?;
+        }
+        if !d.is_connected().await? {
+            return Err("GATT connect: device is not connected after connect".into());
+        }
         d.discover_services()
             .await
             .map_err(|e| format!("GATT discovery: {e}"))?;
