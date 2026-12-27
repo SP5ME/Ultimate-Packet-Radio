@@ -55,6 +55,9 @@ jobs:
       - name: Collect notices
         run: python notices.py --manifest scripts/ble/native/Cargo.toml --output apps/desktop/target/legal/ble
 
+      - name: Generate Tauri icons
+        run: npm exec --yes --package=@tauri-apps/cli@2.11.5 -- tauri icon app-icon.png --output icons
+
       - name: Build Windows installer
         run: npm exec --yes --package=@tauri-apps/cli@2.11.5 -- tauri build --config ble.conf.json --bundles nsis --no-sign -- --locked
 
