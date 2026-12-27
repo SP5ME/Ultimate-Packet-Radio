@@ -158,7 +158,7 @@
   "settings.diagnostics": "Diagnostics",
   "settings.refresh": "Refresh",
   "settings.notifications": "Notifications",
-  "settings.interfaces": "TNC interfaces",
+  "settings.interfaces": "KISS TNC Interface",
   "settings.ax25": "AX.25 and traffic",
   "settings.services": "Services",
   "settings.messages": "Messages and commands",

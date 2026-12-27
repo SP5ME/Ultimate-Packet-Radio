@@ -197,6 +197,39 @@ fn lost_ack_duplicate_and_local_busy() {
     assert!(rx(&mut e, false, &[49]).is_empty()); // ACK lost, final covers everything
     assert_eq!(e.snapshot(id).unwrap().va, 1);
 }
+
+#[test]
+fn in_order_information_uses_one_delayed_cumulative_rr() {
+    let (mut e, id) = open(Config::default());
+    let mut first = vec![0, 240];
+    first.extend([65; 64]);
+    let mut second = vec![2, 240];
+    second.extend([66; 64]);
+
+    assert!(tails(&rx(&mut e, true, &first)).is_empty());
+    assert!(tails(&rx(&mut e, true, &second)).is_empty());
+
+    assert!(e.tick(2499).unwrap().is_empty());
+    let ack = e.tick(2500).unwrap();
+    assert_eq!(tails(&ack).len(), 1);
+    assert_eq!(tails(&ack)[0][0] & 0x1f, 1);
+    assert_eq!(tails(&ack)[0][0] >> 5, 2);
+    assert_eq!(e.snapshot(id).unwrap().vr, 2);
+}
+
+#[test]
+fn rej_cancels_a_pending_delayed_rr() {
+    let (mut e, id) = open(Config::default());
+    let mut first = vec![0, 240];
+    first.extend([65; 64]);
+
+    assert!(tails(&rx(&mut e, true, &first)).is_empty());
+    let reject = rx(&mut e, true, &[4, 240, 67]);
+    assert_eq!(tails(&reject).len(), 1);
+    assert_eq!(tails(&reject)[0][0] & 0x1f, 9);
+    assert!(e.tick(2500).unwrap().is_empty());
+    assert_eq!(e.snapshot(id).unwrap().vr, 1);
+}
 #[test]
 fn rej_go_back_n_and_resume_at_window_edge() {
     let (mut e, id) = open(Config {

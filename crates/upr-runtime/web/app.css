@@ -432,3 +432,5 @@ main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
   .settings-form .settings-tab{min-height:40px}
 }
 .settings-form input[type=checkbox]{accent-color:#769954}
+.conversation .history .rx,.conversation .history .tx,.conversation .history .info,.conversation .history .error{color:var(--upr-terminal-color)!important}
+.monitor .monitor-body .rx,.monitor .monitor-body .tx,.monitor .monitor-body .info,.monitor .monitor-body .error{color:var(--upr-monitor-color)!important}

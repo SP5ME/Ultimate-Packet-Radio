@@ -58,6 +58,7 @@ impl Peer {
         self.busy = false;
         self.reject = false;
         self.t1_started = None;
+        self.cancel_ack();
         self.control_write = 0;
         self.flight.clear();
         self.queue.clear();
@@ -101,6 +102,7 @@ impl Peer {
         });
     }
     pub(super) fn status(&mut self, role: Role, pf: bool) {
+        self.cancel_ack();
         let kind = if self.busy { Rnr } else { Rr };
         self.tx(
             role,
@@ -110,6 +112,18 @@ impl Peer {
                 nr: self.s.vr,
             },
         );
+    }
+    fn schedule_ack(&mut self, now: u64, base: u8) {
+        if self.ack_deadline.is_none() {
+            // T2 is kept below T1 and derived from the negotiated T1 until
+            // a separate configured timer is exposed by the runtime.
+            self.ack_deadline = Some(now.saturating_add((self.s.tx.t1 as u64 / 2).max(1)));
+            self.ack_nr = Some(base);
+        }
+    }
+    fn cancel_ack(&mut self) {
+        self.ack_deadline = None;
+        self.ack_nr = None;
     }
     // V §2.3.4.3.3, fig. 9 and §2.4.5: retain the original diagnostic
     // through subsequent polls until SABM, DISC, DM or retry exhaustion.
@@ -499,7 +513,9 @@ impl Peer {
             self.status(Response, poll);
             return;
         }
+        let had_gaps = !self.gaps.is_empty();
         if ns == self.s.vr {
+            let previous_vr = self.s.vr;
             self.reject = false;
             self.deliver(now, false, pid, info);
             self.s.vr = self.advance(self.s.vr);
@@ -509,8 +525,17 @@ impl Peer {
                 self.s.vr = self.advance(self.s.vr);
             }
             if self.gaps.is_empty() {
-                self.status(Response, poll)
+                let window_ack = self.ack_nr.is_some_and(|nr| {
+                    self.distance(nr, self.s.vr) >= self.s.rx.k.saturating_sub(1)
+                });
+                let batchable = info.len() >= (usize::from(self.s.rx.n1) / 4).max(16);
+                if poll || pid == segment::PID || had_gaps || window_ack || !batchable {
+                    self.status(Response, poll)
+                } else {
+                    self.schedule_ack(now, previous_vr);
+                }
             } else {
+                self.cancel_ack();
                 self.tx(
                     Response,
                     poll,
@@ -527,6 +552,7 @@ impl Peer {
             if !self.gaps.iter().any(|(n, _)| *n == ns) {
                 self.gaps.push((ns, (pid, info.to_vec())))
             }
+            self.cancel_ack();
             self.tx(
                 Response,
                 poll,
@@ -536,9 +562,14 @@ impl Peer {
                 },
             );
         } else if self.advance(ns) == self.s.vr {
-            self.status(Response, poll);
+            if poll {
+                self.status(Response, true)
+            } else {
+                self.schedule_ack(now, self.s.vr)
+            }
         } else if !self.reject {
             self.reject = true;
+            self.cancel_ack();
             self.tx(
                 Response,
                 poll,
@@ -586,6 +617,9 @@ impl Peer {
                 }
             }
             let (pid, data) = self.parts.pop_front().unwrap();
+            // An outgoing I frame carries the current N(R), so it satisfies
+            // any delayed receive acknowledgement for this link.
+            self.cancel_ack();
             self.tx(
                 Command,
                 false,
@@ -618,6 +652,9 @@ impl Peer {
             Ok(Some(x)) => self.tx(Command, true, Xid(&x)),
             Err(e) => self.negotiation_failed(now, Error::Negotiation(e)),
             Ok(None) => {}
+        }
+        if self.ack_deadline.is_some_and(|t| t <= now) {
+            self.status(Response, false);
         }
         if matches!(self.s.state, Idle | Negotiating) || self.waiting_write() || self.deadline > now
         {

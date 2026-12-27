@@ -834,7 +834,45 @@ $('disconnect').onclick=()=>guard(()=>request('disconnect',{body:{session:state.
 $('send-form').onsubmit=e=>{e.preventDefault();guard(async()=>{const id=state.selected,text=$('message').value;if(!text.trim())return;await request('send',{body:{session:id,text}});state.drafts[id]='';if(state.selected===id&&$('message').value===text)$('message').value='';});};
 $('message').oninput=()=>state.drafts[state.selected]=$('message').value;
 $('beacon').onclick=()=>guard(async()=>{await request('beacon');toast('Beacon dodany do kolejki TNC');});$('retry').onclick=()=>guard(()=>request('retry'));
+function ensureMonitorPanelControls(){
+  const panel=document.querySelector('.monitor');
+  if(!panel||panel.dataset.layoutReady==='true')return;
+  const head=panel.querySelector('.panel-head>div:last-child');
+  const body=panel.querySelector('.monitor-body');
+  if(!head||!body)return;
+  body.style.minHeight='100px';
+  body.style.resize='vertical';
+  const foot=panel.querySelector('.panel-foot');
+  const toggle=node('button','text-button','Ukryj monitor');
+  toggle.type='button';
+  const storageKey='upr.monitor.layout';
+  let saved={};
+  try{saved=JSON.parse(localStorage.getItem(storageKey)||'{}')||{};}catch{}
+  if(Number.isFinite(saved.height)&&saved.height>=100)body.style.height=`${saved.height}px`;
+  let lastHeight=Number.isFinite(saved.height)&&saved.height>=100?saved.height:body.offsetHeight;
+  if(saved.hidden)panel.classList.add('is-hidden');
+  if(saved.hidden){body.hidden=true;if(foot)foot.hidden=true;}
+  const sync=()=>{
+    if(body.offsetHeight>=100)lastHeight=body.offsetHeight;
+    const hidden=panel.classList.toggle('is-hidden');
+    body.hidden=hidden;
+    if(foot)foot.hidden=hidden;
+    toggle.textContent=hidden?'Pokaż monitor':'Ukryj monitor';
+    try{localStorage.setItem(storageKey,JSON.stringify({height:lastHeight,hidden}));}catch{}
+  };
+  toggle.onclick=sync;
+  head.prepend(toggle);
+  toggle.textContent=panel.classList.contains('is-hidden')?'Pokaż monitor':'Ukryj monitor';
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
+    if(panel.classList.contains('is-hidden'))return;
+    if(body.offsetHeight>=100)lastHeight=body.offsetHeight;
+    try{localStorage.setItem(storageKey,JSON.stringify({height:lastHeight,hidden:false}));}catch{}
+  }).observe(body);
+  panel.dataset.layoutReady='true';
+}
+ensureMonitorPanelControls();
 function refreshMonitorControls(){
+  ensureMonitorPanelControls();
   const c=state.catalog;
   for(const field of document.querySelectorAll('[data-monitor-hint]')){
     field.placeholder=c[field.dataset.monitorHint];
@@ -1124,7 +1162,7 @@ function collapseApplicationSettings(application){
   group('Telegram',item=>item.matches('.telegram-settings'));
 @@terminal
 @@end
-  group('Powiadomienia',item=>item.matches('.notification-settings'),true,false);
+  group('Powiadomienia',item=>item.matches('.notification-settings'),true,true);
 @@station
 @@terminal
   group('Uruchamianie',item=>item.matches('.desktop-settings'));
@@ -1175,7 +1213,7 @@ function settingsTabItems(){const form=document.querySelector('.settings-form');
 function ensureSettingsTabs(force=false){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();let tabs=$('settings-tabs');if(tabs&&!force&&tabs.children.length===items.length)return;const selectedKey=tabs?.querySelector('.settings-tab.active')?.dataset.key||'settings.station';if(tabs)tabs.remove();tabs=node('div','settings-tabs');tabs.id='settings-tabs';items.forEach((item,index)=>{const b=node('button','settings-tab');b.type='button';b.dataset.index=index;b.dataset.key=item.key;b.append(svgIcon(settingsTabIcons[item.key.replace(/^settings\./,'').replace('application_web','application')]||'cog-outline'),node('span','settings-tab-label',state.catalog[item.key]||item.fallback));b.onclick=()=>selectSettingsTab(index);tabs.append(b);});const anchor=Array.isArray(items[0]?.element)?items[0].element[0]:items[0]?.element;anchor?.before(tabs);selectSettingsTab(Math.max(0,items.findIndex(item=>item.key===selectedKey)));}
 function selectSettingsTab(index){const form=document.querySelector('.settings-form');if(!form)return;const items=settingsTabItems();if(!items.length)return;closeHelpPopover();const selected=Math.max(0,Math.min(index,items.length-1));const active=Array.isArray(items[selected].element)?items[selected].element: [items[selected].element];const tabs=$('settings-tabs');if(tabs)tabs.dataset.selected=selected;form.querySelectorAll('.form-section[data-settings-key]').forEach(section=>{section.hidden=!active.includes(section);});const isSection=Boolean(items[selected].section);form.querySelector(':scope > .panel-content > .actions')?.toggleAttribute('hidden',!isSection);form.querySelector(':scope > .panel-content > .advanced-config')?.toggleAttribute('hidden',!isSection);document.querySelectorAll('.settings-tab').forEach((button,i)=>button.classList.toggle('active',i===selected));appendSettingsHelp();}
 function refreshSettingsTabs(){settingsTabItems().forEach((item,index)=>{const button=document.querySelector(`.settings-tab[data-index="${index}"]`);const label=button?.querySelector('.settings-tab-label');if(label)label.textContent=state.catalog[item.key]||item.fallback;});setText('#settings-transfer-title',state.catalog['settings.transfer']);setText('#settings-transfer-help',state.catalog['settings.transferHelp']);setText('#settings-diagnostics-title',state.catalog['settings.diagnostics']);setText('#diagnostics-refresh',state.catalog['settings.refresh']);}
-function fixSettingsHeadings(){const keys={station:'settings.station',web:'settings.web',application:'settings.application',notifications:'settings.notifications',interfaces:'settings.interfaces',ax25:'settings.ax25',messages:'settings.messages',beacon:'settings.beacon',mailbox:'settings.mailbox',yapp:'settings.yapp'};ensureSettingsTabs();document.querySelectorAll('.settings-form .form-section[data-settings-key]').forEach(section=>{const heading=section.querySelector(':scope > h3');const key=keys[section.dataset.settingsKey];if(heading&&key&&state.catalog[key])heading.textContent=state.catalog[key];});refreshSettingsTabs();decorateSettingsSections();collapseApplicationSettings(document.querySelector('.settings-form .form-section[data-settings-key="application"]'));document.querySelectorAll('#interface-forms > .interface-form').forEach(syncInterfaceTransport);refreshInterfaceToggles();bindAllCardHelp();}
+function fixSettingsHeadings(){const keys={station:'settings.station',web:'settings.web',application:'settings.application',notifications:'settings.notifications',interfaces:'settings.interfaces',ax25:'settings.ax25',messages:'settings.messages',beacon:'settings.beacon',mailbox:'settings.mailbox',yapp:'settings.yapp'};ensureSettingsTabs();document.querySelectorAll('.settings-form .form-section[data-settings-key]').forEach(section=>{const heading=section.querySelector(':scope > h3');const key=keys[section.dataset.settingsKey];if(heading&&key&&state.catalog[key])heading.textContent=state.catalog[key];});refreshSettingsTabs();decorateSettingsSections();collapseApplicationSettings(document.querySelector('.settings-form .form-section[data-settings-key="application"]'));document.querySelector('[data-view-appearance]')?._refreshLabels?.();document.querySelectorAll('#interface-forms > .interface-form').forEach(syncInterfaceTransport);refreshInterfaceToggles();bindAllCardHelp();}
 @@station
 ensureWebSettings();
 @@terminal
@@ -1630,6 +1668,65 @@ function organizeApplicationTools(){
 }
 organizeApplicationTools();
 ensureDiagnostics();
+
+function ensureViewAppearanceSettings(){
+  const application=document.querySelector('.settings-form .form-section[data-settings-key="application"]');
+  if(!application||application.querySelector('[data-view-appearance]'))return;
+  const section=node('div','view-appearance-settings');
+  section.dataset.viewAppearance='true';
+  section.innerHTML='<h4 id="view-appearance-title"></h4><p class="section-help" id="view-appearance-help"></p><div class="form-grid"><label><span id="terminal-appearance-label"></span><select id="terminal-appearance-font"><option value="system">Systemowa</option><option value="mono">Monospace</option></select></label><label><span id="terminal-appearance-size-label"></span><input id="terminal-appearance-size" type="range" min="10" max="20" step="1"></label><label><span id="terminal-appearance-line-label"></span><input id="terminal-appearance-line" type="range" min="1.2" max="2.5" step="0.1"></label><label><span id="monitor-appearance-label"></span><select id="monitor-appearance-font"><option value="system">Systemowa</option><option value="mono">Monospace</option></select></label><label><span id="monitor-appearance-size-label"></span><input id="monitor-appearance-size" type="range" min="10" max="20" step="1"></label><label><span id="monitor-appearance-line-label"></span><input id="monitor-appearance-line" type="range" min="1.2" max="2.5" step="0.1"></label><label><span id="terminal-appearance-color-label"></span><input id="terminal-appearance-color" type="color"></label><label><span id="monitor-appearance-color-label"></span><input id="monitor-appearance-color" type="color"></label></div><div class="actions"><button id="view-appearance-reset" type="button" class="text-button"></button></div>';
+  application.append(section);
+  const key='upr.view-appearance';
+  const defaults={terminal:{font:'mono',size:12,line:1.85,color:'#314b38'},monitor:{font:'mono',size:10,line:1.9,color:'#969f8b'}};
+  const fontFamily=value=>value==='system'?'system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif':'ui-monospace,SFMono-Regular,Consolas,monospace';
+  const read=()=>{try{return {...defaults,...JSON.parse(localStorage.getItem(key)||'{}')};}catch{return {...defaults};}};
+  const write=value=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}};
+  const apply=value=>{
+    const history=document.querySelector('.conversation .history');
+    const monitor=document.querySelector('.monitor .monitor-body');
+    [['terminal',history,value.terminal],['monitor',monitor,value.monitor]].forEach(([name,element,settings])=>{
+      if(!element)return;
+      element.style.fontFamily=fontFamily(settings.font);
+      element.style.fontSize=`${settings.size}px`;
+      element.style.lineHeight=String(settings.line);
+      element.style.setProperty(name==='terminal'?'--upr-terminal-color':'--upr-monitor-color',settings.color);
+    });
+  };
+  const load=()=>{
+    const value=read();
+    [['terminal',value.terminal],['monitor',value.monitor]].forEach(([name,settings])=>{
+      $(`${name}-appearance-font`).value=settings.font;
+      $(`${name}-appearance-size`).value=settings.size;
+      $(`${name}-appearance-line`).value=settings.line;
+      $(`${name}-appearance-color`).value=settings.color;
+    });
+    apply(value);
+  };
+  const save=()=>{
+    const value={terminal:{font:$('terminal-appearance-font').value,size:Number($('terminal-appearance-size').value),line:Number($('terminal-appearance-line').value),color:$('terminal-appearance-color').value},monitor:{font:$('monitor-appearance-font').value,size:Number($('monitor-appearance-size').value),line:Number($('monitor-appearance-line').value),color:$('monitor-appearance-color').value}};
+    write(value);apply(value);
+  };
+  section.querySelectorAll('select,input[type="range"],input[type="color"]').forEach(control=>control.addEventListener('input',save));
+  $('view-appearance-reset').onclick=()=>{write(defaults);load();};
+  section.dataset.viewAppearanceReady='true';
+  load();
+  section._refreshLabels=()=>{
+    const pl=state.language!=='en';
+    $('view-appearance-title').textContent=pl?'Wygląd terminala i monitora':'Terminal and monitor appearance';
+    $('view-appearance-help').textContent=pl?'Ustawienia są niezależne i zapisywane lokalnie w tej przeglądarce.':'Settings are independent and saved locally in this browser.';
+    $('terminal-appearance-label').textContent=pl?'Czcionka terminala':'Terminal font';
+    $('terminal-appearance-size-label').textContent=pl?'Rozmiar terminala':'Terminal size';
+    $('terminal-appearance-line-label').textContent=pl?'Interlinia terminala':'Terminal line spacing';
+    $('monitor-appearance-label').textContent=pl?'Czcionka monitora':'Monitor font';
+    $('monitor-appearance-size-label').textContent=pl?'Rozmiar monitora':'Monitor size';
+    $('monitor-appearance-line-label').textContent=pl?'Interlinia monitora':'Monitor line spacing';
+    $('terminal-appearance-color-label').textContent=pl?'Kolor tekstu terminala':'Terminal text color';
+    $('monitor-appearance-color-label').textContent=pl?'Kolor tekstu monitora':'Monitor text color';
+    $('view-appearance-reset').textContent=pl?'Przywróć domyślne':'Restore defaults';
+  };
+  section._refreshLabels();
+}
+ensureViewAppearanceSettings();
 
 ensureSettingsTabs(true);
 staticTranslations['Przechowywanie historii statystyk']='Statistics history retention';staticTranslations['Ciągły']='Continuous';staticTranslations['7 dni']='7 days';staticTranslations['30 dni']='30 days';staticTranslations['90 dni']='90 days';staticTranslations['365 dni']='365 days';

@@ -6,7 +6,11 @@ Wersja v0.1.7 obejmuje Mail Beacon, poprawki ustawień i dostęp do panelu Stati
 
 **Następny krok** — [próby właściciela](MANUAL-TESTS.md). Po zgłoszeniu odtwórz błąd na wskazanej wersji, dodaj regresję i popraw tylko właściwy komponent. Bez dużej przebudowy, scalania i wydania.
 
-Do potwierdzenia pozostają instalatory, sprzęt i SBC, integracje zewnętrzne, EN/PL, ergonomia i pełna zgodność AX.25. Nie przeniesiono aktualizatora poprzedniej generacji. [Decyzje i ryzyka](REGISTER.md) · [Wyniki prób](TESTING.md).
+Etap I stabilizacji AX.25 dla wspólnego silnika jest zaimplementowany lokalnie. Dodano regresje dla zbiorczego RR, anulowania oczekującego RR po REJ i zachowania granicy okna. Pełny zestaw `upr-engine` (65 testów) przeszedł w izolowanym manifeście offline; kontrola licencji GPL-3.0-only i statyczne kontrole assetów także przeszły. Test workspace nadal wymaga rozwiązania lokalnej rozbieżności cache `serde_json` oraz braku `argon2` względem dostępnych zależności.
+
+Etap II obejmuje wspólny monitor WWW: ukrywanie monitora nie zatrzymuje rejestracji ramek, a wysokość obszaru można zmieniać i zapamiętać lokalnie. Nazwa ustawień interfejsu została doprecyzowana do „Interfejs TNC KISS”. W Terminalu grupa powiadomień ma jawną kontrolkę rozwijania, a wygląd Terminala i monitora można niezależnie ustawić lokalnie (krój, rozmiar, interlinia i kolor tekstu). Test przeglądarkowy pozostaje do wykonania po zbudowaniu wariantu runtime.
+
+Do potwierdzenia pozostają instalatory, sprzęt i SBC, integracje zewnętrzne, test przeglądarkowy oraz pełna zgodność AX.25. Nie przeniesiono aktualizatora poprzedniej generacji. [Decyzje i ryzyka](REGISTER.md) · [Wyniki prób](TESTING.md).
 
 Wybór TNC w obu aplikacjach obejmuje Serial/USB, natywne BLE i test TCP. Do sprawdzenia na sprzęcie według MANUAL-TESTS.md.
 

@@ -758,6 +758,11 @@ mod product_tests {
         assert!(!js.contains("request('update/"));
         assert!(!html.contains("<style>"));
         assert!(js.contains("ble:${endpoint}"));
+        assert!(js.contains("ensureMonitorPanelControls"));
+        assert!(js.contains("ensureViewAppearanceSettings"));
+        assert!(js.contains(
+            "group('Powiadomienia',item=>item.matches('.notification-settings'),true,true)"
+        ));
         assert_eq!(js.contains("request('desktop/"), !cfg!(feature = "station"));
         assert_eq!(js.contains("request('telegram/"), cfg!(feature = "station"));
         assert_eq!(js.contains("request('mqtt/"), cfg!(feature = "station"));
