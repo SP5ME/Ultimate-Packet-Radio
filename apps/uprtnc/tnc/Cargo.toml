@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[workspace]
+resolver = "3"
+
+[workspace.package]
+license = "GPL-3.0-only"
+
+[package]
+name = "uprtnc-modem"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+publish = false
+
+[dependencies]
+upr-engine = { path = "../../../crates/upr-engine" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Devices_Communication", "Win32_Foundation", "Win32_Media_Audio"] }

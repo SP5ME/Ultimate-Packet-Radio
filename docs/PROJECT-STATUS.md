@@ -1,6 +1,6 @@
 # Stabilizacja Station i Terminala
 
-Lokalny [prototyp UPRtnc dla Windows x64](../apps/uprtnc/README.md) uruchamia osobny backend Dire Wolf 1.8.1 z backportem poprawki KISS. Zakres obejmuje Bell 202, obie role Bell 103, KISS na loopback z jednym mapowaniem portu logicznego i PTT RTS/DTR. CAT, sprzęt i docelowa [architektura DSP](decisions/UPRTNC-AFSK.md) pozostają otwarte.
+Lokalny [prototyp UPRtnc dla Windows x64](../apps/uprtnc/README.md) korzysta z własnego silnika Rust i wspólnego kodeka KISS. Tor WinMM sprawdzono na wirtualnym kablu dla Bell 202 i obu ról Bell 103. Wersja z Dire Wolf pozostaje w historii jako odniesienie. Otwarte są testy PTT RTS/DTR na sprzęcie, CAT i pomiary odporności odbioru na zakłócenia.
 
 Wersja v0.1.7 obejmuje Mail Beacon, poprawki ustawień i dostęp do panelu Station przez LAN po świeżej instalacji. Zobacz [historię zmian](CHANGELOG.md#v017).
 

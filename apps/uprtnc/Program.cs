@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Diagnostics;
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace UprTnc;
@@ -42,7 +39,6 @@ internal sealed class TncWindow : Form
     private readonly TableLayoutPanel fields = new() { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 2 };
     private readonly List<(Label Label, string English, string Polish)> labels = new();
     private Process? backend;
-    private string? sessionDirectory;
     private bool ready;
     private bool stopping;
     private bool closing;
@@ -149,10 +145,10 @@ internal sealed class TncWindow : Form
 
     private void StartBackend()
     {
-        string exe = Path.Combine(AppContext.BaseDirectory, "direwolf", "direwolf.exe");
+        string exe = Path.Combine(AppContext.BaseDirectory, "uprtnc-modem.exe");
         if (!File.Exists(exe))
         {
-            ShowError(TextFor("The bundled Dire Wolf backend is missing.", "Brakuje dołączonego silnika Dire Wolf."));
+            ShowError(TextFor("The UPRtnc modem executable is missing.", "Brakuje pliku wykonywalnego modemu UPRtnc."));
             return;
         }
 
@@ -166,42 +162,25 @@ internal sealed class TncWindow : Form
         Process? process = null;
         try
         {
-            var guard = new TcpListener(IPAddress.Loopback, (int)tcp.Value);
-            guard.Start();
-            guard.Stop();
-            sessionDirectory = Directory.CreateTempSubdirectory("uprtnc-").FullName;
-            string configFile = Path.Combine(sessionDirectory, "direwolf.conf");
-            foreach (string dataFile in new[] { "symbols-new.txt", "tocalls.yaml" })
-                File.Copy(Path.Combine(Path.GetDirectoryName(exe)!, dataFile), Path.Combine(sessionDirectory, dataFile));
-            string tones = modem.SelectedIndex switch
+            string profile = modem.SelectedIndex switch
             {
-                1 => "300 2225:2025",
-                2 => "300 1270:1070",
-                _ => "1200"
+                1 => "originate",
+                2 => "answer",
+                _ => "bell202"
             };
             string capture = ((AudioDevice)input.SelectedItem!).Selector;
             string playback = ((AudioDevice)output.SelectedItem!).Selector;
-            File.WriteAllLines(configFile,
-                [$"ADEVICE {capture} {playback}", "ARATE 48000", "ACHANNELS 1", "CHANNEL 0",
-                 $"MODEM {tones}", "FIX_BITS 0", "AGWPORT 0", "DNSSD 0", "KISSPORT 0", $"KISSPORT {tcp.Value}"],
-                Encoding.ASCII);
-            if (transmit.Checked && ptt.SelectedIndex > 0)
-                File.AppendAllText(configFile, $"PTT {com} {ptt.SelectedItem}\n", Encoding.ASCII);
-
             var info = new ProcessStartInfo(exe)
             {
-                WorkingDirectory = sessionDirectory, UseShellExecute = false, CreateNoWindow = true,
+                WorkingDirectory = AppContext.BaseDirectory, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
             };
-            foreach (string argument in new[] { "-t", "0", "-c", "direwolf.conf" })
+            foreach (string argument in new[] {
+                profile, capture, playback, tcp.Value.ToString(CultureInfo.InvariantCulture),
+                channel.Value.ToString(CultureInfo.InvariantCulture), transmit.Checked ? "1" : "0",
+                transmit.Checked && ptt.SelectedIndex > 0 ? (string)ptt.SelectedItem! : "-", com
+            })
                 info.ArgumentList.Add(argument);
-            info.Environment["UPRTNC_MANAGED"] = "1";
-            info.Environment["UPRTNC_ENABLE_TX"] = transmit.Checked ? "1" : "0";
-            info.Environment["UPRTNC_KISS_CHANNEL"] = channel.Value.ToString(CultureInfo.InvariantCulture);
-            info.Environment["UPRTNC_BELL103"] = modem.SelectedIndex switch
-            {
-                1 => "originate", 2 => "answer", _ => ""
-            };
 
             process = new Process { StartInfo = info, EnableRaisingEvents = true };
             process.OutputDataReceived += (_, e) => PostLine(process, e.Data);
@@ -215,7 +194,7 @@ internal sealed class TncWindow : Form
             process.BeginErrorReadLine();
             UpdateControls();
         }
-        catch (Exception error) when (error is IOException or SocketException or InvalidOperationException
+        catch (Exception error) when (error is IOException or InvalidOperationException
             or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
             if (process != null)
@@ -225,7 +204,6 @@ internal sealed class TncWindow : Form
                 process.Dispose();
             }
             backend = null;
-            DeleteConfig();
             UpdateControls();
             ShowError(error.Message);
         }
@@ -242,7 +220,7 @@ internal sealed class TncWindow : Form
             if (log.TextLength > 60000)
                 log.Clear();
             log.AppendText(line + Environment.NewLine);
-            if (line.Contains("Ready to accept KISS TCP", StringComparison.Ordinal))
+            if (line.StartsWith("UPRtnc ready:", StringComparison.Ordinal))
             {
                 ready = true;
                 UpdateStatus();
@@ -296,24 +274,7 @@ internal sealed class TncWindow : Form
         log.AppendText(TextFor("Backend exit code", "Kod zakończenia silnika") + $" {process.ExitCode}\r\n");
         backend = null;
         process.Dispose();
-        DeleteConfig();
         UpdateControls();
-    }
-
-    private void DeleteConfig()
-    {
-        if (sessionDirectory == null)
-            return;
-        try
-        {
-            File.Delete(Path.Combine(sessionDirectory, "direwolf.conf"));
-            File.Delete(Path.Combine(sessionDirectory, "symbols-new.txt"));
-            File.Delete(Path.Combine(sessionDirectory, "tocalls.yaml"));
-            Directory.Delete(sessionDirectory);
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        sessionDirectory = null;
     }
 
     private async void OnClosing(object? sender, FormClosingEventArgs e)

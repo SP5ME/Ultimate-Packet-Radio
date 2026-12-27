@@ -1,66 +1,34 @@
 # SPDX-License-Identifier: GPL-3.0-only
-param(
-    [Parameter(Mandatory)] [string] $MingwBin,
-    [string] $CMake = 'cmake',
-    [string] $Ninja = 'ninja'
-)
+param([string] $RustToolchain)
 
 $ErrorActionPreference = 'Stop'
-$uprRepo = (Resolve-Path "$PSScriptRoot/../..").Path.Replace('\', '/')
-$uprBuild = "$uprRepo/target/uprtnc-build"
-$uprSource = "$uprBuild/direwolf"
-$uprOutput = "$uprRepo/target/uprtnc-windows"
-$uprMingw = (Resolve-Path $MingwBin).Path.Replace('\', '/')
-$uprNinja = (Get-Command $Ninja).Source.Replace('\', '/')
-$uprPin = 'a231971a652bfb574a4bae9a5d875fbce53d2267'
-$uprPatch = "$PSScriptRoot/direwolf.patch"
+$uprRepo = (Resolve-Path "$PSScriptRoot/../..").Path
+$uprOutput = Join-Path $uprRepo 'target/uprtnc-native-windows'
+$uprBuild = Join-Path $uprRepo 'target/uprtnc-native-build'
+$uprManifest = Join-Path $PSScriptRoot 'tnc/Cargo.toml'
+$uprTarget = 'x86_64-pc-windows-msvc'
+$uprToolchainArgs = @()
+if ($RustToolchain) { $uprToolchainArgs += "+$RustToolchain" }
+$uprCargo = $uprToolchainArgs + @('build', '--manifest-path', $uprManifest, '--release', '--locked', '--offline',
+    '--target', $uprTarget, '--target-dir', $uprBuild)
 
-function Invoke-UprBuildCommand([string] $Executable, [string[]] $Arguments) {
-    & $Executable @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "$Executable exited with code $LASTEXITCODE" }
+& cargo @uprCargo
+if ($LASTEXITCODE -ne 0) { throw 'UPRtnc modem build failed.' }
+& dotnet publish "$PSScriptRoot/UPRtnc.csproj" -c Release -o $uprOutput -p:NuGetAudit=false --ignore-failed-sources
+if ($LASTEXITCODE -ne 0) { throw 'UPRtnc panel build failed.' }
+
+Copy-Item -LiteralPath "$uprBuild/$uprTarget/release/uprtnc-modem.exe" -Destination $uprOutput
+Copy-Item -LiteralPath "$uprRepo/LICENSE", "$PSScriptRoot/README.md" -Destination $uprOutput
+$uprMetadataArgs = $uprToolchainArgs + @('metadata', '--manifest-path', $uprManifest,
+    '--locked', '--offline', '--format-version', '1', '--filter-platform', $uprTarget)
+$uprMetadata = & cargo @uprMetadataArgs
+if ($LASTEXITCODE -ne 0) { throw 'Cannot locate Rust dependency notices.' }
+foreach ($uprPackage in ($uprMetadata | ConvertFrom-Json).packages) {
+    if ($uprPackage.name -notin @('windows-link', 'windows-sys')) { continue }
+    $uprNotices = Join-Path $uprOutput "licenses/$($uprPackage.name)-$($uprPackage.version)"
+    New-Item -ItemType Directory -Force $uprNotices | Out-Null
+    foreach ($uprLicense in @('license-mit', 'license-apache-2.0')) {
+        Copy-Item -LiteralPath (Join-Path (Split-Path $uprPackage.manifest_path) $uprLicense) -Destination $uprNotices
+    }
 }
-
-New-Item -ItemType Directory -Force $uprBuild, "$uprOutput/direwolf" | Out-Null
-if (-not (Test-Path -LiteralPath "$uprSource/.git")) {
-    Invoke-UprBuildCommand git @('clone', '--depth', '1', '--branch', '1.8.1',
-        'https://github.com/wb2osz/direwolf.git', $uprSource)
-}
-$uprHead = git -C $uprSource rev-parse HEAD
-if ($LASTEXITCODE -ne 0 -or $uprHead -ne $uprPin) { throw 'Unexpected Dire Wolf revision.' }
-
-$uprDiff = "$uprBuild/current.patch"
-Invoke-UprBuildCommand git @('-C', $uprSource, 'diff', 'HEAD', '--binary', "--output=$uprDiff")
-if ((Get-Item -LiteralPath $uprDiff).Length -eq 0) {
-    Invoke-UprBuildCommand git @('-C', $uprSource, 'apply', '--whitespace=nowarn', $uprPatch)
-} else {
-    $uprCurrent = [IO.File]::ReadAllText($uprDiff).Replace("`r`n", "`n")
-    $uprExpected = [IO.File]::ReadAllText($uprPatch).Replace("`r`n", "`n")
-    if ($uprCurrent -cne $uprExpected) { throw 'Unexpected changes in the Dire Wolf checkout.' }
-}
-
-$uprPreviousPath = $env:PATH
-try {
-    $env:PATH = "$uprMingw;$uprPreviousPath"
-    Invoke-UprBuildCommand $CMake @('-S', $uprSource, '-B', "$uprBuild/mingw", '-G', 'Ninja',
-        "-DCMAKE_MAKE_PROGRAM=$uprNinja",
-        "-DCMAKE_C_COMPILER=$uprMingw/x86_64-w64-mingw32-clang.exe",
-        "-DCMAKE_CXX_COMPILER=$uprMingw/x86_64-w64-mingw32-clang++.exe",
-        "-DCMAKE_RC_COMPILER=$uprMingw/x86_64-w64-mingw32-windres.exe",
-        '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_DISABLE_FIND_PACKAGE_hamlib=ON')
-    Invoke-UprBuildCommand $CMake @('--build', "$uprBuild/mingw", '--target', 'direwolf', 'gen_packets', '-j', '6')
-} finally {
-    $env:PATH = $uprPreviousPath
-}
-
-Invoke-UprBuildCommand dotnet @('publish', "$PSScriptRoot/UPRtnc.csproj", '-c', 'Release',
-    '-o', $uprOutput, '--ignore-failed-sources')
-Copy-Item -LiteralPath "$uprBuild/mingw/src/direwolf.exe" -Destination "$uprOutput/direwolf/"
-Copy-Item -LiteralPath "$uprSource/LICENSE" -Destination "$uprOutput/direwolf/LICENSE"
-Copy-Item -LiteralPath "$uprSource/external/LICENSE" -Destination "$uprOutput/direwolf/EXTERNAL-LICENSE"
-Copy-Item -LiteralPath "$uprSource/data/symbols-new.txt", "$uprSource/data/tocalls.yaml" -Destination "$uprOutput/direwolf/"
-Copy-Item -LiteralPath "$uprRepo/LICENSE" -Destination "$uprOutput/LICENSE"
-Copy-Item -LiteralPath "$PSScriptRoot/README.md" -Destination "$uprOutput/README.md"
-Copy-Item -LiteralPath $uprPatch -Destination "$uprOutput/direwolf/"
-Invoke-UprBuildCommand git @('-C', $uprSource, 'archive', '--format=zip',
-    "--output=$uprOutput/direwolf/direwolf-1.8.1-source.zip", $uprPin)
 Write-Output "$uprOutput/UPRtnc.exe"

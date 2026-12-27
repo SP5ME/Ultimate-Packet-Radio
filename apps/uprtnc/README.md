@@ -1,27 +1,31 @@
-# UPRtnc · prototyp Windows x64
+# UPRtnc · własny modem na Windows x64
 
-Uruchom `target/uprtnc-windows/UPRtnc.exe`. Wymagany .NET 8 Desktop Runtime x64. Wybierz wejście i wyjście audio, profil modemu i port logiczny, a następnie uruchom modem. Klient KISS łączy się z `127.0.0.1:8001` lub z portem TCP wybranym w panelu. Można mapować jeden tor audio na dowolny pojedynczy port logiczny 0–15.
+Uruchom `target/uprtnc-native-windows/UPRtnc.exe` z zainstalowanym .NET 8 Desktop Runtime x64. Wybierz audio i profil. Klient KISS łączy się domyślnie z `127.0.0.1:8001`. Jeden tor półdupleksowy obsługuje jednego klienta i jeden konfigurowalny port logiczny 0–15. Przy sesji pracuje tylko wejście audio, dopóki operator nie włączy TX przy uruchomieniu modemu.
 
-Uruchomienie domyślnie zezwala tylko na odbiór. Do próby TX bez RF odłącz radio i połącz urządzenia audio przewodem z dopasowanym poziomem. Zaznaczenie nadawania pozwala klientowi KISS wysyłać ramki. PTT może przełączać RTS albo DTR na wskazanym porcie COM. Prototyp nie ma CAT ani równoległych torów. Status Bell 103 dotyczy rozdzielnych tonów TX/RX i ramkowania AX.25. Praca z jednoczesnym TX/RX i poprawność PTT na rzeczywistym sprzęcie wymagają oddzielnych prób.
+Backend Rust `uprtnc-modem.exe` przetwarza audio WinMM 48 kHz mono. DSP wykorzystuje korelację dwóch tonów i odzysk zegara ze zmian symbolu. HDLC obsługuje NRZI, flagi, bit stuffing i FCS. Wspólny kodek Engine obsługuje KISS. Dane ramki przechodzą bez zmiany bajtów. Limit prototypu to 15–512 oktetów bez FCS. KISS obsługuje ramki danych i TXDELAY. Pozostałe polecenia sterujące i p-persistence czekają na implementację. TX stosuje stałe oczekiwanie na wolny kanał.
 
-## Budowa lokalna
+| Profil | TX mark/space | RX mark/space |
+|---|---:|---:|
+| Bell 202, 1200 Bd | 1200/2200 Hz | 1200/2200 Hz |
+| Bell 103 Originate, 300 Bd | 1270/1070 Hz | 2225/2025 Hz |
+| Bell 103 Answer, 300 Bd | 2225/2025 Hz | 1270/1070 Hz |
 
-Wymagane są Git, .NET 8 SDK, CMake, Ninja i LLVM-MinGW x64 UCRT. Skrypt korzysta z lokalnej kopii źródeł w `target/uprtnc-build/direwolf`. Przy pierwszej budowie pobiera tag 1.8.1 i sprawdza jego SHA.
+PTT oferuje RTS i DTR. Pierwsze próby TX wykonuj na wirtualnym kablu audio lub na fizycznym kablu audio przy odłączonym radiu. Prototyp nie ma CAT. Tolerancja zakłóceń oraz PTT na fizycznym sprzęcie wymagają niezależnych prób.
+
+## Budowa i próby
+
+Wymagane są Rust z celem Windows MSVC x64, narzędzia Visual Studio C++ oraz SDK .NET 8. Skrypt buduje offline z lokalnej pamięci Cargo. Można wskazać zainstalowany toolchain przez `-RustToolchain stable`.
 
 ```powershell
-& .\apps\uprtnc\build-windows.ps1 -MingwBin 'C:\tools\llvm-mingw\bin'
+& .\apps\uprtnc\build-windows.ps1 -RustToolchain stable
+cargo +stable test --offline --locked --manifest-path apps/uprtnc/tnc/Cargo.toml
+python apps/uprtnc/smoke.py target/uprtnc-native-windows/uprtnc-modem.exe
 ```
 
-Jeżeli CMake lub Ninja nie są w PATH, podaj ich ścieżki przez `-CMake` i `-Ninja`. Budowano z LLVM-MinGW 20261215, Clang 23.1.8 i Visual Studio CMake 3.31.6. Próba syntetyczna wymaga również Pythona i dostępnego urządzenia wyjściowego WinMM. Test blokuje TX i podaje PCM przez stdin.
+Test WinMM wymaga standardowego VB-CABLE. Skrypt wybiera wyłącznie urządzenia wirtualnego kabla, uruchamia dwa modemy z wyłączonym PTT i porównuje ramki KISS dla trzech kombinacji profili.
 
-```powershell
-python apps/uprtnc/smoke.py target/uprtnc-build/mingw/src/direwolf.exe target/uprtnc-build/mingw/src/gen_packets.exe
-```
+## Pochodzenie
 
-W lokalnej próbie Windows x64 panel uruchomił się i zamknął z kodem 0. Test PCM 48 kHz zaliczył Bell 202 oraz obie pary Bell 103 na portach KISS 0, 7 i 15. Sprawdził identyczne bajty z `C0` i `DB`, odrzucenie złego FCS oraz dekodowanie WAV z tego samego generatora TX, który kompiluje backend. Osobna próba na wirtualnym kablu WinMM potwierdziła połączenie KISS w trybie RX i poprawne zamknięcie backendu przez potok. Testy wykonano bez radia i bez emisji RF.
+Panel i silnik są kodem UPR na GPL-3.0-only. Własne DSP i HDLC są napisane dla UPR. KISS używa istniejącego kodu projektu. Wersja z Dire Wolf pozostaje w historii w commicie `f89f8b9` jako osobny prototyp referencyjny. Nowa paczka nie zawiera kodu, patcha ani binariów Dire Wolf.
 
-## Źródła i licencje
-
-Panel UPRtnc jest kodem SP5ME na GPL-3.0-only. Działa jako osobny proces obok Dire Wolf Johna Langnera WB2OSZ. Tymczasowo wykorzystuje cały wykonywalny backend w wariancie B z [propozycji ADR](../../docs/decisions/UPRTNC-AFSK.md). Konfiguracja uruchamia single-channel TNC z KISS na loopback i wyłączonym AGW oraz DNS-SD. IGate, digipeater i beacony nie są konfigurowane. Decyzja o docelowym wydzieleniu DSP pozostaje otwarta.
-
-Źródło backendu to Dire Wolf 1.8.1 (`a231971a652bfb574a4bae9a5d875fbce53d2267`). `direwolf.patch` przenosi poprawkę parsera KISS z `694c95485b21c1c22bc4682703771dec4d7a374b` oraz dodaje nasłuch lokalny, mapowanie portu, blokadę TX, pary TX Bell 103 i zamykanie procesu po zamknięciu potoku sterującego. Budowa dołącza oryginalne źródła, patch, GPL upstream i noty zależności w podkatalogu `direwolf`. Zachowano noty autorów i warunki każdego z komponentów. [Dire Wolf 1.8.1](https://github.com/wb2osz/direwolf/releases/tag/1.8.1) · [Poprawka upstream](https://github.com/wb2osz/direwolf/commit/694c95485b21c1c22bc4682703771dec4d7a374b)
+Podstawy ramkowania opisano w [źródłach AX.25 i KISS](../../docs/STANDARDS.md). Dla AX.25 v2.2 pozostaje udokumentowana różnica statusu publikacji z lipca 1998 i Revision 10 z września 2017. Ocena dotyczy toru ramki. [Profil UPR](../../docs/AX25-PROFILE.md) · [Wektory projektu](../../docs/TEST-VECTORS.md)

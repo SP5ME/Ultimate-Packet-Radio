@@ -2,6 +2,8 @@
 
 **Status** — propozycja do decyzji SP5ME. Numer DEC po wpisaniu do rejestru.
 
+Na potrzeby [lokalnego prototypu Windows](../../apps/uprtnc/README.md) SP5ME wybrał własny silnik bez importu kodu Dire Wolf, zgodnie z wariantem C. Poniżej pozostaje pierwotna ocena wariantów. Zakres odbioru docelowego produktu jest otwarty.
+
 ## Kontekst i wymagania
 
 UPRtnc ma łączyć lokalne wejście i wyjście audio z KISS TCP. Obsługuje profile Bell 103 300 Bd i Bell 202 1200 Bd, PTT przez RTS/DTR lub CAT oraz porty logiczne KISS 0–15. Konfiguracja jawnie mapuje port logiczny na tor fizyczny. Terminal i Station zachowują własne instancje Engine. UPRtnc przekazuje odebrane oktety AX.25, w tym adresy i treść APRS, bez przepisywania.
