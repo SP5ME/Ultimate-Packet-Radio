@@ -33,9 +33,15 @@ jobs:
       - name: Validate dev release tag
         shell: pwsh
         run: |
-          if ($env:RELEASE_TAG -notmatch '^dev-v\d+\.\d+\.\d+$') {
+          if ($env:RELEASE_TAG -notmatch '^dev-v\d+\.\d+\.\d+(?:-r\d+-a\d+)?$') {
             throw "Release tag must match dev-vMAJOR.MINOR.PATCH"
           }
+          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            $env:RELEASE_TAG = "$env:RELEASE_TAG-r$env:GITHUB_RUN_NUMBER-a$env:GITHUB_RUN_ATTEMPT"
+            Write-Host "Release tag already exists; using $env:RELEASE_TAG"
+          }
+          "RELEASE_TAG=$env:RELEASE_TAG" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Check desktop version
         run: python check-version.py
