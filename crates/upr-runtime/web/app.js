@@ -4,7 +4,7 @@
 // The static settings rules now live in app.css; remove the legacy inline block.
 document.head.querySelector('style')?.remove();
 const $=id=>document.getElementById(id);
-const state={snapshot:null,webDetails:null,selected:0,view:'terminal',drafts:Array(8).fill(''),seen:Array(8).fill(0),frozen:false,templates:[],historyKey:'',monitorKey:'',token:sessionStorage.getItem('station-token')||'',language:'',catalog:{},statsEnabled:false,configText:'',configSaveInProgress:false,notificationDismissed:0,notificationExpanded:false,telegramTokenPresent:false};
+const state={snapshot:null,webDetails:null,selected:0,view:'terminal',drafts:Array(8).fill(''),seen:Array(8).fill(0),frozen:false,templates:[],historyKey:'',monitorKey:'',sessionLayout:'classic',token:sessionStorage.getItem('station-token')||'',language:'',catalog:{},statsEnabled:false,configText:'',configSaveInProgress:false,notificationDismissed:0,notificationExpanded:false,telegramTokenPresent:false};
 const names={terminal:['Terminal','Communications center','Radio sessions and network activity in one place.'],stats:['Statistics','Station statistics','Current station, interface and traffic status.'],monitor:['Monitor','Frame monitor','Live AX.25 and KISS traffic from all interfaces.'],heard:['MHeard','Radio activity','Stations heard by your KISS interfaces.'],mail:['MailBox','Station messages','Local packet radio mailbox.'],files:['YAPP files','YAPP files','Files received by your station.'],interfaces:['TNC interfaces','TNC interfaces','Status and connection details for all TNC interfaces.'],settings:['Settings','Your station, your rules','Connections, services and message settings.'],diagnostics:['Diagnostics','Station diagnostics','Runtime status, paths and service checks.']};
 const helpDescriptions={
   terminal:{pl:{title:'Terminal',summary:'Sesje AX.25 i komunikacja ze stacjami.',items:['Wybierz sesję, aby zobaczyć jej historię i stan połączenia.','Przycisk Połącz otwiera parametry stacji i trasy; używana jest pierwsza wolna sesja.','Pole wiadomości na dole wysyła tekst do aktywnej sesji.']},en:{title:'Terminal',summary:'AX.25 sessions and station communication.',items:['Select a session to see its history and connection state.','Connect opens station and route parameters and uses the first free session.','The message field at the bottom sends text to the active session.']}},
@@ -663,6 +663,21 @@ function formatHeardAge(seconds, relative=true){
   const duration=age<60?`${age}s`:`${Math.floor(age/60)} min`;
   return relative?`${duration} ${state.catalog['session.ago']||'ago'}`:duration;
 }
+function sessionHistoryRows(history, layout){
+  if(layout!=='modern')return history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' '));
+  return history.map(l=>{
+    if(l.kind==='info')return node('div','info session-message-info',translateSessionStatus(l.text||''));
+    const bubble=node('div',`session-message ${l.kind==='tx'?'session-message-tx':'session-message-rx'}`);
+    bubble.append(node('div','session-message-text',l.text||' '));
+    if(l.kind==='tx'){
+      const meta=node('div','session-message-meta');
+      meta.append(node('span','session-message-sent','✓'));
+      meta.title='Wiadomość przyjęta do kolejki TX';
+      bubble.append(meta);
+    }
+    return bubble;
+  });
+}
 function render(s){
   if(state.language)setTimeout(translateDom,0);
   const hasActive=s.sessions.some(session=>session.state!=='Idle')||Number(s.mailboxSessions||0)>0;
@@ -690,7 +705,7 @@ function render(s){
   $('peer-state').textContent=sessionText(session.state,session.state);$('session-dot').className='dot'+(session.state==='Connected'?' green':'');
   $('disconnect').hidden=session.state==='Idle';$('message').disabled=session.state!=='Connected'||!!session.transfer;$('send-button').disabled=$('message').disabled;$('upload-button').disabled=$('message').disabled||!bool(s.yappEnabled);$('queue').textContent=`${state.catalog['tx.pending']}: ${session.queued} B · ${state.catalog['tx.ack']}: ${session.txAcked}`;
   focusOutgoingMessage(session);
-  const key=JSON.stringify(session.history)+`|${state.language}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,session.history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' ')));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','',sessionText('ready','Ready to connect')),node('p','',sessionText('hint','Connect to a station or wait for an incoming connection.')));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
+  const key=JSON.stringify(session.history)+`|${state.language}|${state.sessionLayout}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,sessionHistoryRows(session.history,state.sessionLayout));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','',sessionText('ready','Ready to connect')),node('p','',sessionText('hint','Connect to a station or wait for an incoming connection.')));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
   $('transfer').hidden=!session.transfer;if(session.transfer){const t=session.transfer;const items=[node('span','',t.confirm?state.catalog['files.confirm']:`${t.sending?'↑':'↓'} ${t.name||'YAPP'} · ${t.done} / ${t.size} B`)];if(t.confirm){items.push(button(state.catalog['files.accept'],()=>request('yapp/accept',{body:{session:state.selected,accept:true}})),button(state.catalog['files.reject'],()=>request('yapp/accept',{body:{session:state.selected,accept:false}})));}else{const p=node('progress');p.max=t.size||1;p.value=t.done;items.push(p,button(state.catalog['files.cancel'],()=>request('yapp/cancel',{body:{session:state.selected}})));}rows($('transfer'),items);}
   renderBroadcastInterfaces(s.interfaces);renderInterfacesTable($('interfaces'),s.interfaces);
   $('heard-count').textContent=s.heard.length;$('mail-count').textContent=s.mail.filter(m=>!m.read).length;
@@ -1669,8 +1684,22 @@ function ensureViewAppearanceSettings(){
   section.dataset.viewAppearance='true';
   section.innerHTML='<h4 id="view-appearance-title"></h4><p class="section-help" id="view-appearance-help"></p><div class="form-grid"><label><span id="terminal-appearance-label"></span><select id="terminal-appearance-font"><option value="system">Systemowa</option><option value="mono">Monospace</option></select></label><label><span id="terminal-appearance-size-label"></span><input id="terminal-appearance-size" type="range" min="10" max="20" step="1"></label><label><span id="terminal-appearance-line-label"></span><input id="terminal-appearance-line" type="range" min="1.2" max="2.5" step="0.1"></label><label><span id="monitor-appearance-label"></span><select id="monitor-appearance-font"><option value="system">Systemowa</option><option value="mono">Monospace</option></select></label><label><span id="monitor-appearance-size-label"></span><input id="monitor-appearance-size" type="range" min="10" max="20" step="1"></label><label><span id="monitor-appearance-line-label"></span><input id="monitor-appearance-line" type="range" min="1.2" max="2.5" step="0.1"></label><label><span id="terminal-appearance-color-label"></span><input id="terminal-appearance-color" type="color"></label><label><span id="monitor-appearance-color-label"></span><input id="monitor-appearance-color" type="color"></label></div><label class="appearance-toggle"><input id="monitor-visibility" type="checkbox"><span id="monitor-visibility-label"></span></label><div class="actions"><button id="view-appearance-reset" type="button" class="text-button"></button></div>';
   application.append(section);
+  const layoutTitle=node('div','session-layout-title');
+  layoutTitle.id='session-layout-title';
+  const layoutPicker=node('div','session-layout-picker');
+  layoutPicker.setAttribute('role','radiogroup');
+  layoutPicker.setAttribute('aria-labelledby','session-layout-title');
+  [['modern','Nowoczesny','Dymki wiadomości i statusy'],['classic','Klasyczny','Tradycyjny terminal tekstowy']].forEach(([value,title,help])=>{
+    const option=node('button','session-layout-option');
+    option.type='button';option.dataset.sessionLayout=value;option.setAttribute('role','radio');
+    const preview=node('span',`session-layout-preview session-layout-preview-${value}`);
+    preview.append(node('i'),node('i'),node('i'));
+    option.append(preview,node('strong','',title),node('small','',help));
+    layoutPicker.append(option);
+  });
+  section.querySelector('.form-grid').before(layoutTitle,layoutPicker);
   const key='upr.view-appearance';
-  const defaults={terminal:{font:'mono',size:12,line:1.85,color:'#314b38'},monitor:{font:'mono',size:10,line:1.9,color:'#969f8b'}};
+  const defaults={sessionLayout:'classic',terminal:{font:'mono',size:12,line:1.85,color:'#314b38'},monitor:{font:'mono',size:10,line:1.9,color:'#969f8b'}};
   const fontFamily=value=>value==='system'?'system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif':'ui-monospace,SFMono-Regular,Consolas,monospace';
   const read=()=>{try{return {...defaults,...JSON.parse(localStorage.getItem(key)||'{}')};}catch{return {...defaults};}};
   const write=value=>{try{localStorage.setItem(key,JSON.stringify(value));}catch{}};
@@ -1684,6 +1713,14 @@ function ensureViewAppearanceSettings(){
       element.style.lineHeight=String(settings.line);
       element.style.setProperty(name==='terminal'?'--upr-terminal-color':'--upr-monitor-color',settings.color);
     });
+    state.sessionLayout=value.sessionLayout==='modern'?'modern':'classic';
+    document.querySelector('#view-terminal')?.classList.toggle('modern-session',state.sessionLayout==='modern');
+    document.querySelectorAll('[data-session-layout]').forEach(button=>{
+      const selected=button.dataset.sessionLayout===state.sessionLayout;
+      button.classList.toggle('selected',selected);
+      button.setAttribute('aria-checked',String(selected));
+    });
+    state.historyKey='';
   };
   const load=()=>{
     const value=read();
@@ -1698,9 +1735,14 @@ function ensureViewAppearanceSettings(){
     apply(value);
   };
   const save=()=>{
-    const value={terminal:{font:$('terminal-appearance-font').value,size:Number($('terminal-appearance-size').value),line:Number($('terminal-appearance-line').value),color:$('terminal-appearance-color').value},monitor:{font:$('monitor-appearance-font').value,size:Number($('monitor-appearance-size').value),line:Number($('monitor-appearance-line').value),color:$('monitor-appearance-color').value}};
+    const value={sessionLayout:state.sessionLayout,terminal:{font:$('terminal-appearance-font').value,size:Number($('terminal-appearance-size').value),line:Number($('terminal-appearance-line').value),color:$('terminal-appearance-color').value},monitor:{font:$('monitor-appearance-font').value,size:Number($('monitor-appearance-size').value),line:Number($('monitor-appearance-line').value),color:$('monitor-appearance-color').value}};
     write(value);apply(value);
   };
+  layoutPicker.querySelectorAll('[data-session-layout]').forEach(button=>button.addEventListener('click',()=>{
+    const value={...read(),sessionLayout:button.dataset.sessionLayout};
+    write(value);apply(value);
+    if(state.snapshot)render(state.snapshot);
+  }));
   section.querySelectorAll('select,input[type="range"],input[type="color"]').forEach(control=>control.addEventListener('input',save));
   $('monitor-visibility').addEventListener('change',()=>window.setMonitorVisible?.($('monitor-visibility').checked));
   $('view-appearance-reset').onclick=()=>{write(defaults);load();};
@@ -1718,6 +1760,9 @@ function ensureViewAppearanceSettings(){
     $('monitor-appearance-line-label').textContent=pl?'Interlinia monitora':'Monitor line spacing';
     $('terminal-appearance-color-label').textContent=pl?'Kolor tekstu terminala':'Terminal text color';
     $('monitor-appearance-color-label').textContent=pl?'Kolor tekstu monitora':'Monitor text color';
+    $('session-layout-title').textContent=pl?'Układ sesji':'Session layout';
+    const labels={modern:[pl?'Nowoczesny':'Modern',pl?'Dymki wiadomości i statusy':'Message bubbles and statuses'],classic:[pl?'Klasyczny':'Classic',pl?'Tradycyjny terminal tekstowy':'Traditional text terminal']};
+    Object.entries(labels).forEach(([value,[title,help]])=>{const option=document.querySelector(`[data-session-layout="${value}"]`);if(option){option.querySelector('strong').textContent=title;option.querySelector('small').textContent=help;}});
     $('monitor-visibility-label').textContent=pl?'Pokazuj monitor w oknie sesji':'Show monitor in the session window';
     $('view-appearance-reset').textContent=pl?'Przywróć domyślne':'Restore defaults';
   };

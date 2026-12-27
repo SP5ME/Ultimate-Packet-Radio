@@ -1557,7 +1557,7 @@ impl Station {
                 let mut bytes = text.as_bytes().to_vec();
                 bytes.push(13);
                 let ev = self.engine.send(id, &bytes, now)?;
-                self.histories[id].note("tx", text);
+                self.histories[id].message("tx", text);
                 self.events(ev, 0, false);
             }
             "broadcast" => {

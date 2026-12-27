@@ -19,6 +19,10 @@ impl History {
             self.push(kind, line.to_owned());
         }
     }
+    pub fn message(&mut self, kind: &str, text: &str) {
+        self.finish();
+        self.push(kind, text.to_owned());
+    }
     fn push(&mut self, kind: &str, text: String) {
         self.sequence += 1;
         self.lines.push_back((self.sequence, kind.into(), text));
@@ -130,5 +134,18 @@ mod tests {
             h.data(b"x\n");
         }
         assert_eq!(h.lines.len(), 500);
+    }
+
+    #[test]
+    fn message_keeps_internal_line_breaks_in_one_entry() {
+        let mut h = History::default();
+        h.message("tx", "first\nsecond");
+        assert_eq!(h.lines.len(), 1);
+        assert_eq!(
+            h.lines
+                .front()
+                .map(|(_, kind, text)| (kind.as_str(), text.as_str())),
+            Some(("tx", "first\nsecond"))
+        );
     }
 }
