@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: Terminal desktop dev release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Pre-release tag, for example dev-v0.1.10"
+        required: true
+        default: dev-v0.1.10
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    if: github.ref_name == 'dev'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/desktop
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Validate dev release tag
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^dev-v\d+\.\d+\.\d+$') {
+            throw "Release tag must match dev-vMAJOR.MINOR.PATCH"
+          }
+
+      - name: Check desktop version
+        run: python check-version.py
+
+      - name: Check formatting and bridge
+        run: |
+          cargo fmt -- --check
+          node test-bridge.cjs
+
+      - name: Build native KISS BLE sidecar
+        shell: bash
+        run: |
+          cargo build --manifest-path ../../scripts/ble/native/Cargo.toml --locked --release
+          mkdir -p binaries
+          cp "../../scripts/ble/native/target/release/upr-ble.exe" "binaries/upr-ble-x86_64-pc-windows-msvc.exe"
+
+      - name: Collect notices
+        run: python notices.py --manifest ../../scripts/ble/native/Cargo.toml --output target/legal/ble
+
+      - name: Build Windows installer
+        run: npm exec --yes --package=@tauri-apps/cli@2.11.5 -- tauri build --config ble.conf.json --bundles nsis --no-sign -- --locked
+
+      - name: Prepare release files
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (-not $installer) { throw "Windows installer was not produced" }
+          $release = Join-Path $env:GITHUB_WORKSPACE "release-assets"
+          New-Item -ItemType Directory -Force -Path $release | Out-Null
+          $target = Join-Path $release "UPR-Terminal-dev-Windows-x64-setup.exe"
+          Copy-Item $installer.FullName $target
+          $hash = (Get-FileHash $target -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path $target -Leaf)" | Set-Content (Join-Path $release "SHA256SUMS")
+          "UPR Terminal development pre-release $env:RELEASE_TAG`n`nBuilt from branch dev at commit $env:GITHUB_SHA.`nThis is a test installer and is not a stable release." | Set-Content (Join-Path $release "RELEASE_NOTES.md")
+
+      - name: Publish GitHub pre-release
+        shell: pwsh
+        run: |
+          gh release create $env:RELEASE_TAG `
+            "$env:GITHUB_WORKSPACE/release-assets/UPR-Terminal-dev-Windows-x64-setup.exe" `
+            "$env:GITHUB_WORKSPACE/release-assets/SHA256SUMS" `
+            --repo $env:GITHUB_REPOSITORY `
+            --target $env:GITHUB_SHA `
+            --title "UPR Terminal $env:RELEASE_TAG" `
+            --notes-file "$env:GITHUB_WORKSPACE/release-assets/RELEASE_NOTES.md" `
+            --prerelease
