@@ -29,6 +29,11 @@ dialog{max-height:calc(100vh - 32px);overflow:auto}
 .view>.panel,.view>.settings-grid{width:100%;min-width:0}
 .view>.panel{margin:0}
 .view#view-terminal>.monitor{margin-top:22px}
+.view#view-terminal.monitor-hidden .terminal-layout{min-height:calc(100vh - 150px)}
+.view#view-terminal.monitor-hidden .conversation{display:flex;flex-direction:column;min-height:0}
+.view#view-terminal.monitor-hidden .conversation .history{height:auto;flex:1;min-height:420px}
+.view#view-terminal.monitor-hidden .right-column{min-height:420px}
+.view#view-terminal.monitor-hidden .heard-preview{height:100%}
 .panel-head{min-height:58px;padding:12px 20px;align-items:center;gap:16px}
 .panel-head>div{min-width:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .panel-head>div+div:last-child{justify-content:flex-end}
@@ -65,6 +70,8 @@ input[disabled],select[disabled],textarea[disabled],button[disabled]{cursor:not-
 .settings-form .field-note{display:block;margin-top:7px;color:#899580;font-size:10px;line-height:1.45;max-width:34rem}
 .notification-empty{padding:10px 14px;color:var(--muted);font-size:11px}
 .settings-form .form-section[data-settings-key="application"] .form-grid{max-width:980px}
+.appearance-toggle{display:flex;align-items:center;gap:8px;margin-top:18px;padding:12px 14px;border:1px solid #edf1e8;border-radius:8px;background:#fafcf8}
+.appearance-toggle input{margin:0}
 
 /* Statistics uses the same panel rhythm as the other application views. */
 .stats-view-panel>.metrics{order:0;margin:0;padding:18px 20px;border-bottom:1px solid var(--line);grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}

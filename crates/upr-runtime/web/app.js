@@ -837,37 +837,30 @@ $('beacon').onclick=()=>guard(async()=>{await request('beacon');toast('Beacon do
 function ensureMonitorPanelControls(){
   const panel=document.querySelector('.monitor');
   if(!panel||panel.dataset.layoutReady==='true')return;
-  const head=panel.querySelector('.panel-head>div:last-child');
   const body=panel.querySelector('.monitor-body');
-  if(!head||!body)return;
+  if(!body)return;
   body.style.minHeight='100px';
   body.style.resize='vertical';
   const foot=panel.querySelector('.panel-foot');
-  const toggle=node('button','text-button','Ukryj monitor');
-  toggle.type='button';
   const storageKey='upr.monitor.layout';
   let saved={};
   try{saved=JSON.parse(localStorage.getItem(storageKey)||'{}')||{};}catch{}
   if(Number.isFinite(saved.height)&&saved.height>=100)body.style.height=`${saved.height}px`;
   let lastHeight=Number.isFinite(saved.height)&&saved.height>=100?saved.height:body.offsetHeight;
-  if(saved.hidden)panel.classList.add('is-hidden');
-  if(saved.hidden){body.hidden=true;if(foot)foot.hidden=true;}
-  const sync=()=>{
-    if(body.offsetHeight>=100)lastHeight=body.offsetHeight;
-    const hidden=panel.classList.toggle('is-hidden');
-    body.hidden=hidden;
-    if(foot)foot.hidden=hidden;
-    toggle.textContent=hidden?'Pokaż monitor':'Ukryj monitor';
-    try{localStorage.setItem(storageKey,JSON.stringify({height:lastHeight,hidden}));}catch{}
-  };
-  toggle.onclick=sync;
-  head.prepend(toggle);
-  toggle.textContent=panel.classList.contains('is-hidden')?'Pokaż monitor':'Ukryj monitor';
+  const hidden=saved.hidden===true;
+  panel.hidden=hidden;
+  document.querySelector('#view-terminal')?.classList.toggle('monitor-hidden',hidden);
   if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
-    if(panel.classList.contains('is-hidden'))return;
+    if(panel.hidden)return;
     if(body.offsetHeight>=100)lastHeight=body.offsetHeight;
     try{localStorage.setItem(storageKey,JSON.stringify({height:lastHeight,hidden:false}));}catch{}
   }).observe(body);
+  window.setMonitorVisible=visible=>{
+    if(body.offsetHeight>=100)lastHeight=body.offsetHeight;
+    panel.hidden=!visible;
+    document.querySelector('#view-terminal')?.classList.toggle('monitor-hidden',!visible);
+    try{localStorage.setItem(storageKey,JSON.stringify({height:lastHeight,hidden:!visible}));}catch{}
+  };
   panel.dataset.layoutReady='true';
 }
 ensureMonitorPanelControls();
@@ -1674,7 +1667,7 @@ function ensureViewAppearanceSettings(){
   if(!application||application.querySelector('[data-view-appearance]'))return;
   const section=node('div','view-appearance-settings');
   section.dataset.viewAppearance='true';
-  section.innerHTML='<h4 id="view-appearance-title"></h4><p class="section-help" id="view-appearance-help"></p><div class="form-grid"><label><span id="terminal-appearance-label"></span><select id="terminal-appearance-font"><option value="system">Systemowa</option><option value="mono">Monospace</option></select></label><label><span id="terminal-appearance-size-label"></span><input id="terminal-appearance-size" type="range" min="10" max="20" step="1"></label><label><span id="terminal-appearance-line-label"></span><input id="terminal-appearance-line" type="range" min="1.2" max="2.5" step="0.1"></label><label><span id="monitor-appearance-label"></span><select id="monitor-appearance-font"><option value="system">Systemowa</option><option value="mono">Monospace</option></select></label><label><span id="monitor-appearance-size-label"></span><input id="monitor-appearance-size" type="range" min="10" max="20" step="1"></label><label><span id="monitor-appearance-line-label"></span><input id="monitor-appearance-line" type="range" min="1.2" max="2.5" step="0.1"></label><label><span id="terminal-appearance-color-label"></span><input id="terminal-appearance-color" type="color"></label><label><span id="monitor-appearance-color-label"></span><input id="monitor-appearance-color" type="color"></label></div><div class="actions"><button id="view-appearance-reset" type="button" class="text-button"></button></div>';
+  section.innerHTML='<h4 id="view-appearance-title"></h4><p class="section-help" id="view-appearance-help"></p><div class="form-grid"><label><span id="terminal-appearance-label"></span><select id="terminal-appearance-font"><option value="system">Systemowa</option><option value="mono">Monospace</option></select></label><label><span id="terminal-appearance-size-label"></span><input id="terminal-appearance-size" type="range" min="10" max="20" step="1"></label><label><span id="terminal-appearance-line-label"></span><input id="terminal-appearance-line" type="range" min="1.2" max="2.5" step="0.1"></label><label><span id="monitor-appearance-label"></span><select id="monitor-appearance-font"><option value="system">Systemowa</option><option value="mono">Monospace</option></select></label><label><span id="monitor-appearance-size-label"></span><input id="monitor-appearance-size" type="range" min="10" max="20" step="1"></label><label><span id="monitor-appearance-line-label"></span><input id="monitor-appearance-line" type="range" min="1.2" max="2.5" step="0.1"></label><label><span id="terminal-appearance-color-label"></span><input id="terminal-appearance-color" type="color"></label><label><span id="monitor-appearance-color-label"></span><input id="monitor-appearance-color" type="color"></label></div><label class="appearance-toggle"><input id="monitor-visibility" type="checkbox"><span id="monitor-visibility-label"></span></label><div class="actions"><button id="view-appearance-reset" type="button" class="text-button"></button></div>';
   application.append(section);
   const key='upr.view-appearance';
   const defaults={terminal:{font:'mono',size:12,line:1.85,color:'#314b38'},monitor:{font:'mono',size:10,line:1.9,color:'#969f8b'}};
@@ -1700,6 +1693,8 @@ function ensureViewAppearanceSettings(){
       $(`${name}-appearance-line`).value=settings.line;
       $(`${name}-appearance-color`).value=settings.color;
     });
+    const layout=(()=>{try{return JSON.parse(localStorage.getItem('upr.monitor.layout')||'{}')||{};}catch{return {};}})();
+    $('monitor-visibility').checked=layout.hidden!==true;
     apply(value);
   };
   const save=()=>{
@@ -1707,6 +1702,7 @@ function ensureViewAppearanceSettings(){
     write(value);apply(value);
   };
   section.querySelectorAll('select,input[type="range"],input[type="color"]').forEach(control=>control.addEventListener('input',save));
+  $('monitor-visibility').addEventListener('change',()=>window.setMonitorVisible?.($('monitor-visibility').checked));
   $('view-appearance-reset').onclick=()=>{write(defaults);load();};
   section.dataset.viewAppearanceReady='true';
   load();
@@ -1722,6 +1718,7 @@ function ensureViewAppearanceSettings(){
     $('monitor-appearance-line-label').textContent=pl?'Interlinia monitora':'Monitor line spacing';
     $('terminal-appearance-color-label').textContent=pl?'Kolor tekstu terminala':'Terminal text color';
     $('monitor-appearance-color-label').textContent=pl?'Kolor tekstu monitora':'Monitor text color';
+    $('monitor-visibility-label').textContent=pl?'Pokazuj monitor w oknie sesji':'Show monitor in the session window';
     $('view-appearance-reset').textContent=pl?'Przywróć domyślne':'Restore defaults';
   };
   section._refreshLabels();
