@@ -1693,7 +1693,9 @@ function ensureViewAppearanceSettings(){
     const option=node('button','session-layout-option');
     option.type='button';option.dataset.sessionLayout=value;option.setAttribute('role','radio');
     const preview=node('span',`session-layout-preview session-layout-preview-${value}`);
-    preview.append(node('i'),node('i'),node('i'));
+    const previewKinds=value==='modern'?['preview-rx','preview-tx','preview-rx']:['preview-classic-line','preview-classic-line','preview-classic-line'];
+    const previewText=['Cześć, jak mnie odbierasz?','Odbieram bardzo dobrze.','Wysyłam dłuższą wiadomość testową.'];
+    preview.append(...previewKinds.map((kind,index)=>node('i',`preview-message ${kind}`,previewText[index])));
     option.append(preview,node('strong','',title),node('small','',help));
     layoutPicker.append(option);
   });
@@ -1762,7 +1764,8 @@ function ensureViewAppearanceSettings(){
     $('monitor-appearance-color-label').textContent=pl?'Kolor tekstu monitora':'Monitor text color';
     $('session-layout-title').textContent=pl?'Układ sesji':'Session layout';
     const labels={modern:[pl?'Nowoczesny':'Modern',pl?'Dymki wiadomości i statusy':'Message bubbles and statuses'],classic:[pl?'Klasyczny':'Classic',pl?'Tradycyjny terminal tekstowy':'Traditional text terminal']};
-    Object.entries(labels).forEach(([value,[title,help]])=>{const option=document.querySelector(`[data-session-layout="${value}"]`);if(option){option.querySelector('strong').textContent=title;option.querySelector('small').textContent=help;}});
+    const previewText=pl?['Cześć, jak mnie odbierasz?','Odbieram bardzo dobrze.','Wysyłam dłuższą wiadomość testową.']:['Hello, how do you receive me?','I receive you very well.','I am sending a longer test message.'];
+    Object.entries(labels).forEach(([value,[title,help]])=>{const option=document.querySelector(`[data-session-layout="${value}"]`);if(option){option.querySelector('strong').textContent=title;option.querySelector('small').textContent=help;option.querySelectorAll('.preview-message').forEach((message,index)=>message.textContent=previewText[index]);}});
     $('monitor-visibility-label').textContent=pl?'Pokazuj monitor w oknie sesji':'Show monitor in the session window';
     $('view-appearance-reset').textContent=pl?'Przywróć domyślne':'Restore defaults';
   };
