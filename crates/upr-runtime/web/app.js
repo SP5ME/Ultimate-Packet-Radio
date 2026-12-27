@@ -1694,7 +1694,7 @@ function ensureViewAppearanceSettings(){
     option.type='button';option.dataset.sessionLayout=value;option.setAttribute('role','radio');
     const preview=node('span',`session-layout-preview session-layout-preview-${value}`);
     preview.append(node('i'),node('i'),node('i'));
-    option.append(preview,node('strong','',title),node('small','',help),node('span','session-layout-choice',''));
+    option.append(preview,node('strong','',title),node('small','',help));
     layoutPicker.append(option);
   });
   section.querySelector('.form-grid').before(layoutTitle,layoutPicker);
@@ -1719,8 +1719,6 @@ function ensureViewAppearanceSettings(){
       const selected=button.dataset.sessionLayout===state.sessionLayout;
       button.classList.toggle('selected',selected);
       button.setAttribute('aria-checked',String(selected));
-      const choice=button.querySelector('.session-layout-choice');
-      if(choice)choice.textContent=selected?(state.language==='en'?'Selected':'Wybrany'):(state.language==='en'?'Choose':'Wybierz');
     });
     state.historyKey='';
   };
@@ -1764,7 +1762,7 @@ function ensureViewAppearanceSettings(){
     $('monitor-appearance-color-label').textContent=pl?'Kolor tekstu monitora':'Monitor text color';
     $('session-layout-title').textContent=pl?'Układ sesji':'Session layout';
     const labels={modern:[pl?'Nowoczesny':'Modern',pl?'Dymki wiadomości i statusy':'Message bubbles and statuses'],classic:[pl?'Klasyczny':'Classic',pl?'Tradycyjny terminal tekstowy':'Traditional text terminal']};
-    Object.entries(labels).forEach(([value,[title,help]])=>{const option=document.querySelector(`[data-session-layout="${value}"]`);if(option){option.querySelector('strong').textContent=title;option.querySelector('small').textContent=help;const choice=option.querySelector('.session-layout-choice');if(choice)choice.textContent=option.classList.contains('selected')?(pl?'Wybrany':'Selected'):(pl?'Wybierz':'Choose');}});
+    Object.entries(labels).forEach(([value,[title,help]])=>{const option=document.querySelector(`[data-session-layout="${value}"]`);if(option){option.querySelector('strong').textContent=title;option.querySelector('small').textContent=help;}});
     $('monitor-visibility-label').textContent=pl?'Pokazuj monitor w oknie sesji':'Show monitor in the session window';
     $('view-appearance-reset').textContent=pl?'Przywróć domyślne':'Restore defaults';
   };
