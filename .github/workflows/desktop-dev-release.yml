@@ -53,7 +53,7 @@ jobs:
           cp "../../scripts/ble/native/target/release/upr-ble.exe" "binaries/upr-ble-x86_64-pc-windows-msvc.exe"
 
       - name: Collect notices
-        run: python notices.py --manifest ../../scripts/ble/native/Cargo.toml --output target/legal/ble
+        run: python notices.py --manifest scripts/ble/native/Cargo.toml --output apps/desktop/target/legal/ble
 
       - name: Build Windows installer
         run: npm exec --yes --package=@tauri-apps/cli@2.11.5 -- tauri build --config ble.conf.json --bundles nsis --no-sign -- --locked
