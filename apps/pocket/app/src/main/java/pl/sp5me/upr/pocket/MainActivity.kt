@@ -53,17 +53,35 @@ private class KissTcpClient(private val onFrame: (ByteArray) -> Unit, private va
     fun close() { try { socket?.close() } catch (_: Exception) {} }
 }
 
+private fun ax25Address(call: String, last: Boolean): ByteArray {
+    val parts = call.uppercase().split("-"); val name = parts[0].padEnd(6, ' ').take(6); val ssid = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 15) ?: 0
+    val out = name.map { (it.code shl 1).toByte() }.toMutableList(); repeat(6 - out.size) { out.add(0x40) }
+    out.add((0x60 or (ssid shl 1) or if (last) 1 else 0).toByte()); return out.toByteArray()
+}
+private fun ax25Ui(source: String, destination: String, text: String): ByteArray =
+    ax25Address(destination, false) + ax25Address(source, true) + byteArrayOf(0x03, 0xF0.toByte()) + text.toByteArray(Charsets.UTF_8)
+
+private class PocketState {
+    var client: KissTcpClient? = null
+    var connected by mutableStateOf(false)
+    var status by mutableStateOf("Niepołączono")
+    var source by mutableStateOf("SP5ME-1")
+    fun connect(host: String, port: Int) { client?.close(); client = KissTcpClient({}, { s -> status = s; connected = s == "Połączono" }); client?.connect(host, port) }
+    fun send(destination: String, message: String) { client?.send(byteArrayOf(0) + ax25Ui(source, destination, message)) }
+}
+
 @Composable fun PocketApp() {
     var tab by remember { mutableStateOf("Rozmowy") }
     var selected by remember { mutableStateOf<String?>(null) }
+    val state = remember { PocketState() }
     MaterialTheme(colorScheme = darkColorScheme(primary = Lime, background = Background, surface = Surface)) {
         Column(Modifier.fillMaxSize().background(Background).safeDrawingPadding()) {
           Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (selected != null) Conversation(selected!!) { selected = null } else when (tab) {
+            if (selected != null) Conversation(selected!!, state) { selected = null } else when (tab) {
                 "Rozmowy" -> Conversations { selected = it }
                 "MHeard" -> MHeard()
                 "Monitor" -> Monitor()
-                else -> Settings()
+                else -> Settings(state)
             }
           }
             NavigationBar(containerColor = Surface, windowInsets = WindowInsets(0, 0, 0, 0)) {
@@ -91,22 +109,27 @@ private class KissTcpClient(private val onFrame: (ByteArray) -> Unit, private va
     }
 }
 
-@Composable private fun Conversation(call: String, back: () -> Unit) {
-    Column { Header(call, "● Connected · KISS", back); LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) { item { Bubble("Welcome to WAWNOD\nBBS CHAT DX CONNECT", false); Bubble("Heard List for Port 1\nSP5ME-1    00:01:23\nSQ5FBI-1   00:02:45", false); Bubble("MH 1", true) } }; OutlinedTextField(value = "", onValueChange = {}, placeholder = { Text("Wiadomość...") }, modifier = Modifier.fillMaxWidth().padding(12.dp), trailingIcon = { Text("➤", color = Lime, fontSize = 22.sp) }) }
+@Composable private fun Conversation(call: String, state: PocketState, back: () -> Unit) {
+    var message by remember { mutableStateOf("") }
+    Column { Header(call, "● Connected · KISS", back); LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) { item { Bubble("Połączono z $call", false) } }
+        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(value = message, onValueChange = { message = it }, placeholder = { Text("Wiadomość...") }, modifier = Modifier.weight(1f), maxLines = 4)
+            TextButton(onClick = { if (message.isNotBlank() && state.connected) { state.send(call, message); message = "" } }) { Text("➤", color = Lime, fontSize = 22.sp) }
+        }
+    }
 }
 @Composable private fun Bubble(text: String, own: Boolean) { Row(Modifier.fillMaxWidth(), horizontalArrangement = if (own) Arrangement.End else Arrangement.Start) { Surface(color = if (own) Color(0xFF263B27) else Surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.padding(4.dp)) { Text(text, color = Color.White, modifier = Modifier.padding(12.dp)) } } }
 @Composable private fun MHeard() { Column { Header("MHeard", "Ostatnie stacje radiowe"); LazyColumn { items(listOf("SR5DDD" to "2 min temu", "SP5KIL-9" to "8 min temu", "SQ5FBI-1" to "12 min temu")) { (call, age) -> ListRow(call, age) } } } }
 @Composable private fun Monitor() { Column { Header("Monitor", "Ruch AX.25 i KISS"); Text("Połącz TNC w Ustawieniach, aby odbierać ramki.", color = Color.Gray, modifier = Modifier.padding(18.dp)); LazyColumn { items(listOf("14:32:10  SR5DDD > SP5ME-1  I  69 bytes", "14:32:08  SP5ME-1 > SR5DDD  RR  0 bytes")) { ListRow(it, "") } } } }
 @Composable private fun ListRow(title: String, subtitle: String) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Text("●", color = Lime, modifier = Modifier.padding(end = 14.dp)); Column { Text(title, color = Color.White); if (subtitle.isNotBlank()) Text(subtitle, color = Color.Gray) } } }
-@Composable private fun Settings() {
-    var host by remember { mutableStateOf("") }; var port by remember { mutableStateOf("8001") }; var status by remember { mutableStateOf("Niepołączono") }
-    val client = remember { KissTcpClient({}, { status = it }) }
+@Composable private fun Settings(state: PocketState) {
+    var host by remember { mutableStateOf("") }; var port by remember { mutableStateOf("8001") }
     Column(Modifier.fillMaxSize()) { Header("Ustawienia", "UPR Pocket · test KISS TCP/IP")
         SettingSection("Stacja") { ListRow("Znak stacji", "SP5ME-1"); ListRow("Kanał KISS", "0") }
         SettingSection("KISS TCP/IP") {
             OutlinedTextField(host, { host = it }, label = { Text("Adres TNC") }, placeholder = { Text("192.168.1.10") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
             OutlinedTextField(port, { port = it.filter(Char::isDigit) }, label = { Text("Port") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Button(onClick = { client.connect(host.trim(), port.toIntOrNull() ?: 8001) }, enabled = host.isNotBlank()) { Text("Połącz") }; Spacer(Modifier.width(12.dp)); Text(status, color = if (status == "Połączono") Lime else Color.LightGray) }
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Button(onClick = { state.connect(host.trim(), port.toIntOrNull() ?: 8001) }, enabled = host.isNotBlank()) { Text("Połącz") }; Spacer(Modifier.width(12.dp)); Text(state.status, color = if (state.connected) Lime else Color.LightGray) }
         }
         SettingSection("Aplikacja") { ListRow("Monitor ramek", "Aktywny po połączeniu"); ListRow("Tryb", "Testowy") }
     }
