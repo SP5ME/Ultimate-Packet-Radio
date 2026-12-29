@@ -399,9 +399,10 @@ $('presence-bar-select')?.addEventListener('change',event=>setPresenceMode(event
 document.addEventListener('change',event=>{if(event.target?.id==='settings-presence-bar')event.target.dataset.changed='true';});
 async function guard(fn,onError){try{dismissError();await fn();}catch(e){if(onError)onError(e);else error(e);}}
 function headers(){const h={'X-Station-Request':'1'};if(state.token)h.Authorization=`Bearer ${state.token}`;return h;}
-async function request(path,{body,raw,query,method='POST'}={}){
+async function request(path,{body,raw,query,since,method='POST'}={}){
   if(path==='web/details')method='POST';
   const h=headers();if(method==='POST'&&!raw)h['Content-Type']='application/x-www-form-urlencoded';
+  if(path==='state'&&Number.isSafeInteger(since))h['X-UPR-Since']=String(since);
   const response=await fetch(`/api/${path}${query?'?'+new URLSearchParams(query):''}`,{method,headers:h,credentials:'same-origin',body:method==='GET'?undefined:raw||new URLSearchParams(body||{}),signal:AbortSignal.timeout(35000)});
   if(response.status===403&&response.headers.get('content-type')?.includes('application/json')){
     const error=await response.json();
@@ -1303,25 +1304,41 @@ bindAllCardHelp();
 // second asynchronous loader here could overwrite a user's checkbox change
 // while the form was still being opened.
 @@station
-async function poll(){try{const [snapshotResult,webDetailsResult]=await Promise.allSettled([request('state',{method:'GET'}),request('web/details',{method:'GET'})]);if(snapshotResult.status!=='fulfilled')throw snapshotResult.reason;const snapshot=snapshotResult.value;state.snapshot=snapshot;renderUpdate(snapshot.update);$('server-light').classList.add('online');$('server-state').textContent=state.catalog['panel.online']||'Panel connected';if(webDetailsResult.status==='fulfilled'){state.webDetails=webDetailsResult.value;renderPresenceBar(webDetailsResult.value);}try{if(!activeHelpPopover&&state.view!=='settings')render(snapshot);}catch{} }catch(exception){$('server-light').classList.remove('online');$('server-state').textContent=state.catalog['panel.connecting']||'Connecting to panel…';}finally{setTimeout(poll,1500);}}
 async function saveWebConfiguration(){const result=await request('web/save',{body:{bind:$('settings-web-bind')?.value.trim()||'127.0.0.1:8080',token_file:$('settings-web-token-file')?.value.trim()||'',auth_enabled:String(Boolean($('settings-web-auth')?.checked)),presence_mode:$('settings-web-presence')?.value||'auto',presence_bar_enabled:String(Boolean($('settings-presence-bar')?.checked)),absence_profile:$('settings-web-profile')?.value||'2',heartbeat_timeout:$('settings-web-timeout')?.value||'90',statistics_enabled:String(Boolean($('settings-statistics')?.checked)),mqtt_enabled:String(Boolean($('settings-mqtt-enabled')?.checked)),mqtt_broker:$('settings-mqtt-broker')?.value.trim()||'',mqtt_username:$('settings-mqtt-username')?.value.trim()||'',mqtt_tls:String(Boolean($('settings-mqtt-tls')?.checked)),mqtt_client_id:$('settings-mqtt-client-id')?.value.trim()||'ultimatepr-station',mqtt_topic_prefix:$('settings-mqtt-topic-prefix')?.value.trim()||'ultimatepr',mqtt_discovery_topic:$('settings-mqtt-discovery-topic')?.value.trim()||'homeassistant'}});state.webDetails={...(state.webDetails||{}),presenceBarEnabled:Boolean($('settings-presence-bar')?.checked),presenceMode:$('settings-web-presence')?.value||state.webDetails?.presenceMode||'auto'};delete $('settings-presence-bar')?.dataset.changed;renderPresenceBar(state.webDetails);return result;}
 function syncMqttSettings(){const d=state.webDetails,card=$('settings-mqtt-card');if(!$('settings-mqtt-enabled')||!d||card?.dataset.mqttLoaded==='true')return;checked('settings-mqtt-enabled',d.mqttEnabled);field('settings-mqtt-broker',d.mqttBroker||'');field('settings-mqtt-username',d.mqttUsername||'');checked('settings-mqtt-tls',d.mqttTls);field('settings-mqtt-client-id',d.mqttClientId||'ultimatepr-station');field('settings-mqtt-topic-prefix',d.mqttTopicPrefix||'ultimatepr');field('settings-mqtt-discovery-topic',d.mqttDiscoveryTopic||'homeassistant');const status=$('settings-mqtt-password-status');if(status)status.textContent=`Hasło: ${d.mqttPasswordPresent?'zapisane w osobnym pliku':'nieustawione'}`;if(card)card.dataset.mqttLoaded='true';}
 setInterval(syncMqttSettings,500);
 @@terminal
-
-async function poll(){
-  try{
-    const [snapshotResult,webDetailsResult]=await Promise.allSettled([request('state',{method:'GET'}),request('web/details',{method:'GET'})]);
-    if(snapshotResult.status!=='fulfilled')throw snapshotResult.reason;
-    const snapshot=snapshotResult.value;state.snapshot=snapshot;renderUpdate(snapshot.update);
-    $('server-light').classList.add('online');$('server-state').textContent=state.catalog['panel.online']||'Panel connected';
-    if(webDetailsResult.status==='fulfilled'){state.webDetails=webDetailsResult.value;renderPresenceBar(webDetailsResult.value);}
-    try{if(!activeHelpPopover&&state.view!=='settings')render(snapshot);}catch{}
-  }catch(exception){
-    $('server-light').classList.remove('online');$('server-state').textContent=state.catalog['panel.connecting']||'Connecting to panel…';
-  }finally{setTimeout(poll,1500);}
-}
 @@end
+// Only one outstanding state request. Older servers and saturated workers
+// fall back to periodic refresh without a tight retry loop.
+async function poll(since){
+  const start=performance.now();
+  let delay=1500,next;
+  try{
+    const snapshot=await request('state',{method:'GET',since});
+    if(Number.isSafeInteger(snapshot.revision)){
+      next=snapshot.revision;
+      if(next!==since||performance.now()-start>=1200)delay=0;
+    }
+    state.snapshot=snapshot;
+    renderUpdate(snapshot.update);
+    $('server-light').classList.add('online');
+    $('server-state').textContent=state.catalog['panel.online']||'Panel connected';
+    if(!activeHelpPopover&&state.view!=='settings')render(snapshot);
+  }catch(exception){
+    delay=1500;
+    $('server-light').classList.remove('online');
+    $('server-state').textContent=state.catalog['panel.connecting']||'Connecting to panel…';
+  }finally{setTimeout(()=>poll(next),delay);}
+}
+async function pollDetails(){
+  try{
+    const details=await request('web/details',{method:'GET'});
+    state.webDetails=details;
+    renderPresenceBar(details);
+  }catch{}finally{setTimeout(pollDetails,1500);}
+}
+pollDetails();
 poll();
 syncBuildVersion();
 let heartbeatTimer;
