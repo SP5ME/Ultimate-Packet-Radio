@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
 @Composable private fun Header(title: String, subtitle: String? = null, back: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back != null) Text("‹", color = Lime, fontSize = 34.sp, modifier = Modifier.clickable { back() }.padding(end = 12.dp))
+        if (back == null) androidx.compose.foundation.Image(painterResource(R.drawable.upr_pocket_icon), "UPR", Modifier.size(42.dp).padding(end = 10.dp))
         Column { Text(title, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold); subtitle?.let { Text(it, color = Lime, fontSize = 13.sp) } }
     }
 }
