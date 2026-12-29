@@ -1,6 +1,7 @@
 package pl.sp5me.upr.pocket
 
 import android.os.Bundle
+import kotlinx.coroutines.launch
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +37,28 @@ class MainActivity : ComponentActivity() {
 }
 
 
+private class Conversation {
+    var phase by mutableStateOf(Phase.CALLING)
+    var status by mutableStateOf("Łączenie…")
+    var unread by mutableStateOf(false)
+    var draft by mutableStateOf("")
+    var busy by mutableStateOf(false)
+    val chat = mutableStateListOf<Pair<String,Boolean>>()
+
+    fun update(e: Event) {
+        e.phase?.let { phase = it; status = e.info }
+        e.busy?.let { busy = it }
+        if (e.message.isNotEmpty()) {
+            chat.add(0,(e.message + if (e.own) " ✓" else "") to e.own)
+            if (chat.size > 300) chat.removeAt(300)
+        }
+        if (e.ack) {
+            val i = chat.indexOfFirst { it.second }
+            if (i >= 0) chat[i] = (chat[i].first+"✓") to true
+        }
+    }
+}
+
 private class Pocket(val prefs: android.content.SharedPreferences) : androidx.lifecycle.ViewModel() {
     private val handler = Handler(Looper.getMainLooper())
     var radio: Radio? = null
@@ -46,9 +69,8 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
     var port by mutableStateOf(prefs.getString("port","8001")!!)
     var channel by mutableStateOf(prefs.getString("channel","0")!!)
     var target by mutableStateOf("")
-    var draft by mutableStateOf("")
-    var busy by mutableStateOf(false)
-    val chat = mutableStateListOf<Pair<String,Boolean>>()
+    val sessions = mutableStateMapOf<String, Conversation>()
+    var selected by mutableStateOf("")
     val monitor = mutableStateListOf<String>()
     val heard = mutableStateListOf<String>()
     fun connect() {
@@ -64,8 +86,13 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
         client.start(host,port.toInt())
     }
     private fun update(e: Event) {
-        e.phase?.let { phase = it; status = e.info }
-        e.busy?.let { busy = it }
+        if (e.peer.isEmpty()) {
+            e.phase?.let { phase = it; status = e.info }
+            if (phase == Phase.OFF) sessions.values.forEach { it.update(Event(Phase.READY,"TNC offline")) }
+        } else sessions[e.peer]?.let {
+            it.update(e)
+            if (e.message.isNotEmpty() && !e.own && selected != e.peer) it.unread = true
+        }
         if (e.monitor.isNotEmpty()) {
             monitor.add(0,java.time.LocalTime.now().withNano(0).toString()+" "+e.monitor)
             if (monitor.size > 300) monitor.removeAt(300)
@@ -74,14 +101,6 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
             heard.remove(e.heard)
             heard.add(0,e.heard)
             if (heard.size > 100) heard.removeAt(100)
-        }
-        if (e.message.isNotEmpty()) {
-            chat.add(0,(e.message + if (e.own) " ✓" else "") to e.own)
-            if (chat.size > 300) chat.removeAt(300)
-        }
-        if (e.ack) {
-            val i = chat.indexOfFirst { it.second }
-            if (i >= 0) chat[i] = (chat[i].first+"✓") to true
         }
     }
     override fun onCleared() { radio?.close() }
@@ -98,9 +117,43 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
     val off = s.phase == Phase.OFF
     val ready = s.phase == Phase.READY
     MaterialTheme(colorScheme=darkColorScheme(primary=Lime, background=Background,surface=Surface)) {
+        val drawer = rememberDrawerState(DrawerValue.Closed)
+        val scope = rememberCoroutineScope()
+        val current = s.sessions[s.selected]
+        androidx.activity.compose.BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
+        ModalNavigationDrawer(drawerState=drawer, drawerContent={
+            ModalDrawerSheet {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    Text("Sesje AX.25",style=MaterialTheme.typography.titleLarge)
+                    TextButton(onClick={
+                        s.selected=""
+                        s.target=""
+                        tab=0
+                        scope.launch { drawer.close() }
+                    }) { Text("＋ Nowa sesja") }
+                    s.sessions.forEach { (call, session) ->
+                        NavigationDrawerItem(selected=s.selected==call, label={
+                            Text((if(session.unread) "● " else "")+call+"\n"+session.status)
+                        }, onClick={
+                            s.target=call
+                            s.selected=call
+                            session.unread=false
+                            tab=0
+                            scope.launch { drawer.close() }
+                        })
+                    }
+                }
+            }
+        }) {
         Surface(color=Background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Header("UPR Pocket · "+tabs[tab],s.status)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    TextButton(onClick={ scope.launch { drawer.open() } }) {
+                        Text(if(s.sessions.values.any { it.unread }) "☰ Sesje ●" else "☰ Sesje")
+                    }
+                    Header(if(tab==0 && current!=null) s.selected else tabs[tab],
+                        if(tab==0 && current!=null) current.status else s.status)
+                }
                 Column(Modifier.weight(1f).padding(horizontal=14.dp)) {
                     when(tab) {
                         3 -> Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -117,33 +170,34 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                         }
                         0 -> {
                             if (off) Button(onClick={ tab=3 }) { Text("Ustaw TNC") }
-                            else if (ready) {
+                            else if (ready && (current==null || current.phase==Phase.READY)) {
                                 Field("Znak stacji docelowej",s.target,true) {
                                     s.target=it.trim().uppercase()
                                 }
-                                Button(enabled=valid(s.target) && s.target!=s.me,onClick={
+                                Button(enabled=valid(s.target) && s.target!=s.me && (s.sessions[s.target]?.phase ?: Phase.READY)==Phase.READY,onClick={
                                     if (s.radio?.call(s.target)==true) {
-                                        s.chat.clear()
-                                        s.draft=""
-                                        s.phase=Phase.CALLING
+                                        s.selected=s.target
+                                        s.sessions[s.target]=Conversation()
                                     }
                                 }) { Text("Połącz AX.25") }
-                            } else if (s.phase==Phase.CHAT || s.phase==Phase.CALLING)
-                                TextButton(onClick={ s.radio?.disconnect() }) { Text("Zakończ sesję") }
+                            } else if (current?.phase==Phase.CHAT || current?.phase==Phase.CALLING)
+                                TextButton(onClick={ s.radio?.disconnect(s.selected) }) { Text("Zakończ sesję") }
+                            if (current!=null) {
                             LazyColumn(Modifier.weight(1f),reverseLayout=true) {
-                                items(s.chat) { Bubble(it.first,it.second) }
+                                items(current.chat) { Bubble(it.first,it.second) }
                             }
-                            if (s.phase==Phase.CHAT) {
+                            if (current.phase==Phase.CHAT) {
                                 Text("✓ zapis TCP   ✓✓ ACK AX.25",color=Lime,fontSize=12.sp)
                                 Row(verticalAlignment=Alignment.CenterVertically) {
-                                    OutlinedTextField(s.draft,{ s.draft=it },singleLine=true,
-                                        modifier=Modifier.weight(1f),label={ Text("Tekst · "+s.draft.toByteArray().size+"/255") })
-                                    TextButton(enabled=!s.busy && s.draft.isNotBlank() &&
-                                        s.draft.toByteArray().size<=255,onClick={
-                                        if (s.radio?.send(s.draft)==true) { s.busy=true; s.draft="" }
+                                    OutlinedTextField(current.draft,{ current.draft=it },singleLine=true,
+                                        modifier=Modifier.weight(1f),label={ Text("Tekst · "+current.draft.toByteArray().size+"/255") })
+                                    TextButton(enabled=!current.busy && current.draft.isNotBlank() &&
+                                        current.draft.toByteArray().size<=255,onClick={
+                                        if (s.radio?.send(s.selected,current.draft)==true) { current.busy=true; current.draft="" }
                                     }) { Text("Wyślij") }
                                 }
                             }
+                        }
                         }
                         else -> {
                             val rows = if(tab==1) s.heard else s.monitor
@@ -151,6 +205,7 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                             LazyColumn {
                                 items(rows) { line ->
                                     Text(line,Modifier.fillMaxWidth().clickable(enabled=tab==1 && ready) {
+                                        s.selected=""
                                         s.target=line
                                         tab=0
                                     }.padding(vertical=10.dp))
@@ -168,6 +223,7 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
             }
         }
     }
+}
 }
 @Composable private fun Header(title: String, subtitle: String? = null, back: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {

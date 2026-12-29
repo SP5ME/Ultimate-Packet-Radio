@@ -27,17 +27,21 @@ class RadioTest {
                     }
                     return result!!
                 }
-                fun reply(control: Int, text: String = "") {
+                fun reply(control: Int, text: String = "", second: Boolean = false) {
                     val body = if (text.isEmpty()) byteArrayOf() else byteArrayOf(-16)+text.toByteArray()
                     socket.getOutputStream().write(kiss(byteArrayOf(0,-126,98,64,64,64,64,96,
-                        -124,100,64,64,64,64,-31,control.toByte())+body))
+                        (if(second) -122 else -124).toByte(),100,64,64,64,64,-31,control.toByte())+body))
                 }
                 awaitEvent { it.phase == Phase.READY }
                 radio.call("B2")
                 check(read()[15].toInt()==63)
                 reply(115)
                 awaitEvent { it.phase == Phase.CHAT }
-                radio.send("MH 1")
+                radio.call("C2")
+                check(read()[1].toInt()==-122)
+                reply(115,second=true)
+                awaitEvent { it.phase==Phase.CHAT && it.peer=="C2" }
+                radio.send("B2","MH 1")
                 check(read().drop(15).toByteArray().contentEquals(byteArrayOf(16,-16)+"MH 1\r".toByteArray()))
                 reply(48,"hello\r")
                 awaitEvent { it.ack }
@@ -46,10 +50,16 @@ class RadioTest {
                 reply(48,"hello\r")
                 check(read()[15].toInt()==33)
                 check(events.none { it.message=="hello" })
-                radio.disconnect()
+                radio.disconnect("B2")
                 check(read()[15].toInt()==83)
                 reply(115)
-                awaitEvent { it.phase == Phase.READY }
+                awaitEvent { it.phase == Phase.READY && it.peer=="B2" }
+                radio.send("C2","TEST")
+                val packet = read()
+                check(packet[1].toInt()==-122 && packet[15].toInt()==16)
+                reply(48,"ok",true)
+                awaitEvent { it.ack && it.peer=="C2" }
+                awaitEvent { it.message=="ok" && it.peer=="C2" }
             }
         }
     }

@@ -47,28 +47,20 @@ internal class Decoder {
 internal enum class Phase { OFF, TCP, READY, CALLING, CHAT, CLOSING }
 internal data class Event(val phase: Phase? = null, val info: String = "",
     val monitor: String = "", val heard: String = "", val message: String = "",
-    val own: Boolean = false, val ack: Boolean = false, val busy: Boolean? = null)
+    val own: Boolean = false, val ack: Boolean = false, val busy: Boolean? = null, val peer: String = "")
 
 internal class Radio(val me: String, val channel: Int, val report: (Event) -> Unit) {
     private val socket = Socket()
     private val actions = ArrayBlockingQueue<() -> Unit>(4)
-    private var phase = Phase.TCP
-    private var peer = ""
-    private var tx = 0
-    private var rx = 0
-    private var pending = ""
-    private var retries = 0
-    private var deadline = 0L
-    private var paused = false
+    private val links = mutableMapOf<String, Link>()
     private fun now() = System.nanoTime() / 1000000
-    private fun state(next: Phase, label: String) {
-        phase = next
-        retries = 0
-        pending = ""
-        paused = false
-        deadline = 0
-        report(Event(next, label, busy = false))
+    fun call(target: String) = actions.offer {
+        if (valid(target) && target != me && target !in links)
+            Link(target).also { links[target] = it }.call()
     }
+    fun disconnect(target: String) = actions.offer { links[target]?.disconnect() }
+    fun send(target: String, text: String) = actions.offer { links[target]?.send(text) }
+
     fun close() { runCatching { socket.close() } }
 
     fun start(host: String, port: Int) = kotlin.concurrent.thread {
@@ -79,13 +71,10 @@ internal class Radio(val me: String, val channel: Int, val report: (Event) -> Un
             val stream = socket.getInputStream()
             val decoder = Decoder()
             val buf = ByteArray(2048)
-            state(Phase.READY, "TNC online · KISS $channel")
+            report(Event(Phase.READY, "TNC online · KISS $channel"))
             while (!socket.isClosed) {
                 actions.poll()?.invoke()
-                if (deadline != 0L && now() >= deadline) {
-                    if (++retries > 4) state(Phase.READY, "Brak odpowiedzi · sesja zakończona")
-                    else retry()
-                }
+                links.values.toList().forEach { it.tick() }
                 val count = try { stream.read(buf) } catch (_: SocketTimeoutException) { continue }
                 if (count < 0) break
                 for (i in 0 until count) decoder.accept(buf[i].toInt() and 255, ::receive)
@@ -94,49 +83,8 @@ internal class Radio(val me: String, val channel: Int, val report: (Event) -> Un
             if (!socket.isClosed) reason = "Błąd TNC · " + e.message
         } finally {
             close()
-            state(Phase.OFF, reason)
+            report(Event(Phase.OFF, reason))
         }
-    }
-
-    fun call(target: String) = actions.offer {
-        if (phase == Phase.READY && valid(target) && target != me) {
-            peer = target
-            tx = 0
-            rx = 0
-            state(Phase.CALLING, "Wywołuję $peer")
-            retry()
-        }
-    }
-    fun disconnect() = actions.offer {
-        if (phase == Phase.CHAT || phase == Phase.CALLING) {
-            state(Phase.CLOSING, "Rozłączam $peer")
-            retry()
-        }
-    }
-    fun send(text: String) = actions.offer {
-        if (phase == Phase.CHAT && pending.isEmpty() && !paused && text.toByteArray().size <= 255 && text.isNotBlank()) {
-            pending = text
-            retries = 0
-            retry()
-            report(Event(message = text, own = true, busy = true))
-        }
-    }
-    private fun retry() {
-        deadline = now() + 12000
-        when (phase) {
-            Phase.CALLING -> write(0x3f)
-            Phase.CLOSING -> write(0x53)
-            Phase.CHAT -> if (paused) write(17 + rx * 32)
-                else write(16 + tx * 2 + rx * 32, body = byteArrayOf(-16) + (pending + "\r").toByteArray())
-            else -> Unit
-        }
-    }
-    private fun write(c: Int, response: Boolean = false, body: ByteArray = byteArrayOf()) {
-        val frame = byteArrayOf((channel shl 4).toByte()) +
-            address(peer, if (response) 0 else 128) + address(me, if (response) 129 else 1) +
-            c.toByte() + body
-        socket.getOutputStream().write(kiss(frame))
-        report(Event(monitor = "TX $me > $peer · 0x" + c.toString(16)))
     }
 
     private fun receive(f: ByteArray) {
@@ -162,43 +110,112 @@ internal class Radio(val me: String, val channel: Int, val report: (Event) -> Un
             f.copyOfRange(pos+2, f.size).decodeToString().replace("\r\n","\n").replace('\r','\n').trimEnd('\n')
             else ""
         report(Event(monitor = "RX $from > $to · 0x" + c.toString(16) + " $text", heard = from))
-        if (to != me || from != peer || pos != 15 || phase == Phase.READY) return
-        val command = u(7) >= 128 && u(14) < 128
-        val finalBit = c and 16
-        when {
-            kind == 15 || kind == 135 -> state(Phase.READY, "Sesja odrzucona lub przerwana")
-            kind == 67 && command -> {
-                write(99 + finalBit, true)
-                state(Phase.READY, "Stacja zakończyła sesję")
+        if (to == me && pos == 15) links[from]?.handle(c, text, u(7) >= 128 && u(14) < 128, f.size - pos - 1)
+    }
+
+    private inner class Link(val peer: String) {
+        private fun emit(event: Event) = report(event.copy(peer = peer))
+        fun tick() {
+            if (deadline != 0L && now() >= deadline) {
+                if (++retries > 4) state(Phase.READY, "Brak odpowiedzi · sesja zakończona")
+                else retry()
             }
-            kind == 99 && !command && finalBit != 0 -> when (phase) {
-                Phase.CALLING -> state(Phase.CHAT, "Połączono · $peer")
-                Phase.CLOSING -> state(Phase.READY, "Zakończono sesję")
+        }
+        private var phase = Phase.TCP
+        private var tx = 0
+        private var rx = 0
+        private var pending = ""
+        private var retries = 0
+        private var deadline = 0L
+        private var paused = false
+        private fun state(next: Phase, label: String) {
+            phase = next
+            if (next == Phase.READY) links.remove(peer)
+            retries = 0
+            pending = ""
+            paused = false
+            deadline = 0
+            emit(Event(next, label, busy = false))
+        }
+        fun call() {
+            run {
+                tx = 0
+                rx = 0
+                state(Phase.CALLING, "Wywołuję $peer")
+                retry()
+            }
+        }
+        fun disconnect() {
+            if (phase == Phase.CHAT || phase == Phase.CALLING) {
+                state(Phase.CLOSING, "Rozłączam $peer")
+                retry()
+            }
+        }
+        fun send(text: String) {
+            if (phase == Phase.CHAT && pending.isEmpty() && !paused && text.toByteArray().size <= 255 && text.isNotBlank()) {
+                pending = text
+                retries = 0
+                retry()
+                emit(Event(message = text, own = true, busy = true))
+            }
+        }
+        private fun retry() {
+            deadline = now() + 12000
+            when (phase) {
+                Phase.CALLING -> write(0x3f)
+                Phase.CLOSING -> write(0x53)
+                Phase.CHAT -> if (paused) write(17 + rx * 32)
+                    else write(16 + tx * 2 + rx * 32, body = byteArrayOf(-16) + (pending + "\r").toByteArray())
                 else -> Unit
             }
-            phase == Phase.CHAT && (data || c and 3 == 1) -> {
-                if (data && f.size < pos + 2) return
-                val nr = c shr 5
-                if (pending.isNotEmpty() && nr == (tx + 1) % 8) {
-                    tx = nr
-                    pending = ""
-                    deadline = 0
-                    retries = 0
-                    report(Event(ack = true, busy = false))
+        }
+        private fun write(c: Int, response: Boolean = false, body: ByteArray = byteArrayOf()) {
+            val frame = byteArrayOf((channel shl 4).toByte()) +
+                address(peer, if (response) 0 else 128) + address(me, if (response) 129 else 1) +
+                c.toByte() + body
+            socket.getOutputStream().write(kiss(frame))
+            emit(Event(monitor = "TX $me > $peer · 0x" + c.toString(16)))
+        }
+
+        fun handle(c: Int, text: String, command: Boolean, length: Int) {
+            val kind = c and 239
+            val data = c and 1 == 0
+            val finalBit = c and 16
+            when {
+                kind == 15 || kind == 135 -> state(Phase.READY, "Sesja odrzucona lub przerwana")
+                kind == 67 && command -> {
+                    write(99 + finalBit, true)
+                    state(Phase.READY, "Stacja zakończyła sesję")
                 }
-                if (!data) {
-                    paused = c and 15 == 5
-                    report(Event(busy = paused || pending.isNotEmpty()))
-                    if (paused) {
-                        if (deadline == 0L) deadline = now() + 12000
-                    } else if (pending.isEmpty()) deadline = 0
+                kind == 99 && !command && finalBit != 0 -> when (phase) {
+                    Phase.CALLING -> state(Phase.CHAT, "Połączono · $peer")
+                    Phase.CLOSING -> state(Phase.READY, "Zakończono sesję")
+                    else -> Unit
                 }
-                if (data && (c shr 1) and 7 == rx) {
-                    rx = (rx + 1) % 8
-                    if (text.isNotBlank()) report(Event(message = text))
+                phase == Phase.CHAT && (data || c and 3 == 1) -> {
+                    if (data && length < 1) return
+                    val nr = c shr 5
+                    if (pending.isNotEmpty() && nr == (tx + 1) % 8) {
+                        tx = nr
+                        pending = ""
+                        deadline = 0
+                        retries = 0
+                        emit(Event(ack = true, busy = false))
+                    }
+                    if (!data) {
+                        paused = c and 15 == 5
+                        emit(Event(busy = paused || pending.isNotEmpty()))
+                        if (paused) {
+                            if (deadline == 0L) deadline = now() + 12000
+                        } else if (pending.isEmpty()) deadline = 0
+                    }
+                    if (data && (c shr 1) and 7 == rx) {
+                        rx = (rx + 1) % 8
+                        if (text.isNotBlank()) emit(Event(message = text))
+                    }
+                    if (data || command && finalBit != 0)
+                        write(1 + rx * 32 + (if (command) finalBit else 0), true)
                 }
-                if (data || command && finalBit != 0)
-                    write(1 + rx * 32 + (if (command) finalBit else 0), true)
             }
         }
     }
