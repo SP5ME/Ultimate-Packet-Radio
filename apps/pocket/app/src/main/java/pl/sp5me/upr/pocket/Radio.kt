@@ -1,0 +1,205 @@
+package pl.sp5me.upr.pocket
+
+import java.io.ByteArrayOutputStream
+import java.net.*
+import java.util.concurrent.ArrayBlockingQueue
+
+internal fun valid(s: String) = Regex("[A-Z0-9]{1,6}(-([1-9]|1[0-5]))?").matches(s)
+
+private fun address(call: String, flags: Int): ByteArray {
+    require(valid(call))
+    val ssid = call.substringAfter('-', "0").toInt()
+    return call.substringBefore('-').padEnd(6).map { (it.code shl 1).toByte() }
+        .toByteArray() + (flags or 96 or (ssid shl 1)).toByte()
+}
+
+internal fun kiss(bytes: ByteArray): ByteArray {
+    val out = ByteArrayOutputStream()
+    out.write(192)
+    for (b in bytes) when (val n = b.toInt() and 255) {
+        192, 219 -> { out.write(219); out.write(if (n == 192) 220 else 221) }
+        else -> out.write(n)
+    }
+    out.write(192)
+    return out.toByteArray()
+}
+
+internal class Decoder {
+    private val buf = ByteArray(512)
+    private var size = -1
+    private var escape = false
+    fun accept(n: Int, receive: (ByteArray) -> Unit) {
+        if (n == 192) {
+            if (size > 0 && !escape) receive(buf.copyOf(size))
+            size = 0
+            escape = false
+        } else if (size in buf.indices) {
+            if (escape) {
+                escape = false
+                if (n != 220 && n != 221) size = -1
+                else buf[size++] = (if (n == 220) 192 else 219).toByte()
+            } else if (n == 219) escape = true
+            else buf[size++] = n.toByte()
+        } else size = -1
+    }
+}
+
+internal enum class Phase { OFF, TCP, READY, CALLING, CHAT, CLOSING }
+internal data class Event(val phase: Phase? = null, val info: String = "",
+    val monitor: String = "", val heard: String = "", val message: String = "",
+    val own: Boolean = false, val ack: Boolean = false, val busy: Boolean? = null)
+
+internal class Radio(val me: String, val channel: Int, val report: (Event) -> Unit) {
+    private val socket = Socket()
+    private val actions = ArrayBlockingQueue<() -> Unit>(4)
+    private var phase = Phase.TCP
+    private var peer = ""
+    private var tx = 0
+    private var rx = 0
+    private var pending = ""
+    private var retries = 0
+    private var deadline = 0L
+    private var paused = false
+    private fun now() = System.nanoTime() / 1000000
+    private fun state(next: Phase, label: String) {
+        phase = next
+        retries = 0
+        pending = ""
+        paused = false
+        deadline = 0
+        report(Event(next, label, busy = false))
+    }
+    fun close() { runCatching { socket.close() } }
+
+    fun start(host: String, port: Int) = kotlin.concurrent.thread {
+        var reason = "Rozłączono TNC"
+        try {
+            socket.connect(InetSocketAddress(host, port), 7000)
+            socket.soTimeout = 200
+            val stream = socket.getInputStream()
+            val decoder = Decoder()
+            val buf = ByteArray(2048)
+            state(Phase.READY, "TNC online · KISS $channel")
+            while (!socket.isClosed) {
+                actions.poll()?.invoke()
+                if (deadline != 0L && now() >= deadline) {
+                    if (++retries > 4) state(Phase.READY, "Brak odpowiedzi · sesja zakończona")
+                    else retry()
+                }
+                val count = try { stream.read(buf) } catch (_: SocketTimeoutException) { continue }
+                if (count < 0) break
+                for (i in 0 until count) decoder.accept(buf[i].toInt() and 255, ::receive)
+            }
+        } catch (e: Exception) {
+            if (!socket.isClosed) reason = "Błąd TNC · " + e.message
+        } finally {
+            close()
+            state(Phase.OFF, reason)
+        }
+    }
+
+    fun call(target: String) = actions.offer {
+        if (phase == Phase.READY && valid(target) && target != me) {
+            peer = target
+            tx = 0
+            rx = 0
+            state(Phase.CALLING, "Wywołuję $peer")
+            retry()
+        }
+    }
+    fun disconnect() = actions.offer {
+        if (phase == Phase.CHAT || phase == Phase.CALLING) {
+            state(Phase.CLOSING, "Rozłączam $peer")
+            retry()
+        }
+    }
+    fun send(text: String) = actions.offer {
+        if (phase == Phase.CHAT && pending.isEmpty() && !paused && text.toByteArray().size <= 255 && text.isNotBlank()) {
+            pending = text
+            retries = 0
+            retry()
+            report(Event(message = text, own = true, busy = true))
+        }
+    }
+    private fun retry() {
+        deadline = now() + 12000
+        when (phase) {
+            Phase.CALLING -> write(0x3f)
+            Phase.CLOSING -> write(0x53)
+            Phase.CHAT -> if (paused) write(17 + rx * 32)
+                else write(16 + tx * 2 + rx * 32, body = byteArrayOf(-16) + (pending + "\r").toByteArray())
+            else -> Unit
+        }
+    }
+    private fun write(c: Int, response: Boolean = false, body: ByteArray = byteArrayOf()) {
+        val frame = byteArrayOf((channel shl 4).toByte()) +
+            address(peer, if (response) 0 else 128) + address(me, if (response) 129 else 1) +
+            c.toByte() + body
+        socket.getOutputStream().write(kiss(frame))
+        report(Event(monitor = "TX $me > $peer · 0x" + c.toString(16)))
+    }
+
+    private fun receive(f: ByteArray) {
+        fun u(i: Int) = f[i].toInt() and 255
+        if (f.size < 16 || u(0) != channel * 16 || u(7) and 1 != 0) return
+        fun name(i: Int): String {
+            val base = (i until i + 6).map { (u(it) shr 1).toChar() }.joinToString("").trimEnd()
+            val id = (u(i + 6) shr 1) and 15
+            return if (id == 0) base else "$base-$id"
+        }
+        val from = name(8)
+        val to = name(1)
+        if (!valid(from) || !valid(to)) return
+        var pos = 15
+        while (u(pos - 1) and 1 == 0) {
+            pos += 7
+            if (pos >= f.size || pos > 71) return
+        }
+        val c = u(pos)
+        val kind = c and 239
+        val data = c and 1 == 0
+        val text = if ((data || kind == 3) && f.size >= pos + 2 && u(pos+1) == 240)
+            f.copyOfRange(pos+2, f.size).decodeToString().replace("\r\n","\n").replace('\r','\n').trimEnd('\n')
+            else ""
+        report(Event(monitor = "RX $from > $to · 0x" + c.toString(16) + " $text", heard = from))
+        if (to != me || from != peer || pos != 15 || phase == Phase.READY) return
+        val command = u(7) >= 128 && u(14) < 128
+        val finalBit = c and 16
+        when {
+            kind == 15 || kind == 135 -> state(Phase.READY, "Sesja odrzucona lub przerwana")
+            kind == 67 && command -> {
+                write(99 + finalBit, true)
+                state(Phase.READY, "Stacja zakończyła sesję")
+            }
+            kind == 99 && !command && finalBit != 0 -> when (phase) {
+                Phase.CALLING -> state(Phase.CHAT, "Połączono · $peer")
+                Phase.CLOSING -> state(Phase.READY, "Zakończono sesję")
+                else -> Unit
+            }
+            phase == Phase.CHAT && (data || c and 3 == 1) -> {
+                if (data && f.size < pos + 2) return
+                val nr = c shr 5
+                if (pending.isNotEmpty() && nr == (tx + 1) % 8) {
+                    tx = nr
+                    pending = ""
+                    deadline = 0
+                    retries = 0
+                    report(Event(ack = true, busy = false))
+                }
+                if (!data) {
+                    paused = c and 15 == 5
+                    report(Event(busy = paused || pending.isNotEmpty()))
+                    if (paused) {
+                        if (deadline == 0L) deadline = now() + 12000
+                    } else if (pending.isEmpty()) deadline = 0
+                }
+                if (data && (c shr 1) and 7 == rx) {
+                    rx = (rx + 1) % 8
+                    if (text.isNotBlank()) report(Event(message = text))
+                }
+                if (data || command && finalBit != 0)
+                    write(1 + rx * 32 + (if (command) finalBit else 0), true)
+            }
+        }
+    }
+}

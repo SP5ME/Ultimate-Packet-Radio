@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           gradle --version
-          if ! gradle --no-daemon --console=plain :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/pocket.log"; then
+          if ! gradle --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/pocket.log"; then
             tail -60 "$RUNNER_TEMP/pocket.log" | sed 's/^/::error::/'
             exit 1
           fi
@@ -61,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          gh release create "$RELEASE_TAG" app/build/outputs/apk/debug/app-debug.apk \
+          gh release create "$RELEASE_TAG" app/build/outputs/apk/debug/app-debug.apk --prerelease \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "UPR Pocket $RELEASE_TAG" \
             --notes "UPR Pocket Android test build from $GITHUB_SHA."
