@@ -507,3 +507,10 @@ main>.view{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
 @media(max-width:1150px){.settings-footer{left:214px;right:24px}}
 @media(max-width:700px){.settings-form .form-section[data-settings-key="station"] .form-grid,.settings-form .form-section[data-settings-key="mailbox"] .form-grid,.settings-form .form-section[data-settings-key="mailbox"]>.check-grid,.settings-form .form-section[data-settings-key="yapp"]>.check-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.settings-footer{left:8px;right:8px;padding:10px 12px}.settings-footer [role="status"]{flex-basis:100%}}
+
+/* Keep short settings tabs stretched to the full light card. */
+#view-settings .settings-grid{min-height:100%;align-items:stretch}
+#view-settings .settings-form{height:100%;min-height:calc(100dvh - 170px);display:flex;flex-direction:column}
+#view-settings .settings-form>.panel-content{flex:1 1 auto;min-height:0}
+#view-settings .settings-form>.panel-content>.settings-grid,
+#view-settings .settings-form>.panel-content>.form-section{min-height:100%}
