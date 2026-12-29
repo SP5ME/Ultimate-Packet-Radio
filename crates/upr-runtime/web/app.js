@@ -1231,7 +1231,10 @@ function collapseTemplateSettings(application){
   body.append(...content.childNodes);
   card.append(header,body);
   panel.replaceWith(card);
-  card.classList.add('collapsed');
+  // Message templates are short and remain visible.
+  card.classList.remove('collapsed');
+  toggle.remove();
+  card.classList.add('template-settings-open');
   card.dataset.settingsCollapseReady='true';
 }
 function settingsTabItems(){const form=document.querySelector('.settings-form');if(!form)return[];const labels={station:['settings.station','Stacja'],interfaces:['settings.interfaces','Interfejsy TNC'],beacon:['settings.beacon','Beacon'],mailbox:['settings.mailbox','MailBox'],messages:['settings.messages','Komunikaty i komendy'],yapp:['settings.yapp','YAPP'],ax25:['settings.ax25','AX.25 i ruch']};const order=['station','interfaces','beacon','mailbox','messages','yapp','ax25'];const sections=[...form.querySelectorAll('.form-section[data-settings-key]')];const byKey=key=>sections.find(element=>element.dataset.settingsKey===key);const items=order.map(type=>{const element=byKey(type);if(!element)return null;const [key,fallback]=labels[type];return {element,key,fallback,section:true};}).filter(Boolean);const web=byKey('web'),application=byKey('application');if(web||application)items.push({element:[web,application].filter(Boolean),key:'settings.application_web',fallback:'Aplikacja i WWW',section:true});return items;}
