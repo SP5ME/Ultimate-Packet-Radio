@@ -461,5 +461,30 @@ main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
   .settings-form .settings-tab{min-height:40px}
 }
 .settings-form input[type=checkbox]{accent-color:#769954}
+
+/* Fixed application frame. Only the active view may scroll its own content. */
+html,body{height:100%;overflow:hidden}
+main{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+main>header,main>.page-heading,main>.metrics,main>footer{flex:0 0 auto}
+main>.view{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+#view-settings{padding-bottom:18px}
+#view-settings .settings-form{min-height:0}
+#view-settings .panel-content{min-height:0}
+
+/* Application settings use a second navigation level instead of one long card. */
+.application-subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:0 0 10px;border-bottom:1px solid #e6ecdf}
+.application-subtab{border:1px solid #dbe5d2;border-radius:6px;background:#fbfcf8;color:#66795b;padding:8px 12px;font-size:11px}
+.application-subtab:hover{background:#f0f6e8;border-color:#b8cfa0}
+.application-subtab.active{background:#dceec4;border-color:#a9c987;color:#294528;font-weight:650}
+.application-subpanel[hidden]{display:none!important}
+.settings-form .notification-settings .notification-table-wrap{overflow-x:auto}
+.settings-form .notification-settings{padding-top:0}
+.settings-form .notification-settings .interface-toggle,
+.settings-form .notification-settings~.interface-toggle{display:none!important}
+.settings-form .settings-collapsible:has(.notification-settings){padding:18px;margin-bottom:18px}
+.settings-form .settings-collapsible:has(.notification-settings) .interface-body{max-height:none;opacity:1;overflow:visible}
+.settings-form .settings-collapsible:has(.notification-settings) .section-title{cursor:default}
+
+@media(max-width:900px){main{height:100dvh}main>.view{overflow:auto}.application-subtabs{position:sticky;top:0;z-index:3;background:var(--paper);padding-top:4px}}
 .conversation .history .rx,.conversation .history .tx,.conversation .history .info,.conversation .history .error{color:var(--upr-terminal-color)!important}
 .monitor .monitor-body .rx{color:#3f7d4a!important}.monitor .monitor-body .tx{color:#b33f3a!important}.monitor .monitor-body .info,.monitor .monitor-body .error{color:var(--upr-monitor-color)!important}

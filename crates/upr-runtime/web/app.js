@@ -2052,3 +2052,60 @@ function renderMailAnnouncements(snapshot){
   }
   panel.replaceChildren(heading,list);
 }
+
+// Final settings layout pass. It runs after both product-specific setup paths,
+// so Station and Terminal expose the same hierarchy.
+function finalizeSettingsLayout(){
+  const form=document.querySelector('.settings-form');
+  const application=form?.querySelector('.form-section[data-settings-key="application"]');
+  if(!form||!application)return false;
+
+  // Startup and update checks belong to application preferences.
+  const startup=$('settings-updates')?.closest('label');
+  if(startup&&!application.contains(startup)){
+    let preferences=application.querySelector(':scope > .application-preferences');
+    if(!preferences){preferences=node('div','form-grid application-preferences');application.append(preferences);}
+    preferences.append(startup);
+  }
+
+  // Notifications are short enough to remain visible. Remove the accordion
+  // wrapper around them while retaining their existing controls and IDs.
+  const notification=form.querySelector('.settings-collapsible:has(.notification-settings)');
+  if(notification){
+    notification.classList.remove('collapsed');
+    notification.querySelector('.interface-toggle')?.remove();
+    notification.querySelector('.interface-body')?.style.removeProperty('max-height');
+  }
+
+  if(application.dataset.subtabsReady==='true')return true;
+  const direct=[...application.children].filter(element=>!['H3','P'].includes(element.tagName));
+  if(!direct.length)return true;
+  const labels={general:state.language==='en'?'General':'Ogólne',appearance:state.language==='en'?'Appearance':'Wygląd',transfer:state.language==='en'?'Configuration':'Konfiguracja',diagnostics:state.language==='en'?'Diagnostics':'Diagnostyka'};
+  const groups={general:[],appearance:[],transfer:[],diagnostics:[]};
+  direct.forEach(element=>{
+    if(element.matches('.settings-transfer,.settings-diagnostics,.advanced-config,#config-text'))groups.transfer.push(element);
+    else if(element.matches('.view-appearance-settings,[data-view-appearance]'))groups.appearance.push(element);
+    else if(element.matches('.settings-diagnostics,[data-settings-diagnostics]')||element.querySelector('.settings-diagnostics'))groups.diagnostics.push(element);
+    else groups.general.push(element);
+  });
+  const tabs=node('div','application-subtabs');
+  const content=node('div','application-subtab-content');
+  application.querySelector(':scope > h3')?.after(tabs,content);
+  let first=true;
+  Object.entries(groups).forEach(([key,elements])=>{
+    if(!elements.length)return;
+    const button=node('button','application-subtab',labels[key]);
+    button.type='button';button.dataset.applicationTab=key;
+    const panel=node('div','application-subpanel');panel.dataset.applicationPanel=key;
+    panel.append(...elements);content.append(panel);
+    button.onclick=()=>{
+      tabs.querySelectorAll('.application-subtab').forEach(item=>item.classList.toggle('active',item===button));
+      content.querySelectorAll('.application-subpanel').forEach(item=>item.hidden=item!==panel);
+    };
+    tabs.append(button);panel.hidden=!first;if(first)button.classList.add('active');first=false;
+  });
+  application.dataset.subtabsReady='true';
+  return true;
+}
+const settingsLayoutTimer=setInterval(()=>{if(finalizeSettingsLayout())clearInterval(settingsLayoutTimer);},100);
+setTimeout(()=>{finalizeSettingsLayout();},0);
