@@ -501,6 +501,8 @@ main>.view{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
 .settings-form .template-settings-open .section-title{cursor:default}
 .settings-form :is(.panel,.settings-collapsible):has(#template-select){display:block;max-height:none;opacity:1;overflow:visible}
 .settings-form :is(.panel,.settings-collapsible):has(#template-select) .interface-toggle{display:none!important}
+.settings-form .form-section[data-settings-key="application"] .settings-collapsible{display:block;max-height:none;opacity:1;overflow:visible}
+.settings-form .form-section[data-settings-key="application"] .settings-collapsible .interface-toggle{display:none!important}
 .settings-form .form-section[data-settings-key="notifications"] .notification-settings>h3,.settings-form .form-section[data-settings-key="notifications"] .notification-settings>.section-help{display:none}
 .settings-form .form-section[data-settings-key="notifications"] .settings-collapsible>.section-title strong{font-size:0}
 .settings-form .form-section[data-settings-key="notifications"] .settings-collapsible>.section-title strong:after{content:'Powiadomienia';font-size:12px}

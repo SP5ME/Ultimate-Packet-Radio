@@ -1177,20 +1177,20 @@ function collapseApplicationSettings(application){
     card.append(header,body);
   };
 @@station
-  group('Serwer WWW i logowanie',item=>item.dataset.webGroup==='server'||item.id==='settings-web-warning');
-  group('Obecność operatora',item=>item.dataset.webGroup==='presence');
+  group('Serwer WWW i logowanie',item=>item.dataset.webGroup==='server'||item.id==='settings-web-warning',true,false);
+  group('Obecność operatora',item=>item.dataset.webGroup==='presence',true,false);
 @@terminal
 @@end
-  group('Statystyki',item=>item.matches('.check-grid')&&item.querySelector('#settings-statistics'));
+  group('Statystyki',item=>item.matches('.check-grid')&&item.querySelector('#settings-statistics'),true,false);
 @@station
-  group('Dostęp operatora',item=>item.matches('.access-panel'));
-  group('Telegram',item=>item.matches('.telegram-settings'));
+  group('Dostęp operatora',item=>item.matches('.access-panel'),true,false);
+  group('Telegram',item=>item.matches('.telegram-settings'),true,false);
 @@terminal
 @@end
-  group('Powiadomienia',item=>item.matches('.notification-settings'),true,true);
+  group('Powiadomienia',item=>item.matches('.notification-settings'),true,false);
 @@station
 @@terminal
-  group('Uruchamianie',item=>item.matches('.desktop-settings'));
+  group('Uruchamianie',item=>item.matches('.desktop-settings'),true,false);
 @@end
   application.dataset.settingsGroupsReady='true';
 @@station
