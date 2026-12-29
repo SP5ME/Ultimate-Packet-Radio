@@ -657,7 +657,7 @@ mod tests {
         let ev = b.receive_raw_on(&data.encode(), 5, 1);
         assert!(ev.iter().any(|e| matches!(e,Event::Data(_,d) if d==b"ok")));
         assert_eq!(a.sessions[second].as_ref().unwrap().buffered(), 2);
-        let rr = wire(ev, 1);
+        let rr = wire(b.tick(3000), 1);
         a.receive_raw_on(&rr.encode(), 6, 1);
         let s = a.sessions[second].as_ref().unwrap();
         assert_eq!((s.buffered(), s.tx_acked), (0, 1));
