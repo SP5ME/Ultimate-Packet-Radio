@@ -30,14 +30,16 @@ class MainActivity : ComponentActivity() {
     var tab by remember { mutableStateOf("Rozmowy") }
     var selected by remember { mutableStateOf<String?>(null) }
     MaterialTheme(colorScheme = darkColorScheme(primary = Lime, background = Background, surface = Surface)) {
-        Surface(Modifier.fillMaxSize(), color = Background) {
+        Column(Modifier.fillMaxSize().background(Background).safeDrawingPadding()) {
+          Box(Modifier.weight(1f).fillMaxWidth()) {
             if (selected != null) Conversation(selected!!) { selected = null } else when (tab) {
                 "Rozmowy" -> Conversations { selected = it }
                 "MHeard" -> MHeard()
                 "Monitor" -> Monitor()
                 else -> Settings()
             }
-            NavigationBar(containerColor = Surface) {
+          }
+            NavigationBar(containerColor = Surface, windowInsets = WindowInsets(0, 0, 0, 0)) {
                 listOf("Rozmowy", "MHeard", "Monitor", "Ustawienia").forEach { item ->
                     NavigationBarItem(selected = tab == item && selected == null, onClick = { selected = null; tab = item }, icon = { Text(if (item == "Rozmowy") "✉" else if (item == "MHeard") "◉" else if (item == "Monitor") "≡" else "⚙") }, label = { Text(item) })
                 }
@@ -54,7 +56,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun Conversations(open: (String) -> Unit) {
-    Column { Header("UPR Pocket", "SP5ME-1 · gotowy")
+    Column { Header("UPR Pocket", "Tryb demonstracyjny · bez połączenia z TNC")
         Text("  Szukaj stacji", color = Color.Gray, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp))
         val sessions = listOf("SR5DDD" to "WAWNOD> BBS CHAT DX CONNECT", "SP5KIL-9" to "Dzięki za łączność! 73", "SQ5FBI-1" to "Do usłyszenia!", "SR5DDD-8" to "Welcome to BBS")
         LazyColumn(Modifier.weight(1f)) { items(sessions) { (call, message) -> Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clickable { open(call) }, colors = CardDefaults.cardColors(Surface)) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Text("●", color = Lime, modifier = Modifier.padding(end = 14.dp)); Column(Modifier.weight(1f)) { Text(call, color = Color.White, fontWeight = FontWeight.Bold); Text(message, color = Color.LightGray, maxLines = 1) }; Text("✓✓", color = Lime) } } } }
