@@ -6,6 +6,35 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 class RadioTest {
+    @Test fun fragmentedBle() {
+        val rx = LinkedBlockingQueue<ByteArray>()
+        val tx = LinkedBlockingQueue<ByteArray>()
+        val events = LinkedBlockingQueue<Event>()
+        val port = object : BlePort {
+            override fun open() {}
+            override fun close() {}
+            override fun write(data: ByteArray) { tx.add(data) }
+            override fun read(buffer: ByteArray): Int {
+                val part = rx.poll(50,TimeUnit.MILLISECONDS) ?: return 0
+                part.copyInto(buffer)
+                return part.size
+            }
+        }
+        val radio = Radio("A1",12) { events.add(it) }
+        radio.start("",0,port)
+        try {
+            check(events.poll(3,TimeUnit.SECONDS)?.phase == Phase.READY)
+            radio.call("B2")
+            val call = tx.poll(3,TimeUnit.SECONDS)!!
+            check(call[1].toInt()==-37 && call[2].toInt()==-36)
+            val ua = kiss(byteArrayOf(-64,-126,98,64,64,64,64,96,-124,100,64,64,64,64,-31,115))
+            ua.forEach { rx.add(byteArrayOf(it)) }
+            while (events.poll(3,TimeUnit.SECONDS)!!.phase != Phase.CHAT) {}
+            radio.send("B2","MH 1")
+            check(tx.poll(3,TimeUnit.SECONDS)!!.size > 20)
+        } finally { radio.close() }
+    }
+
     @Test fun conversation() {
         val events = LinkedBlockingQueue<Event>()
         val radio = Radio("A1", 0) { events.add(it) }

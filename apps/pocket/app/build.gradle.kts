@@ -11,7 +11,7 @@ android { namespace = "pl.sp5me.upr.pocket"; compileSdk = 35
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    defaultConfig { applicationId = "pl.sp5me.upr.pocket"; minSdk = 26; targetSdk = 35; versionCode = 6; versionName = "0.1.0-alpha06" }
+    defaultConfig { applicationId = "pl.sp5me.upr.pocket"; minSdk = 26; targetSdk = 35; versionCode = 7; versionName = "0.1.0-alpha07" }
 }
 
 dependencies {

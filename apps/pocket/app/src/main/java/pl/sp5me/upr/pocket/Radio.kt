@@ -49,7 +49,15 @@ internal data class Event(val phase: Phase? = null, val info: String = "",
     val monitor: String = "", val heard: String = "", val message: String = "",
     val own: Boolean = false, val ack: Boolean = false, val busy: Boolean? = null, val peer: String = "")
 
+internal interface BlePort {
+    fun open()
+    fun read(buffer: ByteArray): Int
+    fun write(data: ByteArray)
+    fun close()
+}
+
 internal class Radio(val me: String, val channel: Int, val report: (Event) -> Unit) {
+    @Volatile private var ble: BlePort? = null
     private val socket = Socket()
     private val actions = ArrayBlockingQueue<() -> Unit>(4)
     private val links = mutableMapOf<String, Link>()
@@ -61,21 +69,30 @@ internal class Radio(val me: String, val channel: Int, val report: (Event) -> Un
     fun disconnect(target: String) = actions.offer { links[target]?.disconnect() }
     fun send(target: String, text: String) = actions.offer { links[target]?.send(text) }
 
-    fun close() { runCatching { socket.close() } }
+    fun close() { runCatching { socket.close() }; ble?.close() }
 
-    fun start(host: String, port: Int) = kotlin.concurrent.thread {
+    fun start(host: String, port: Int, transport: BlePort? = null) {
+        ble = transport
+        kotlin.concurrent.thread { runTransport(host, port, transport) }
+    }
+    private fun runTransport(host: String, port: Int, transport: BlePort?) {
         var reason = "Rozłączono TNC"
         try {
-            socket.connect(InetSocketAddress(host, port), 7000)
-            socket.soTimeout = 200
-            val stream = socket.getInputStream()
+            val stream = if (transport == null) {
+                socket.connect(InetSocketAddress(host, port), 7000)
+                socket.soTimeout = 200
+                socket.getInputStream()
+            } else {
+                transport.open()
+                null
+            }
             val decoder = Decoder()
             val buf = ByteArray(2048)
             report(Event(Phase.READY, "TNC online · KISS $channel"))
             while (!socket.isClosed) {
                 actions.poll()?.invoke()
                 links.values.toList().forEach { it.tick() }
-                val count = try { stream.read(buf) } catch (_: SocketTimeoutException) { continue }
+                val count = try { transport?.read(buf) ?: stream!!.read(buf) } catch (_: SocketTimeoutException) { continue }
                 if (count < 0) break
                 for (i in 0 until count) decoder.accept(buf[i].toInt() and 255, ::receive)
             }
@@ -173,7 +190,7 @@ internal class Radio(val me: String, val channel: Int, val report: (Event) -> Un
             val frame = byteArrayOf((channel shl 4).toByte()) +
                 address(peer, if (response) 0 else 128) + address(me, if (response) 129 else 1) +
                 c.toByte() + body
-            socket.getOutputStream().write(kiss(frame))
+            ble?.write(kiss(frame)) ?: socket.getOutputStream().write(kiss(frame))
             emit(Event(monitor = "TX $me > $peer · 0x" + c.toString(16)))
         }
 

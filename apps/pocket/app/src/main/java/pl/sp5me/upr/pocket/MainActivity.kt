@@ -73,7 +73,9 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
     var selected by mutableStateOf("")
     val monitor = mutableStateListOf<String>()
     val heard = mutableStateListOf<String>()
-    fun connect() {
+    var ble by mutableStateOf(prefs.getBoolean("ble", false))
+    fun connect(transport: BlePort? = null) {
+        prefs.edit().putBoolean("ble",ble).apply()
         prefs.edit().putString("me",me).putString("host",host).putString("port",port)
             .putString("channel",channel).apply()
         phase = Phase.TCP
@@ -83,7 +85,7 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
             handler.post { if (radio === client) update(event) }
         }
         radio = client
-        client.start(host,port.toInt())
+        client.start(host,port.toIntOrNull() ?: 0, transport)
     }
     private fun update(e: Event) {
         if (e.peer.isEmpty()) {
@@ -158,10 +160,18 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                     when(tab) {
                         3 -> Column(Modifier.verticalScroll(rememberScrollState())) {
                             Field("Twój znak z SSID",s.me,off) { s.me=it.trim().uppercase() }
-                            Field("Adres TNC · KISS TCP",s.host,off) { s.host=it.trim() }
-                            Field("Port TCP",s.port,off) { s.port=it }
+                            Row {
+                                TextButton(enabled=off,onClick={s.ble=false}) { Text(if(!s.ble) "● TCP/IP" else "TCP/IP") }
+                                TextButton(enabled=off,onClick={s.ble=true}) { Text(if(s.ble) "● BLE Ferrite" else "BLE Ferrite") }
+                            }
+                            if (!s.ble) Field("Adres TNC · KISS TCP",s.host,off) { s.host=it.trim() }
+                            if (!s.ble) Field("Port TCP",s.port,off) { s.port=it }
                             Field("Kanał KISS (0–15)",s.channel,off) { s.channel=it }
-                            if (off) Button(enabled=valid(s.me) && s.host.isNotBlank() &&
+                            if (off && s.ble) {
+                                val ok = valid(s.me) && (s.channel.toIntOrNull() ?: -1) in 0..15
+                                if (!ok) Text("Podaj znak i kanał KISS")
+                                FerritePicker(ok) { s.connect(it) }
+                            } else if (off) Button(enabled=valid(s.me) && s.host.isNotBlank() &&
                                 (s.port.toIntOrNull() ?: 0) in 1..65535 &&
                                 (s.channel.toIntOrNull() ?: -1) in 0..15,
                                 onClick={ s.connect() }) { Text("Połącz TNC") }
@@ -187,7 +197,7 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                                 items(current.chat) { Bubble(it.first,it.second) }
                             }
                             if (current.phase==Phase.CHAT) {
-                                Text("✓ zapis TCP   ✓✓ ACK AX.25",color=Lime,fontSize=12.sp)
+                                Text("✓ zapis KISS   ✓✓ ACK AX.25",color=Lime,fontSize=12.sp)
                                 Row(verticalAlignment=Alignment.CenterVertically) {
                                     OutlinedTextField(current.draft,{ current.draft=it },singleLine=true,
                                         modifier=Modifier.weight(1f),label={ Text("Tekst · "+current.draft.toByteArray().size+"/255") })
