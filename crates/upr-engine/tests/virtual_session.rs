@@ -44,6 +44,8 @@ fn both_sequence_spaces_wrap_without_duplicate_delivery() {
         let poll = a.engine.tick(u64::from(sender.tx.t1)).unwrap();
         let (_, rx) = exchange(&mut a, &mut b, poll);
         assert_eq!(rx, [Event::Data(bid, 0xf0, b"lost".to_vec())]);
+        let delayed_ack = b.engine.tick(u64::from(sender.tx.t1 / 2)).unwrap();
+        exchange(&mut b, &mut a, delayed_ack);
         let recovered = a.engine.snapshot(aid).unwrap();
         assert_eq!(recovered.state, State::Connected);
         assert_eq!(recovered.va, 2);

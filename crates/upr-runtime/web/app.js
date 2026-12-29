@@ -663,7 +663,7 @@ function formatHeardAge(seconds, relative=true){
   const duration=age<60?`${age}s`:`${Math.floor(age/60)} min`;
   return relative?`${duration} ${state.catalog['session.ago']||'ago'}`:duration;
 }
-function sessionHistoryRows(history, layout){
+function sessionHistoryRows(history, layout, txAcked=0){
   if(layout!=='modern')return history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' '));
   return history.map(l=>{
     if(l.kind==='info')return node('div','info session-message-info',translateSessionStatus(l.text||''));
@@ -671,8 +671,18 @@ function sessionHistoryRows(history, layout){
     bubble.append(node('div','session-message-text',l.text||' '));
     if(l.kind==='tx'){
       const meta=node('div','session-message-meta');
-      meta.append(node('span','session-message-sent','✓'));
-      meta.title='Wiadomość przyjęta do kolejki TX';
+      const frames=Number(l.frames)||0;
+      const sent=Math.min(Number(l.sentFrames)||0,frames);
+      const acked=Math.min(Number(l.ackedFrames)||0,frames);
+      const complete=frames>0&&acked===frames;
+      meta.append(node('span',`session-message-sent ${complete?'confirmed':''}`,complete?'✓✓':'✓'));
+      if(frames)meta.append(node('span','session-message-frames',`${sent}/${frames} · ACK ${acked}/${frames}`));
+      const english=state.language==='en';
+      meta.title=frames
+        ? (complete
+          ? (english?'All AX.25 frames acknowledged':'Wszystkie ramki potwierdzone AX.25')
+          : (english?'Message queued or awaiting AX.25 acknowledgement':'Wiadomość w kolejce lub oczekuje na potwierdzenie AX.25'))
+        : (english?'Message accepted into the TX queue':'Wiadomość przyjęta do kolejki TX');
       bubble.append(meta);
     }
     return bubble;
@@ -705,7 +715,7 @@ function render(s){
   $('peer-state').textContent=sessionText(session.state,session.state);$('session-dot').className='dot'+(session.state==='Connected'?' green':'');
   $('disconnect').hidden=session.state==='Idle';$('message').disabled=session.state!=='Connected'||!!session.transfer;$('send-button').disabled=$('message').disabled;$('upload-button').disabled=$('message').disabled||!bool(s.yappEnabled);$('queue').textContent=`${state.catalog['tx.pending']}: ${session.queued} B · ${state.catalog['tx.ack']}: ${session.txAcked}`;
   focusOutgoingMessage(session);
-  const key=JSON.stringify(session.history)+`|${state.language}|${state.sessionLayout}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,sessionHistoryRows(session.history,state.sessionLayout));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','',sessionText('ready','Ready to connect')),node('p','',sessionText('hint','Connect to a station or wait for an incoming connection.')));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
+  const key=JSON.stringify(session.history)+`|${session.txWritten}|${session.txAcked}|${state.language}|${state.sessionLayout}`;if(key!==state.historyKey){const h=$('history');const bottom=h.scrollHeight-h.scrollTop-h.clientHeight<60;state.historyKey=key;if(session.history.length){rows(h,sessionHistoryRows(session.history,state.sessionLayout,session.txAcked));}else{const e=node('div','empty');const mark=node('div','empty-mark');mark.innerHTML='<svg class="icon" aria-hidden="true"><use href="/icons.svg#console"></use></svg>';e.append(mark,node('h3','',sessionText('ready','Ready to connect')),node('p','',sessionText('hint','Connect to a station or wait for an incoming connection.')));rows(h,[e]);}if(bottom)h.scrollTop=h.scrollHeight;}
   $('transfer').hidden=!session.transfer;if(session.transfer){const t=session.transfer;const items=[node('span','',t.confirm?state.catalog['files.confirm']:`${t.sending?'↑':'↓'} ${t.name||'YAPP'} · ${t.done} / ${t.size} B`)];if(t.confirm){items.push(button(state.catalog['files.accept'],()=>request('yapp/accept',{body:{session:state.selected,accept:true}})),button(state.catalog['files.reject'],()=>request('yapp/accept',{body:{session:state.selected,accept:false}})));}else{const p=node('progress');p.max=t.size||1;p.value=t.done;items.push(p,button(state.catalog['files.cancel'],()=>request('yapp/cancel',{body:{session:state.selected}})));}rows($('transfer'),items);}
   renderBroadcastInterfaces(s.interfaces);renderInterfacesTable($('interfaces'),s.interfaces);
   $('heard-count').textContent=s.heard.length;$('mail-count').textContent=s.mail.filter(m=>!m.read).length;

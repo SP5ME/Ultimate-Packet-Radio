@@ -40,7 +40,7 @@ Punkty dotyczą [A](REFERENCES.md). W obu produktach identyczne pliki w src, o i
 | REQ-AX25-02 TEST i UI §§4.3.3.6, 4.3.3.8 | COMP-005, automation.rs 391–443, S station.rs 875–935 | TEST bez echa także po powtórzeniu z poprawnym SABM. UI beacon działa w e2e. Sprawdzić UI z P w różnych stanach. |
 | REQ-AX25-02 FRMR, reset §§6.3.2, 6.5 | link.rs 812–866, 1041–1056, 1248–1271 | Obsługa odbioru i fallback częściowe. Nie ustalono zgodności wszystkich przypadków v2.0. |
 | REQ-AX25-03 XID §§4.3.3.7, 6.3.2 | link.rs 34–186, 621–713, tests/link.rs 283–470 | COMP-002 niezgodny. Testować brakujące i powtórzone PI, jednostki bit/oktet, k, N1, T1, N2, tryb, REJ i dupleks. |
-| REQ-AX25-04 I, NR, NS, RR, REJ §§6.4.1–8 | link.rs 525–581, 929–995, tests/link.rs 47–105, 144–226 | Działa badany profil k=1. Brak wielu niepotwierdzonych I. Sprawdzić pełne zawinięcia w obu trybach z utratą ACK. |
+| REQ-AX25-04 I, NR, NS, RR, REJ §§6.4.1–8 | link.rs 525–581, 929–995, tests/link.rs 47–320 | Dodano kumulowanie RR dla krótkich I, test jednego aktywnego REJ, odbudowy po luce, okna 7 ramek i zawinięcia modulo 8. Niezależna interoperacyjność nadal wymaga sprawdzenia. |
 | REQ-AX25-04 SREJ §4.3.2.4 | link.rs 564–568, 935–936, 1025–1036 | Selektywne powtórzenie przy k=1 przetestowane. Nie potwierdzono generowania SREJ ani buforowania luk. Decyzja o profilu. |
 | REQ-AX25-04 RNR §§6.4.9–10 | COMP-003 | Rozbieżność timera przy odpowiedzi busy. Sprawdzić lokalne przeciążenie i odblokowanie bez utraty danych. |
 | REQ-AX25-05 timery §§6.4.11, 6.7 | link.rs 1063–1118, tests/link.rs 70–96, 133–156 | Uproszczone. Potwierdzono ponowienia i limit w wybranych przypadkach. T2 zalecany. Testy T1/T3 przy opóźnieniu, N2=granica. |

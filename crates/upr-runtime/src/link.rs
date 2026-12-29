@@ -28,6 +28,7 @@ pub struct Session {
     pub state: State,
     pub extended: bool,
     pub tx_acked: u64,
+    pub tx_written: u64,
     buffered: usize,
     tx_n1: usize,
 }
@@ -211,6 +212,7 @@ impl Engine {
                 state: State::Connecting,
                 extended: false,
                 tx_acked: 0,
+                tx_written: 0,
                 buffered: 0,
                 tx_n1: 0,
             });
@@ -222,6 +224,7 @@ impl Engine {
             };
             session.extended = snapshot.rx.modulo == Modulo::Extended;
             session.tx_acked = snapshot.tx_acked;
+            session.tx_written = snapshot.tx_written;
             session.buffered = snapshot.tx_buffered;
             session.tx_n1 = usize::from(snapshot.tx.n1);
         }

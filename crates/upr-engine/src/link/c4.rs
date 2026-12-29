@@ -13,7 +13,7 @@ impl Peer {
         self.control_write != 0
             || (self.s.state == Connected
                 && !self.s.peer_busy
-                && self.flight.front().is_some_and(|(_, t)| *t != 0))
+                && self.flight.front().is_some_and(|(_, t, _)| *t != 0))
     }
     pub(super) fn arm(&mut self, now: u64) {
         let idle = self.s.state == Connected && (self.flight.is_empty() || self.s.peer_busy);
@@ -374,7 +374,7 @@ impl Peer {
                     || self
                         .flight
                         .iter()
-                        .map(|(unit, _)| unit)
+                        .map(|(unit, _, _)| unit)
                         .chain(&self.parts)
                         .any(|(pid, b)| {
                             b.len() > usize::from(tx.n1) || (*pid == segment::PID && !tx.segment)
@@ -528,8 +528,7 @@ impl Peer {
                 let window_ack = self.ack_nr.is_some_and(|nr| {
                     self.distance(nr, self.s.vr) >= self.s.rx.k.saturating_sub(1)
                 });
-                let batchable = info.len() >= (usize::from(self.s.rx.n1) / 4).max(16);
-                if poll || pid == segment::PID || had_gaps || window_ack || !batchable {
+                if poll || pid == segment::PID || had_gaps || window_ack {
                     self.status(Response, poll)
                 } else {
                     self.schedule_ack(now, previous_vr);
@@ -633,7 +632,7 @@ impl Peer {
             if self.flight.is_empty() {
                 self.start_t1(now)
             }
-            self.flight.push_back(((pid, data), 0));
+            self.flight.push_back(((pid, data), 0, false));
             self.s.vs = self.advance(self.s.vs)
         }
     }

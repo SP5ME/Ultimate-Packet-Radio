@@ -6,26 +6,41 @@ use std::collections::VecDeque;
 /// Bounded UTF-8 stream history; frame boundaries never become text boundaries.
 #[derive(Default)]
 pub struct History {
-    lines: VecDeque<(u64, String, String)>,
+    lines: VecDeque<(u64, String, String, Option<TxStatus>)>,
     current: String,
     utf8: Vec<u8>,
     cr: bool,
     sequence: u64,
 }
+
+#[derive(Clone, Copy)]
+struct TxStatus {
+    first_ack: u64,
+    first_written: u64,
+    frames: usize,
+}
 impl History {
     pub fn note(&mut self, kind: &str, text: &str) {
         self.finish();
         for line in text.lines() {
-            self.push(kind, line.to_owned());
+            self.push(kind, line.to_owned(), None);
         }
     }
-    pub fn message(&mut self, kind: &str, text: &str) {
+    pub fn message_tx(&mut self, text: &str, first_ack: u64, first_written: u64, frames: usize) {
         self.finish();
-        self.push(kind, text.to_owned());
+        self.push(
+            "tx",
+            text.to_owned(),
+            Some(TxStatus {
+                first_ack,
+                first_written,
+                frames: frames.max(1),
+            }),
+        );
     }
-    fn push(&mut self, kind: &str, text: String) {
+    fn push(&mut self, kind: &str, text: String, tx: Option<TxStatus>) {
         self.sequence += 1;
-        self.lines.push_back((self.sequence, kind.into(), text));
+        self.lines.push_back((self.sequence, kind.into(), text, tx));
         while self.lines.len() > 500 {
             self.lines.pop_front();
         }
@@ -33,7 +48,7 @@ impl History {
     fn finish(&mut self) {
         if !self.current.is_empty() {
             let s = std::mem::take(&mut self.current);
-            self.push("rx", s);
+            self.push("rx", s, None);
         }
     }
     pub fn data(&mut self, data: &[u8]) {
@@ -70,7 +85,7 @@ impl History {
             self.cr = c == '\r';
             if c == '\r' || c == '\n' {
                 let s = std::mem::take(&mut self.current);
-                self.push("rx", s);
+                self.push("rx", s, None);
             } else if !c.is_control() || c == '\t' {
                 self.current.push(c);
                 if self.current.len() >= 2048 {
@@ -84,16 +99,30 @@ impl History {
         self.current.clear();
         self.utf8.clear();
     }
-    pub fn json(&self) -> String {
+    pub fn json(&self, tx_progress: Option<(u64, u64)>) -> String {
         let mut rows: Vec<_> = self
             .lines
             .iter()
-            .map(|(id, kind, text)| {
-                json::object([
+            .map(|(id, kind, text, tx)| {
+                let mut fields = vec![
                     ("id", id.to_string()),
                     ("kind", json::string(kind)),
                     ("text", json::string(text)),
-                ])
+                ];
+                if let Some(status) = tx {
+                    let acked = tx_progress
+                        .map_or(status.first_ack, |(acked, _)| acked)
+                        .saturating_sub(status.first_ack)
+                        .min(status.frames as u64);
+                    let written = tx_progress
+                        .map_or(status.first_written, |(_, written)| written)
+                        .saturating_sub(status.first_written)
+                        .min(status.frames as u64);
+                    fields.push(("frames", status.frames.to_string()));
+                    fields.push(("sentFrames", written.to_string()));
+                    fields.push(("ackedFrames", acked.to_string()));
+                }
+                json::object(fields)
             })
             .collect();
         if !self.current.is_empty() {
@@ -109,7 +138,7 @@ impl History {
         let mut out = self
             .lines
             .iter()
-            .map(|(_, _, s)| s.as_str())
+            .map(|(_, _, s, _)| s.as_str())
             .collect::<Vec<_>>()
             .join("\n");
         if !self.current.is_empty() {
@@ -139,12 +168,12 @@ mod tests {
     #[test]
     fn message_keeps_internal_line_breaks_in_one_entry() {
         let mut h = History::default();
-        h.message("tx", "first\nsecond");
+        h.message_tx("first\nsecond", 0, 0, 1);
         assert_eq!(h.lines.len(), 1);
         assert_eq!(
             h.lines
                 .front()
-                .map(|(_, kind, text)| (kind.as_str(), text.as_str())),
+                .map(|(_, kind, text, _)| (kind.as_str(), text.as_str())),
             Some(("tx", "first\nsecond"))
         );
     }

@@ -50,6 +50,8 @@ pub struct Snapshot {
     /// Number of I frames cumulatively acknowledged since link establishment/reset.
     /// This does not count transport writes, duplicate acknowledgements or retries.
     pub tx_acked: u64,
+    /// I frames written to the transport for the first time since link setup.
+    pub tx_written: u64,
     /// Outstanding frames, pending fragments and not-yet-split application units.
     pub tx_pending: usize,
     /// Information octets queued or unacknowledged, including emitted C6 headers.
@@ -566,7 +568,7 @@ impl Engine {
         match (p.s.state, f.body) {
             (Connected | Recovery, Information { ns, .. }) => {
                 let index = usize::from(p.distance(p.s.va, ns));
-                if let Some((_, ticket)) = p.flight.get_mut(index) {
+                if let Some((_, ticket, _)) = p.flight.get_mut(index) {
                     *ticket = record;
                 }
             }
@@ -587,8 +589,12 @@ impl Engine {
             if p.control_write <= through {
                 p.control_write = 0;
             }
-            for (_, ticket) in &mut p.flight {
-                if *ticket <= through {
+            for (_, ticket, first_written) in &mut p.flight {
+                if *ticket != 0 && *ticket <= through {
+                    if !*first_written {
+                        p.s.tx_written = p.s.tx_written.saturating_add(1);
+                        *first_written = true;
+                    }
                     *ticket = 0;
                 }
             }
@@ -636,7 +642,7 @@ struct Peer {
     reject: bool,
     // The oldest unacknowledged I is VA. New data never overwrites it.
     // Zero means the whole record has reached the stream (or synchronous output).
-    flight: VecDeque<(Unit, u64)>,
+    flight: VecDeque<(Unit, u64, bool)>,
     control_write: u64,
     queue: VecDeque<(u8, Vec<u8>, usize)>,
     parts: VecDeque<Unit>,
@@ -663,7 +669,7 @@ impl Peer {
             + self
                 .parts
                 .iter()
-                .chain(self.flight.iter().map(|(unit, _)| unit))
+                .chain(self.flight.iter().map(|(unit, _, _)| unit))
                 .map(|(_, b)| b.len())
                 .sum::<usize>();
         Snapshot {
@@ -732,6 +738,7 @@ impl Peer {
                 peer_busy: false,
                 retries: 0,
                 tx_acked: 0,
+                tx_written: 0,
                 tx_pending: 0,
                 tx_buffered: 0,
                 tx,

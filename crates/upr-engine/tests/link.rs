@@ -218,6 +218,104 @@ fn in_order_information_uses_one_delayed_cumulative_rr() {
 }
 
 #[test]
+fn short_information_uses_one_delayed_cumulative_rr() {
+    let (mut e, id) = open(Config::default());
+
+    for (ns, byte) in [(0, 65), (1, 66)] {
+        assert!(tails(&rx(&mut e, true, &[ns << 1, 240, byte])).is_empty());
+    }
+
+    assert!(e.tick(2499).unwrap().is_empty());
+    let ack = e.tick(2500).unwrap();
+    assert_eq!(tails(&ack), [vec![0x41]]);
+    assert_eq!(e.snapshot(id).unwrap().vr, 2);
+}
+
+#[test]
+fn one_rej_covers_multiple_out_of_order_frames_until_the_gap_is_filled() {
+    let mut cfg = Config::default();
+    cfg.params.srej = false;
+    let (mut e, id) = open(cfg);
+    let first = rx(&mut e, true, &[0, 240, 65]);
+    assert_eq!(data(&first), [65]);
+
+    let first_rej = rx(&mut e, true, &[4, 240, 67]);
+    assert_eq!(tails(&first_rej), [vec![41]]);
+    assert_eq!(e.snapshot(id).unwrap().vr, 1);
+
+    let second_out_of_order = rx(&mut e, true, &[6, 240, 69]);
+    assert!(tails(&second_out_of_order).is_empty());
+    assert_eq!(e.snapshot(id).unwrap().vr, 1);
+
+    let recovered = rx(&mut e, true, &[2, 240, 66]);
+    assert_eq!(data(&recovered), [66]);
+    assert_eq!(e.snapshot(id).unwrap().vr, 2);
+
+    let final_frame = rx(&mut e, true, &[4, 240, 67]);
+    assert_eq!(data(&final_frame), [67]);
+    assert_eq!(e.snapshot(id).unwrap().vr, 3);
+}
+
+#[test]
+fn rej_retransmits_only_the_unacknowledged_window() {
+    let (mut e, id) = open(Config::default());
+    let mut initial = Vec::new();
+    for byte in 0..4u8 {
+        initial.extend(tails(&e.send(id, 240, &[byte]).unwrap()));
+    }
+    assert_eq!(
+        initial,
+        [
+            vec![0, 240, 0],
+            vec![2, 240, 1],
+            vec![4, 240, 2],
+            vec![6, 240, 3],
+        ]
+    );
+
+    let retransmit = tails(&rx(&mut e, false, &[0x29]));
+    assert_eq!(
+        retransmit,
+        [vec![2, 240, 1], vec![4, 240, 2], vec![6, 240, 3],]
+    );
+    assert_eq!(e.snapshot(id).unwrap().tx_pending, 3);
+}
+
+#[test]
+fn rej_recovers_a_missing_frame_across_modulo_eight_wrap() {
+    let mut cfg = Config::default();
+    cfg.params.srej = false;
+    let (mut e, id) = open(cfg);
+
+    for ns in 0..7u8 {
+        assert_eq!(data(&rx(&mut e, true, &[ns << 1, 240, ns])), [ns]);
+    }
+    let reject = rx(&mut e, true, &[0, 240, 8]);
+    assert_eq!(tails(&reject).len(), 1);
+    assert_eq!(e.snapshot(id).unwrap().vr, 7);
+
+    assert_eq!(data(&rx(&mut e, true, &[14, 240, 7])), [7]);
+    assert_eq!(data(&rx(&mut e, true, &[0, 240, 8])), [8]);
+    assert_eq!(e.snapshot(id).unwrap().vr, 1);
+}
+
+#[test]
+fn receiver_accepts_a_full_modulo_eight_window_without_duplicate_delivery() {
+    let mut cfg = Config::default();
+    cfg.params.k = 7;
+    cfg.params.srej = false;
+    let (mut e, id) = open(cfg);
+    let mut delivered = Vec::new();
+
+    for ns in 0..7u8 {
+        delivered.extend(data(&rx(&mut e, true, &[ns << 1, 240, ns])));
+    }
+
+    assert_eq!(delivered, (0..7u8).collect::<Vec<_>>());
+    assert_eq!(e.snapshot(id).unwrap().vr, 7);
+}
+
+#[test]
 fn rej_cancels_a_pending_delayed_rr() {
     let (mut e, id) = open(Config::default());
     let mut first = vec![0, 240];
@@ -276,6 +374,30 @@ fn selective_retransmission_and_in_order_gap_delivery() {
     let complete = rx(&mut e, true, &[0x60, 240, 65]);
     assert_eq!(data(&complete), [65, 66]);
     assert_eq!(tails(&complete), [vec![65]]);
+}
+
+#[test]
+fn selective_recovery_holds_multiple_gaps_until_the_prefix_is_complete() {
+    let (mut e, id) = open(Config::default());
+    let command = tails(&e.negotiate(id).unwrap()).remove(0);
+    rx(&mut e, false, &command);
+    assert!(e.snapshot(id).unwrap().tx.srej);
+
+    let first_gap = rx(&mut e, true, &[4, 240, 67]);
+    assert_eq!(tails(&first_gap), [vec![13]]);
+    assert!(data(&first_gap).is_empty());
+
+    let second_gap = rx(&mut e, true, &[6, 240, 68]);
+    assert_eq!(tails(&second_gap), [vec![13]]);
+    assert!(data(&second_gap).is_empty());
+
+    let prefix = rx(&mut e, true, &[0, 240, 65]);
+    assert_eq!(data(&prefix), [65]);
+    assert_eq!(e.snapshot(id).unwrap().vr, 1);
+
+    let complete = rx(&mut e, true, &[2, 240, 66]);
+    assert_eq!(data(&complete), [66, 67, 68]);
+    assert_eq!(e.snapshot(id).unwrap().vr, 4);
 }
 #[test]
 fn queued_data_obeys_changed_directional_limits_and_port_isolation() {
@@ -721,10 +843,12 @@ fn t1_follows_oldest_unacknowledged_write_and_poll() {
     assert!(e.tick(6000).unwrap().is_empty());
     e.written(R, 2);
     assert_eq!(e.snapshot(id).unwrap().va, 0);
+    assert_eq!(e.snapshot(id).unwrap().tx_written, 1);
     rx(&mut e, false, &[0x21]);
     e.written(R, 3);
     assert!(e.tick(12000).unwrap().is_empty());
     e.written(R, 4);
+    assert_eq!(e.snapshot(id).unwrap().tx_written, 2);
     assert!(e.tick(16999).unwrap().is_empty());
     let poll = e.tick(17000).unwrap();
     let [Event::Tx(_, bytes)] = poll.as_slice() else {

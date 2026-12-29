@@ -110,6 +110,7 @@ pub struct Station {
     mheard_dirty: bool,
     last_mheard_save: Instant,
     histories: [History; SESSIONS],
+    tx_frame_cursor: [u64; SESSIONS],
     monitor: History,
     diagnostics: VecDeque<(String, String)>,
     statistics: crate::statistics::Statistics,
@@ -602,6 +603,7 @@ impl Station {
             mheard_dirty: false,
             last_mheard_save: Instant::now(),
             histories: std::array::from_fn(|_| History::default()),
+            tx_frame_cursor: [0; SESSIONS],
             monitor: History::default(),
             diagnostics: VecDeque::new(),
             statistics: crate::statistics::Statistics::load_with_retention(
@@ -995,6 +997,7 @@ impl Station {
                         self.histories[id].note("info", &text);
                         if self.engine.sessions[id].is_none() {
                             self.transfers.clear(id);
+                            self.tx_frame_cursor[id] = 0;
                         }
                     }
                 }
@@ -1556,8 +1559,17 @@ impl Station {
                 }
                 let mut bytes = text.as_bytes().to_vec();
                 bytes.push(13);
+                let tx_acked = self.engine.sessions[id].as_ref().map_or(0, |s| s.tx_acked);
+                let tx_written = self.engine.sessions[id]
+                    .as_ref()
+                    .map_or(0, |s| s.tx_written);
+                self.tx_frame_cursor[id] = self.tx_frame_cursor[id].max(tx_acked);
+                let first_ack = self.tx_frame_cursor[id];
+                let frame_size = self.engine.tx_info_limit(id).unwrap_or(256).max(1);
+                let frame_count = bytes.len().div_ceil(frame_size);
                 let ev = self.engine.send(id, &bytes, now)?;
-                self.histories[id].message("tx", text);
+                self.tx_frame_cursor[id] = first_ack.saturating_add(frame_count as u64);
+                self.histories[id].message_tx(text, first_ack, tx_written, frame_count);
                 self.events(ev, 0, false);
             }
             "broadcast" => {
@@ -2642,7 +2654,13 @@ impl Station {
                 ),
                 ("txAcked", s.as_ref().map_or(0, |s| s.tx_acked).to_string()),
                 ("queued", s.as_ref().map_or(0, |s| s.buffered()).to_string()),
-                ("history", self.histories[id].json()),
+                (
+                    "history",
+                    self.histories[id].json(
+                        s.as_ref()
+                            .map(|session| (session.tx_acked, session.tx_written)),
+                    ),
+                ),
                 ("transfer", self.transfers.snapshot(id)),
             ])
         }));
@@ -2703,7 +2721,7 @@ impl Station {
                     ])
                 })),
             ),
-            ("monitor", self.monitor.json()),
+            ("monitor", self.monitor.json(None)),
             (
                 "notificationSounds",
                 json::array(self.notification_sounds.iter().map(|(id, count)| {
@@ -3151,7 +3169,7 @@ mod configuration_tests {
                 .count(),
             2
         );
-        let json = station.monitor.json();
+        let json = station.monitor.json(None);
         for kind in ["tx", "rx"] {
             assert!(json.contains(&format!(r#""kind":"{kind}""#)));
         }

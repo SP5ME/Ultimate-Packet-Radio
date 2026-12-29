@@ -40,6 +40,8 @@ dialog{max-height:calc(100vh - 32px);overflow:auto}
 .view#view-terminal.modern-session .session-message-tx{align-self:flex-end;background:#e5f1d9;color:#314b38;border-bottom-right-radius:4px}
 .view#view-terminal.modern-session .session-message-text{min-width:0}
 .view#view-terminal.modern-session .session-message-meta{display:flex;justify-content:flex-end;margin-top:4px;color:#6b8f55;font:10px var(--mono);line-height:1}
+.view#view-terminal.modern-session .session-message-sent.confirmed{font-weight:700;color:#477b3f}
+.view#view-terminal.modern-session .session-message-frames{margin-left:5px;color:#6d8067}
 .view#view-terminal.modern-session .session-message-info{align-self:center;color:#929b89;font-size:10px;text-align:center}
 .session-layout-title{margin:20px 0 10px;font-size:12px;font-weight:650;color:#536747}
 .session-layout-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:24px}
