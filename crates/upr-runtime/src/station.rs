@@ -2625,7 +2625,25 @@ impl Station {
         messages
     }
 
+    pub(crate) fn activity(&self) -> impl Eq + use<> {
+        let sessions = self
+            .engine
+            .sessions
+            .each_ref()
+            .map(|s| s.as_ref().map(|s| (s.state, s.tx_acked, s.buffered())));
+        let mut writes = [None; 10];
+        for (slot, interface) in writes.iter_mut().zip(&self.interfaces) {
+            *slot = interface.transport.as_ref().map(Transport::written_frames);
+        }
+        (self.rx, self.tx, sessions, writes)
+    }
+
+    #[cfg(test)]
     pub fn snapshot(&self) -> String {
+        self.snapshot_at(0)
+    }
+
+    pub(crate) fn snapshot_at(&self, revision: u64) -> String {
         let sessions = json::array((0..SESSIONS).map(|id| {
             let s = &self.engine.sessions[id];
             json::object([
@@ -2676,6 +2694,7 @@ impl Station {
             ),
             ("operator", js(&self.config.myname)),
             ("uptime", (self.now() / 1000).to_string()),
+            ("revision", revision.to_string()),
             ("rx", self.rx.to_string()),
             ("tx", self.tx.to_string()),
             ("stopping", self.stopping.to_string()),

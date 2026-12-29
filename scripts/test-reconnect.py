@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 
 
 root = Path(__file__).resolve().parents[1]
@@ -52,7 +52,14 @@ with tempfile.TemporaryDirectory() as work, sync_playwright() as pw:
             assert snapshot["update"] is None
             snapshot["update"] = dict(id="fixture", current="0.1.5", latest="0.1.6",
                                       file="UPR-Terminal-Windows-x64-setup.exe")
-            route.fulfill(response=response, json=snapshot)
+            try:
+                # Long-polling can leave an in-flight state request behind while
+                # the page changes view. Playwright may then report that another
+                # handler already completed this route during page teardown.
+                route.fulfill(response=response, json=snapshot)
+            except PlaywrightError as error:
+                if "already handled" not in str(error):
+                    raise
 
         page.route("**/api/state", newer_release)
         page.evaluate("loadLanguage('pl')")

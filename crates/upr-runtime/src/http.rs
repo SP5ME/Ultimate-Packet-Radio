@@ -13,7 +13,7 @@ use std::{
     net::{SocketAddr, TcpListener, TcpStream},
     path::PathBuf,
     sync::{
-        Arc, Mutex, RwLock,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -21,12 +21,60 @@ use std::{
     time::{Duration, Instant},
 };
 pub type Envelope = (Request, mpsc::SyncSender<Result<Reply, String>>);
+#[derive(Default)]
+struct Published {
+    body: Arc<String>,
+    revision: u64,
+    waiting: usize,
+}
+
+#[derive(Default)]
+pub struct Snapshots {
+    current: Mutex<Published>,
+    changed: Condvar,
+}
+
+impl Snapshots {
+    pub fn publish(&self, station: &crate::station::Station, event: bool) {
+        // Single producer. Keep serialization and socket writes outside the lock.
+        let revision = self
+            .current
+            .lock()
+            .unwrap()
+            .revision
+            .wrapping_add(u64::from(event));
+        let body = Arc::new(station.snapshot_at(revision));
+        let mut current = self.current.lock().unwrap();
+        current.body = body;
+        current.revision = revision;
+        if event {
+            self.changed.notify_all();
+        }
+    }
+
+    fn read(&self, since: Option<u64>) -> Arc<String> {
+        let mut current = self.current.lock().unwrap();
+        // Reserve at least two of the four workers for ordinary requests.
+        if since == Some(current.revision) && current.waiting < 2 {
+            current.waiting += 1;
+            (current, _) = self
+                .changed
+                .wait_timeout_while(current, Duration::from_millis(1400), |s| {
+                    Some(s.revision) == since
+                })
+                .unwrap();
+            current.waiting -= 1;
+        }
+        current.body.clone()
+    }
+}
+
 pub struct Server {
     pub address: SocketAddr,
     pub token: String,
     pub auth_enabled: bool,
     pub web_config: PathBuf,
-    pub snapshot: Arc<RwLock<String>>,
+    pub snapshot: Arc<Snapshots>,
     pub commands: mpsc::SyncSender<Envelope>,
     pub stop: Arc<AtomicBool>,
     pub files: PathBuf,
@@ -277,11 +325,21 @@ impl Server {
                 );
             }
             if r.method == "GET" && r.path == "/api/state" {
+                let since = r.headers.get("x-upr-since").and_then(|v| v.parse().ok());
+                let body = self.snapshot.read(since);
+                if since.is_some() && auth_enabled && !legacy {
+                    let auth = self.auth.lock().unwrap();
+                    let allowed = !auth.force_change && auth.valid_session(session);
+                    drop(auth);
+                    if !allowed {
+                        return send(stream, 401, "application/json", b"{}");
+                    }
+                }
                 return send(
                     stream,
                     200,
                     "application/json; charset=utf-8",
-                    self.snapshot.read().unwrap().as_bytes(),
+                    body.as_bytes(),
                 );
             }
             if r.method == "GET" && r.path == "/api/stats" {
@@ -766,6 +824,33 @@ mod product_tests {
         assert_eq!(js.contains("request('desktop/"), !cfg!(feature = "station"));
         assert_eq!(js.contains("request('telegram/"), cfg!(feature = "station"));
         assert_eq!(js.contains("request('mqtt/"), cfg!(feature = "station"));
+    }
+
+    #[test]
+    fn live_snapshot_wakes_readers_and_reserves_http_workers() {
+        let snapshots = Arc::new(Snapshots::default());
+        let readers = [0, 1].map(|_| {
+            let snapshots = snapshots.clone();
+            thread::spawn(move || snapshots.read(Some(0)))
+        });
+        let start = Instant::now();
+        while snapshots.current.lock().unwrap().waiting != 2 {
+            assert!(start.elapsed() < Duration::from_secs(1));
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(snapshots.read(Some(0)).is_empty());
+        assert!(snapshots.read(None).is_empty());
+        {
+            let mut state = snapshots.current.lock().unwrap();
+            state.revision = 1;
+            state.body = Arc::new("new".to_owned());
+            snapshots.changed.notify_all();
+        }
+        for reader in readers {
+            assert_eq!(reader.join().unwrap().as_str(), "new");
+        }
+        assert_eq!(snapshots.current.lock().unwrap().waiting, 0);
+        assert_eq!(snapshots.read(Some(0)).as_str(), "new");
     }
 
     #[test]

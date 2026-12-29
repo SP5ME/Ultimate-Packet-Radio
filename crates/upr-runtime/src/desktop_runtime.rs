@@ -7,7 +7,7 @@ use std::{
     net::{SocketAddr, TcpListener},
     path::PathBuf,
     sync::{
-        Arc, RwLock,
+        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -124,7 +124,8 @@ pub fn start(
     let files_directory = station.files_directory();
     let stop = Arc::new(AtomicBool::new(false));
 
-    let snapshot = Arc::new(RwLock::new(station.snapshot()));
+    let snapshot = Arc::new(http::Snapshots::default());
+    snapshot.publish(&station, false);
     let (tx, rx) = mpsc::sync_channel::<http::Envelope>(8);
     let runtime_stop = stop.clone();
     let runtime_snapshot = snapshot.clone();
@@ -133,6 +134,8 @@ pub fn start(
     let runtime = thread::spawn(move || {
         let _stop_on_exit = StopOnDrop(runtime_stop.clone());
         let mut published = Instant::now();
+        let mut activity = station.activity();
+        let mut periodic = published;
         let mut shutdown = None;
         loop {
             if runtime_stop.load(Ordering::Relaxed) && shutdown.is_none() {
@@ -150,9 +153,15 @@ pub fn start(
             }
             station.tick();
 
-            if published.elapsed() >= Duration::from_millis(500) {
+            let refresh = periodic.elapsed() >= Duration::from_millis(500);
+            if refresh {
                 station.notify_mail();
-                *runtime_snapshot.write().unwrap() = station.snapshot();
+                periodic = Instant::now();
+            }
+            let next = station.activity();
+            if refresh || (next != activity && published.elapsed() >= Duration::from_millis(40)) {
+                runtime_snapshot.publish(&station, next != activity);
+                activity = next;
                 published = Instant::now();
             }
 

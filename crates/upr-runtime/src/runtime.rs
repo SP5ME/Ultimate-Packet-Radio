@@ -7,7 +7,7 @@ use std::{
     net::{SocketAddr, TcpListener},
     path::PathBuf,
     sync::{
-        Arc, RwLock,
+        Arc,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -218,7 +218,8 @@ pub fn start(options: RuntimeOptions) -> Result<StationRuntime, String> {
             signal_hook::flag::register(signal, stop.clone()).map_err(|e| e.to_string())?;
         }
     }
-    let snapshot = Arc::new(RwLock::new(station.snapshot()));
+    let snapshot = Arc::new(http::Snapshots::default());
+    snapshot.publish(&station, false);
     let (tx, rx) = mpsc::sync_channel::<http::Envelope>(8);
     let (telegram_sender, telegram_worker) =
         crate::telegram::spawn_worker(stop.clone(), path.with_file_name("telegram.log"));
@@ -229,6 +230,8 @@ pub fn start(options: RuntimeOptions) -> Result<StationRuntime, String> {
     let runtime = thread::spawn(move || {
         let _stop_on_exit = StopOnDrop(runtime_stop.clone());
         let mut published = Instant::now();
+        let mut activity = station.activity();
+        let mut periodic = published;
         let mut mqtt_published = Instant::now() - Duration::from_secs(2);
         let mqtt = mqtt;
         let mut shutdown = None;
@@ -256,9 +259,15 @@ pub fn start(options: RuntimeOptions) -> Result<StationRuntime, String> {
                     ));
                 }
             }
-            if published.elapsed() >= Duration::from_millis(500) {
+            let refresh = periodic.elapsed() >= Duration::from_millis(500);
+            if refresh {
                 station.notify_mail();
-                *runtime_snapshot.write().unwrap() = station.snapshot();
+                periodic = Instant::now();
+            }
+            let next = station.activity();
+            if refresh || (next != activity && published.elapsed() >= Duration::from_millis(40)) {
+                runtime_snapshot.publish(&station, next != activity);
+                activity = next;
                 published = Instant::now();
             }
             if mqtt_published.elapsed() >= Duration::from_secs(2) {
