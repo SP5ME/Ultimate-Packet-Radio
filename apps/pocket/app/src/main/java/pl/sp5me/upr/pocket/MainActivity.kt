@@ -1,6 +1,10 @@
 package pl.sp5me.upr.pocket
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import java.net.Socket
+import java.io.OutputStream
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -25,6 +29,28 @@ private val Lime = Color(0xFF9BE564)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { PocketApp() } }
+}
+
+private class KissTcpClient(private val onFrame: (ByteArray) -> Unit, private val onState: (String) -> Unit) {
+    @Volatile private var socket: Socket? = null
+    private var output: OutputStream? = null
+    fun connect(host: String, port: Int) {
+        Thread {
+            try {
+                onState("Łączenie…")
+                val s = Socket(host, port); socket = s; output = s.getOutputStream(); onState("Połączono")
+                val input = s.getInputStream(); val frame = ArrayList<Byte>(); var escaped = false
+                while (!s.isClosed) { val b = input.read(); if (b < 0) break
+                    if (b == 0xC0) { if (frame.isNotEmpty()) { onFrame(frame.toByteArray()); frame.clear() }; escaped = false }
+                    else if (b == 0xDB) escaped = true
+                    else { frame.add(if (escaped) if (b == 0xDC) 0xC0.toByte() else 0xDB.toByte() else b.toByte()); escaped = false }
+                }
+                onState("Rozłączono")
+            } catch (e: Exception) { onState("Błąd: ${e.message ?: "połączenia"}") }
+        }.start()
+    }
+    fun send(payload: ByteArray) { output?.let { out -> synchronized(out) { out.write(0xC0); payload.forEach { b -> when (b.toInt() and 255) { 0xC0 -> { out.write(0xDB); out.write(0xDC) }; 0xDB -> { out.write(0xDB); out.write(0xDD) }; else -> out.write(b.toInt() and 255) } }; out.write(0xC0); out.flush() } } }
+    fun close() { try { socket?.close() } catch (_: Exception) {} }
 }
 
 @Composable fun PocketApp() {
@@ -70,7 +96,19 @@ class MainActivity : ComponentActivity() {
 }
 @Composable private fun Bubble(text: String, own: Boolean) { Row(Modifier.fillMaxWidth(), horizontalArrangement = if (own) Arrangement.End else Arrangement.Start) { Surface(color = if (own) Color(0xFF263B27) else Surface, shape = RoundedCornerShape(14.dp), modifier = Modifier.padding(4.dp)) { Text(text, color = Color.White, modifier = Modifier.padding(12.dp)) } } }
 @Composable private fun MHeard() { Column { Header("MHeard", "Ostatnie stacje radiowe"); LazyColumn { items(listOf("SR5DDD" to "2 min temu", "SP5KIL-9" to "8 min temu", "SQ5FBI-1" to "12 min temu")) { (call, age) -> ListRow(call, age) } } } }
-@Composable private fun Monitor() { Column { Header("Monitor", "Ruch AX.25 i KISS"); LazyColumn { items(listOf("14:32:10  SR5DDD > SP5ME-1  I  69 bytes", "14:32:08  SP5ME-1 > SR5DDD  RR  0 bytes", "14:31:52  SR5DDD > ID  UI  115 bytes")) { ListRow(it, "") } } } }
+@Composable private fun Monitor() { Column { Header("Monitor", "Ruch AX.25 i KISS"); Text("Połącz TNC w Ustawieniach, aby odbierać ramki.", color = Color.Gray, modifier = Modifier.padding(18.dp)); LazyColumn { items(listOf("14:32:10  SR5DDD > SP5ME-1  I  69 bytes", "14:32:08  SP5ME-1 > SR5DDD  RR  0 bytes")) { ListRow(it, "") } } } }
 @Composable private fun ListRow(title: String, subtitle: String) { Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Text("●", color = Lime, modifier = Modifier.padding(end = 14.dp)); Column { Text(title, color = Color.White); if (subtitle.isNotBlank()) Text(subtitle, color = Color.Gray) } } }
-@Composable private fun Settings() { Column { Header("Ustawienia", "UPR Pocket 0.1.0 Alpha"); SettingSection("Stacja") { ListRow("Znak stacji", "SP5ME-1"); ListRow("Język", "Polski") }; SettingSection("Interfejsy TNC") { ListRow("KISS TCP/IP", "Nie skonfigurowano"); ListRow("Bluetooth Low Energy", "Wyszukaj urządzenie"); ListRow("Kanał KISS", "0") }; SettingSection("Aplikacja") { ListRow("Motyw", "Ciemny"); ListRow("Powiadomienia", "Włączone"); ListRow("Praca w tle", "Włączona") } } }
+@Composable private fun Settings() {
+    var host by remember { mutableStateOf("") }; var port by remember { mutableStateOf("8001") }; var status by remember { mutableStateOf("Niepołączono") }
+    val client = remember { KissTcpClient({}, { status = it }) }
+    Column(Modifier.fillMaxSize()) { Header("Ustawienia", "UPR Pocket · test KISS TCP/IP")
+        SettingSection("Stacja") { ListRow("Znak stacji", "SP5ME-1"); ListRow("Kanał KISS", "0") }
+        SettingSection("KISS TCP/IP") {
+            OutlinedTextField(host, { host = it }, label = { Text("Adres TNC") }, placeholder = { Text("192.168.1.10") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            OutlinedTextField(port, { port = it.filter(Char::isDigit) }, label = { Text("Port") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Button(onClick = { client.connect(host.trim(), port.toIntOrNull() ?: 8001) }, enabled = host.isNotBlank()) { Text("Połącz") }; Spacer(Modifier.width(12.dp)); Text(status, color = if (status == "Połączono") Lime else Color.LightGray) }
+        }
+        SettingSection("Aplikacja") { ListRow("Monitor ramek", "Aktywny po połączeniu"); ListRow("Tryb", "Testowy") }
+    }
+}
 @Composable private fun SettingSection(title: String, content: @Composable ColumnScope.() -> Unit) { Text(title, color = Lime, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 4.dp)); Column(Modifier.padding(horizontal = 10.dp), content = content) }
