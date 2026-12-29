@@ -2110,5 +2110,17 @@ function finalizeSettingsLayout(){
   application.dataset.subtabsReady='true';
   return true;
 }
+function ensureTemplateAlwaysOpen(){
+  document.querySelectorAll('#template-select').forEach(select=>{
+    const card=select.closest('.settings-collapsible,.panel');
+    if(!card)return;
+    card.classList.remove('collapsed');
+    card.classList.add('template-settings-open');
+    card.querySelectorAll('.interface-toggle').forEach(toggle=>toggle.remove());
+    const body=card.querySelector('.interface-body');
+    if(body){body.style.maxHeight='none';body.style.opacity='1';body.style.overflow='visible';}
+  });
+}
 const settingsLayoutTimer=setInterval(()=>{if(finalizeSettingsLayout())clearInterval(settingsLayoutTimer);},100);
-setTimeout(()=>{finalizeSettingsLayout();},0);
+setInterval(ensureTemplateAlwaysOpen,250);
+setTimeout(()=>{finalizeSettingsLayout();ensureTemplateAlwaysOpen();},0);
