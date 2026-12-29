@@ -2121,6 +2121,29 @@ function ensureTemplateAlwaysOpen(){
     if(body){body.style.maxHeight='none';body.style.opacity='1';body.style.overflow='visible';}
   });
 }
+function replaceSimpleSettingsSelects(){
+  ['settings-language','settings-statistics-retention'].forEach(id=>{
+    const select=$(id);
+    if(!select||select.dataset.simpleField==='true')return;
+    const input=node('input');
+    input.id=select.id;
+    input.name=select.name;
+    input.value=select.value;
+    input.className=select.className;
+    input.autocomplete='off';
+    input.dataset.simpleField='true';
+    if(id==='settings-language'){
+      input.maxLength=2;
+      input.placeholder='pl lub en';
+      input.setAttribute('aria-label','Język, wpisz pl lub en');
+    }else{
+      input.placeholder='continuous lub liczba dni';
+      input.setAttribute('aria-label','Okres przechowywania historii');
+    }
+    select.replaceWith(input);
+  });
+}
 const settingsLayoutTimer=setInterval(()=>{if(finalizeSettingsLayout())clearInterval(settingsLayoutTimer);},100);
 setInterval(ensureTemplateAlwaysOpen,250);
-setTimeout(()=>{finalizeSettingsLayout();ensureTemplateAlwaysOpen();},0);
+setInterval(replaceSimpleSettingsSelects,250);
+setTimeout(()=>{finalizeSettingsLayout();ensureTemplateAlwaysOpen();replaceSimpleSettingsSelects();},0);
