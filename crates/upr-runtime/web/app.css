@@ -411,8 +411,10 @@ main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
 #update-notice a.primary{background:#d7ebb6;text-decoration:none}
 
 .settings-footer {
-  position:sticky;
+  position:fixed;
   bottom:0;
+  left:264px;
+  right:38px;
   z-index:4;
   display:flex;
   align-items:center;
@@ -461,5 +463,56 @@ main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
   .settings-form .settings-tab{min-height:40px}
 }
 .settings-form input[type=checkbox]{accent-color:#769954}
+
+/* Fixed application frame. Only the active view may scroll its own content. */
+html,body{height:100%;overflow:hidden}
+main{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+main>header,main>.page-heading,main>.metrics,main>footer{flex:0 0 auto}
+main>.view{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+#view-settings{padding-bottom:18px}
+#view-settings .settings-form{min-height:0}
+#view-settings .panel-content{min-height:0}
+#view-settings{padding-bottom:92px}
+
+/* Application settings use a second navigation level instead of one long card. */
+.application-subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:0 0 10px;border-bottom:1px solid #e6ecdf}
+.application-subtab{border:1px solid #dbe5d2;border-radius:6px;background:#fbfcf8;color:#66795b;padding:8px 12px;font-size:11px}
+.application-subtab:hover{background:#f0f6e8;border-color:#b8cfa0}
+.application-subtab.active{background:#dceec4;border-color:#a9c987;color:#294528;font-weight:650}
+.application-subpanel[hidden]{display:none!important}
+.settings-form .notification-settings .notification-table-wrap{overflow-x:auto}
+.settings-form .notification-settings{padding-top:0}
+.settings-form .notification-settings .interface-toggle,
+.settings-form .notification-settings~.interface-toggle{display:none!important}
+.settings-form .settings-collapsible:has(.notification-settings){padding:18px;margin-bottom:18px}
+.settings-form .settings-collapsible:has(.notification-settings) .interface-body{max-height:none;opacity:1;overflow:visible}
+.settings-form .settings-collapsible:has(.notification-settings) .section-title{cursor:default}
+
+@media(max-width:900px){main{height:100dvh}main>.view{overflow:auto}.application-subtabs{position:sticky;top:0;z-index:3;background:var(--paper);padding-top:4px}}
 .conversation .history .rx,.conversation .history .tx,.conversation .history .info,.conversation .history .error{color:var(--upr-terminal-color)!important}
 .monitor .monitor-body .rx{color:#3f7d4a!important}.monitor .monitor-body .tx{color:#b33f3a!important}.monitor .monitor-body .info,.monitor .monitor-body .error{color:var(--upr-monitor-color)!important}
+
+/* Final settings layout pass shared by Terminal and Station. */
+.settings-form .form-section[data-settings-key="station"] .form-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;max-width:1040px}
+.settings-form .form-section[data-settings-key="mailbox"] .form-grid{grid-template-columns:minmax(180px,.75fr) minmax(220px,1fr);max-width:820px}
+.settings-form .form-section[data-settings-key="mailbox"]>.check-grid{grid-template-columns:repeat(3,minmax(180px,1fr));max-width:1040px}
+.settings-form .form-section[data-settings-key="yapp"]>.check-grid{grid-template-columns:repeat(2,minmax(220px,1fr));max-width:900px}
+.settings-form .template-settings-open,.settings-form .template-settings-open .interface-body{display:block;max-height:none;opacity:1;overflow:visible}
+.settings-form .template-settings-open .section-title{cursor:default}
+.settings-form :is(.panel,.settings-collapsible):has(#template-select){display:block;max-height:none;opacity:1;overflow:visible}
+.settings-form :is(.panel,.settings-collapsible):has(#template-select) .interface-toggle{display:none!important}
+.settings-form .form-section[data-settings-key="notifications"] .notification-settings>h3,.settings-form .form-section[data-settings-key="notifications"] .notification-settings>.section-help{display:none}
+.settings-form .form-section[data-settings-key="notifications"] .settings-collapsible>.section-title strong{font-size:0}
+.settings-form .form-section[data-settings-key="notifications"] .settings-collapsible>.section-title strong:after{content:'Powiadomienia';font-size:12px}
+.settings-footer{flex:0 0 auto;min-height:64px}
+@media(max-width:1100px){.settings-form .form-section[data-settings-key="station"] .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1150px){.settings-footer{left:214px;right:24px}}
+@media(max-width:700px){.settings-form .form-section[data-settings-key="station"] .form-grid,.settings-form .form-section[data-settings-key="mailbox"] .form-grid,.settings-form .form-section[data-settings-key="mailbox"]>.check-grid,.settings-form .form-section[data-settings-key="yapp"]>.check-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.settings-footer{left:8px;right:8px;padding:10px 12px}.settings-footer [role="status"]{flex-basis:100%}}
+
+/* Keep short settings tabs stretched to the full light card. */
+#view-settings .settings-grid{min-height:100%;align-items:stretch}
+#view-settings .settings-form{height:100%;min-height:calc(100dvh - 170px);display:flex;flex-direction:column}
+#view-settings .settings-form>.panel-content{flex:1 1 auto;min-height:0}
+#view-settings .settings-form>.panel-content>.settings-grid,
+#view-settings .settings-form>.panel-content>.form-section{min-height:100%}

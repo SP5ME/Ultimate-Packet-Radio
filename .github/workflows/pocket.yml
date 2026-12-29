@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: UPR Pocket Android
+
+on:
+  pull_request:
+    paths: ["apps/pocket/**", ".github/workflows/pocket.yml"]
+  push:
+    branches: [dev]
+    paths: ["apps/pocket/**", ".github/workflows/pocket.yml"]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional test release tag, for example pocket-dev-v0.1.0-alpha01"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/pocket
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$ANDROID_HOME/tools/bin/sdkmanager"; fi
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0"
+      - name: Build debug APK
+        shell: bash
+        run: |
+          gradle --version
+          if ! gradle --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/pocket.log"; then
+            tail -60 "$RUNNER_TEMP/pocket.log" | sed 's/^/::error::/'
+            exit 1
+          fi
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "launchable-activity: name='pl.sp5me.upr.pocket.MainActivity'"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: upr-pocket-android-debug
+          path: apps/pocket/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish test APK release
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release create "$RELEASE_TAG" app/build/outputs/apk/debug/app-debug.apk --prerelease \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "UPR Pocket $RELEASE_TAG" \
+            --notes "UPR Pocket Android test build from $GITHUB_SHA."
