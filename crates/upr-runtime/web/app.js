@@ -572,7 +572,6 @@ function focusOutgoingMessage(session){
     $('message').focus({preventScroll:true});
   }
 }
-function selectSession(id){pendingMessageFocus=null;state.drafts[state.selected]=$('message').value;state.selected=id;$('message').value=state.drafts[id];state.historyKey='';if(state.snapshot)render(state.snapshot);$('message').focus();}
 function rows(container,items){container.replaceChildren(...items);}
 const bleErrorKeys=new Map([
   ["BLE startup timed out (35 s)","ble.error.timeout"],
@@ -665,7 +664,13 @@ function formatHeardAge(seconds, relative=true){
 }
 function sessionHistoryRows(history, layout, txAcked=0){
   if(layout!=='modern')return history.map(l=>node('div',l.kind,l.kind==='info'?translateSessionStatus(l.text||''):l.text||' '));
-  return history.map(l=>{
+  const modernHistory=[];
+  for(const entry of history){
+    const previous=modernHistory.at(-1);
+    if(entry.kind==='rx'&&previous?.kind==='rx')previous.text=`${previous.text||''}\n${entry.text||''}`;
+    else modernHistory.push({...entry});
+  }
+  return modernHistory.map(l=>{
     if(l.kind==='info')return node('div','info session-message-info',translateSessionStatus(l.text||''));
     const bubble=node('div',`session-message ${l.kind==='tx'?'session-message-tx':'session-message-rx'}`);
     bubble.append(node('div','session-message-text',l.text||' '));
@@ -1243,10 +1248,48 @@ ensureLocatorField();
 setInterval(()=>{if(!activeHelpPopover)fixSettingsHeadings();},1000);
 function enhanceSettingsLayout(){const section=$('settings-web-bind')?.closest('.form-section');const anchor=document.querySelector('.settings-form .form-section');if(section&&anchor&&section!==anchor)anchor.parentElement.insertBefore(section,anchor.nextElementSibling);}
 function organizeSettingsPanels(){const formContent=document.querySelector('.settings-form .panel-content');const side=document.querySelector('#view-settings .settings-grid>div');if(!formContent||!side||side.dataset.organized==='true')return;side.dataset.organized='true';side.classList.add('settings-side');formContent.append(side);}
+
+@@station
+// Keep boolean switches at the top of each settings section and give Beacon
+// its own text editor. The existing template index remains the persisted value.
+function organizeSettingsControls(){
+  const form=document.querySelector('.settings-form');
+  if(!form||form.dataset.controlsOrganized==='true')return;
+  form.dataset.controlsOrganized='true';
+  form.querySelectorAll('.form-section').forEach(section=>{
+    const checks=section.querySelector(':scope > .check-grid');
+    const fields=section.querySelector(':scope > .form-grid');
+    if(checks&&fields)fields.before(checks);
+  });
+  form.querySelectorAll('.interface-form').forEach(card=>{
+    const checks=card.querySelector(':scope > .interface-body > .check-grid');
+    const fields=card.querySelector(':scope > .interface-body > .form-grid');
+    if(checks&&fields)fields.before(checks);
+  });
+  const beacon=form.querySelector('.form-section[data-settings-key="beacon"]');
+  const select=$('template-select'),panel=select?.closest('.panel');
+  if(!beacon||!select||!panel||$('settings-beacon-text'))return;
+  const editor=node('div','panel beacon-text-panel');
+  editor.append(node('div','panel-head',undefined));
+  editor.firstChild.append(node('h2','',state.language==='en'?'Beacon text':'Tekst beaconu'));
+  const content=node('div','panel-content');
+  const area=document.createElement('textarea'); area.id='settings-beacon-text'; area.rows=8; area.spellcheck=false;
+  content.append(area,node('p','hint',state.language==='en'?'Text sent with the beacon.':'Treść wysyłana w beaconie.'));
+  editor.append(content);beacon.append(editor);
+  const option=select.querySelector('option[value="3"]'); if(option)option.remove();
+  const syncBeaconText=()=>{area.value=state.templates[3]||area.value;};
+  syncBeaconText();
+  setTimeout(syncBeaconText,0);
+  setTimeout(syncBeaconText,250);
+  area.addEventListener('change',()=>guard(async()=>{const text=area.value;await request('templates/save',{body:{index:3,text}});state.templates[3]=text;toast(state.language==='en'?'Beacon text saved':'Tekst beaconu zapisany');}));
+}
+@@terminal
+@@end
 enhanceSettingsLayout();
 document.getElementById('settings-style')?.remove();
 organizeSettingsPanels();
 organizeSettingsSections();
+organizeSettingsControls();
 
 applySettingsFullWidth();
 // The final tab set is created after the application/WWW split below.
@@ -1430,6 +1473,11 @@ function sanitizePublicExamples(){
   });
 }
 sanitizePublicExamples();
+@@station
+const settingsTabItemsBase=settingsTabItems;
+settingsTabItems=function(){const preferred=['settings.station','settings.beacon','settings.mailbox','settings.yapp','settings.messages','settings.ax25','settings.interfaces','settings.application_web'];return settingsTabItemsBase().slice().sort((a,b)=>preferred.indexOf(a.key)-preferred.indexOf(b.key));};
+@@terminal
+@@end
 new MutationObserver(sanitizePublicExamples).observe(document.body,{childList:true,subtree:true});
 
 async function testNotificationChannel(channel){
