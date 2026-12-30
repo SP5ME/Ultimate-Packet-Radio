@@ -518,6 +518,55 @@ main>.view{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
 #view-settings .settings-form>.panel-content{flex:1 1 auto;min-height:0}
 #view-settings .settings-form>.panel-content>.settings-grid,
 #view-settings .settings-form>.panel-content>.form-section{min-height:100%}
+
+/* Final settings workspace: the outer window stays fixed, while the active
+   settings card is the only area that scrolls behind the fixed save bar. */
+#view-settings{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:0}
+#view-settings .settings-grid{display:block;min-height:0;overflow:hidden}
+#view-settings .settings-form{height:100%;min-height:0;max-height:100%;overflow:hidden}
+#view-settings .settings-form>.panel-head{flex:0 0 auto}
+#view-settings .settings-form>.panel-content{height:100%;overflow:auto;padding-bottom:88px;scrollbar-gutter:stable}
+#view-settings .settings-form>.panel-content>.form-section{min-height:0;padding-bottom:28px}
+#view-settings .settings-form>.panel-content>.actions{display:none}
+.settings-form .form-section[data-settings-key="station"] .form-grid,
+.settings-form .form-section[data-settings-key="mailbox"] .form-grid,
+.settings-form .form-section[data-settings-key="yapp"] .form-grid{width:100%;max-width:none}
+.settings-form .form-section[data-settings-key="mailbox"]>.check-grid,
+.settings-form .form-section[data-settings-key="yapp"]>.check-grid{width:100%;max-width:none}
+.settings-form .form-section[data-settings-key="mailbox"] .form-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.settings-form .form-section[data-settings-key="mailbox"]>.check-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.settings-form .form-section[data-settings-key="yapp"]>.check-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+/* Notifications are a short, flat table. The wrapper remains only as a
+   semantic grouping and contributes no second heading or collapse affordance. */
+.settings-form .notification-settings,
+.settings-form .settings-collapsible:has(.notification-settings){padding:0!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+.settings-form .settings-collapsible:has(.notification-settings)>.section-title{display:none!important}
+.settings-form .settings-collapsible:has(.notification-settings)>.interface-body{display:block!important;max-height:none!important;opacity:1!important;overflow:visible!important;padding:0!important}
+.settings-form .notification-table-wrap{width:100%;border:1px solid var(--line);border-radius:8px;background:#fbfcf9}
+.settings-form .notification-table{width:100%;table-layout:fixed}
+.settings-form .notification-table th:first-child,.settings-form .notification-table td:first-child{width:52%;text-align:left}
+.settings-form .notification-table th:not(:first-child),.settings-form .notification-table td:not(:first-child){width:16%;text-align:center}
+.settings-form .notification-table input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
+
+/* MailBox and YAPP keep labels aligned even when a value is short. */
+.settings-form .form-section[data-settings-key="mailbox"] .form-grid>label,
+.settings-form .form-section[data-settings-key="yapp"] .form-grid>label{min-height:70px}
+.settings-form .form-section[data-settings-key="mailbox"] .check-grid>label,
+.settings-form .form-section[data-settings-key="yapp"] .check-grid>label{display:flex;align-items:center;gap:8px}
+
+@media(max-width:1100px){
+  .settings-form .form-section[data-settings-key="mailbox"] .form-grid,
+  .settings-form .form-section[data-settings-key="mailbox"]>.check-grid,
+  .settings-form .form-section[data-settings-key="yapp"]>.check-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+  #view-settings .settings-form>.panel-content{padding-bottom:104px}
+  .settings-form .form-section[data-settings-key="mailbox"] .form-grid,
+  .settings-form .form-section[data-settings-key="mailbox"]>.check-grid,
+  .settings-form .form-section[data-settings-key="yapp"]>.check-grid{grid-template-columns:1fr}
+  .settings-form .notification-table{min-width:560px}
+}
 /* Setup is a bounded dialog; navigation stays visible at small window sizes. */
 .onboarding-dialog{width:min(620px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:24px;border:1px solid #cbd9bf;border-radius:12px;color:#314b38;background:#fff}
 .onboarding-dialog[open]{display:flex;flex-direction:column;gap:12px}
