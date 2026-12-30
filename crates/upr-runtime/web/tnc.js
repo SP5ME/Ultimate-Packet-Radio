@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 'use strict';
 // One controller per interface. Network probes never save or reconnect a TNC.
+const serialBaudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
+function fillBaudSelect(select, value) {
+  for (const rate of serialBaudRates) select.add(new Option(String(rate), String(rate)));
+  select.value = String(value || 9600);
+}
 function tncText(key){return state.catalog['tnc.'+key] || key;}
 function encodeGatt(profile){
   return 'gatt:'+Array.from(new TextEncoder().encode(JSON.stringify(profile)),

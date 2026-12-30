@@ -105,6 +105,9 @@ def run_profile(browser, configured):
                 page.wait_for_selector('#onboarding-launchers', state='attached')
                 page.locator('#settings-tabs').get_by_role('button', name='Application', exact=True).click()
                 page.locator('[data-application-tab="transfer"]').click()
+                assert page.locator('#settings-language').evaluate("e => e.tagName === 'SELECT' && [...e.options].some(o => o.value === 'pl')")
+                baud = page.locator('#interface-forms .if-baud').first
+                assert baud.evaluate("e => e.tagName === 'SELECT' && e.value === '9600' && e.options.length === 8")
                 assert not page.evaluate('settingsDirty()'), page.evaluate('({before:JSON.parse(savedSettings),after:JSON.parse(settingsDraft())})')
                 page.locator('#onboarding-launchers').get_by_role('button', name='First-run setup').click()
                 expect(dialog).to_be_visible()

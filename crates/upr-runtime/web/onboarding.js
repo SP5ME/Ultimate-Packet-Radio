@@ -129,7 +129,7 @@
             const transport = addField(grid, draft, 'transport', 'transport', 'text', [['tcp', 'KISS TCP/IP'], ['serial', 'Serial / USB'], ['ble', 'KISS BLE']]);
             const endpoint = addField(grid, draft, 'endpoint', 'endpoint');
             const devices = node('select', 'if-device-select'); endpoint.parentElement.append(devices);
-            const baud = addField(grid, draft, 'baud', 'baud', 'number'); baud.className = 'if-baud';
+            const baud = addField(grid, draft, 'baud', 'baud', 'text', serialBaudRates.map(rate => [rate, String(rate)])); baud.className = 'if-baud';
             const port = addField(grid, draft, 'port', 'port', 'number'); port.min = 0; port.max = 15;
             // Reuse the production TCP probe, serial picker and BLE/GATT scanner.
             setupTnc(card, transport, endpoint, devices);
