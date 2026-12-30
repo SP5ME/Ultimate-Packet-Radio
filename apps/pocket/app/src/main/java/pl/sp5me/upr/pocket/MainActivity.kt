@@ -75,11 +75,15 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
     val monitor = mutableStateListOf<String>()
     val heard = mutableStateListOf<String>()
     var ble by mutableStateOf(prefs.getBoolean("ble", false))
+    private var reconnectEnabled = false
+    private var reconnectScheduled = false
     fun saveSettings() {
         prefs.edit().putBoolean("ble", ble).putString("me", me).putString("host", host)
             .putString("port", port).putString("channel", channel).apply()
     }
     fun connect(transport: BlePort? = null) {
+        reconnectEnabled = true
+        reconnectScheduled = false
         saveSettings()
         phase = Phase.TCP
         status = "Łączenie z TNC…"
@@ -90,10 +94,26 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
         radio = client
         client.start(host,port.toIntOrNull() ?: 0, transport)
     }
+    fun disconnect() {
+        reconnectEnabled = false
+        reconnectScheduled = false
+        radio?.close()
+        radio = null
+    }
     private fun update(e: Event) {
         if (e.peer.isEmpty()) {
             e.phase?.let { phase = it; status = e.info }
-            if (phase == Phase.OFF) sessions.values.forEach { it.update(Event(Phase.READY,"TNC offline")) }
+            if (phase == Phase.OFF) {
+                sessions.values.forEach { it.update(Event(Phase.READY,"TNC offline")) }
+                if (reconnectEnabled && !ble && host.isNotBlank() && !reconnectScheduled) {
+                    reconnectScheduled = true
+                    status = "TNC offline · ponawiam za 5 s"
+                    handler.postDelayed({
+                        reconnectScheduled = false
+                        if (reconnectEnabled && phase == Phase.OFF) connect()
+                    }, 5000)
+                }
+            }
         } else {
             // A remote SABM can arrive without a locally-created conversation.
             // Create it before applying the CHAT event emitted by Radio.
@@ -112,7 +132,7 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
             if (heard.size > 100) heard.removeAt(100)
         }
     }
-    override fun onCleared() { radio?.close() }
+    override fun onCleared() { reconnectEnabled = false; handler.removeCallbacksAndMessages(null); radio?.close() }
 }
 
 @Composable private fun Field(label: String, value: String, active: Boolean, change: (String)->Unit) {
@@ -185,7 +205,7 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                                 (s.port.toIntOrNull() ?: 0) in 1..65535 &&
                                 (s.channel.toIntOrNull() ?: -1) in 0..15,
                                 onClick={ s.connect() }) { Text("Połącz TNC") }
-                            else Button(onClick={ s.radio?.close() }) { Text("Odłącz TNC") }
+                            else Button(onClick={ s.disconnect() }) { Text("Odłącz TNC") }
                             Text("Użyj unikalnego znaku i SSID. Dla SSID 0 wpisz sam znak.")
                         }
                         0 -> {
