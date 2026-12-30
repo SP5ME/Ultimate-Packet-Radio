@@ -440,6 +440,8 @@ main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
 /* Settings use one field rhythm across station, services, application and TNC. */
 .settings-form .form-section,.settings-form .form-grid,.settings-form .form-grid>label,.settings-form .interface-form{min-width:0}
 .settings-form .form-grid>label{gap:6px;line-height:1.4}
+.settings-form .form-grid:empty,
+.settings-form .check-grid:empty{display:none!important}
 .settings-form .form-grid>label input:not([type=checkbox]):not([type=range]),
 .settings-form .form-grid>label select,
 .settings-form .interface-form>label input:not([type=checkbox]):not([type=range]){box-sizing:border-box;width:100%;min-width:0;min-height:42px;margin:0;padding:9px 11px;border-radius:6px}
