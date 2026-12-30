@@ -1792,7 +1792,31 @@ function ensureViewAppearanceSettings(){
     option.append(preview,node('strong','',title),node('small','',help));
     layoutPicker.append(option);
   });
-  section.querySelector('.form-grid').before(layoutTitle,layoutPicker);
+  const appearanceGrid=section.querySelector('.form-grid');
+  const terminalGroup=node('div','appearance-group');
+  const monitorGroup=node('div','appearance-group');
+  const colorsGroup=node('div','appearance-group');
+  terminalGroup.append(node('h4','',state.language==='en'?'Terminal':'Terminal'));
+  monitorGroup.append(node('h4','',state.language==='en'?'Monitor':'Monitor'));
+  colorsGroup.append(node('h4','',state.language==='en'?'Kolory':'Kolory'));
+  ['terminal-appearance-font','terminal-appearance-size','terminal-appearance-line'].forEach(id=>terminalGroup.append($(id)?.closest('label')));
+  ['monitor-appearance-font','monitor-appearance-size','monitor-appearance-line'].forEach(id=>monitorGroup.append($(id)?.closest('label')));
+  ['terminal-appearance-color','monitor-appearance-color'].forEach(id=>colorsGroup.append($(id)?.closest('label')));
+  appearanceGrid.replaceWith(terminalGroup,monitorGroup,colorsGroup);
+  section.querySelector('.form-grid')?.remove();
+  section.querySelector('.appearance-toggle')?.classList.add('appearance-monitor-toggle');
+  section.querySelector('.appearance-toggle')?.before(monitorGroup);
+  section.querySelector('.appearance-toggle')?.after(colorsGroup);
+  section.querySelector('[data-view-appearance]')?.classList.add('appearance-reset-source');
+  section.querySelector('.appearance-reset-source')?.classList.add('appearance-reset-source');
+  section.querySelector('.appearance-reset-source')?.querySelector('#view-appearance-reset')?.classList.add('appearance-reset-control');
+  section.querySelector('.appearance-reset-source')?.querySelector('.actions')?.classList.add('appearance-reset-actions');
+  section.querySelector('.appearance-reset-source')?.querySelector('.actions')?.style.setProperty('margin-top','18px');
+  section.querySelector('.appearance-reset-source')?.querySelector('.actions')?.style.setProperty('padding-top','12px');
+  section.querySelector('.appearance-reset-source')?.querySelector('.actions')?.style.setProperty('border-top','1px solid var(--line)');
+  section.querySelector('.appearance-reset-source')?.querySelector('.actions')?.style.setProperty('display','none');
+  section.querySelector('.appearance-reset-source')?.querySelector('#view-appearance-reset')?.setAttribute('data-move-to-configuration','true');
+  section.querySelector('.appearance-reset-source')?.querySelector('.actions')?.style.removeProperty('display');
   const key='upr.view-appearance';
   const defaults={sessionLayout:'classic',terminal:{font:'mono',size:12,line:1.85,color:'#314b38'},monitor:{font:'mono',size:10,line:1.9,color:'#969f8b'}};
   const fontFamily=value=>value==='system'?'system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif':'ui-monospace,SFMono-Regular,Consolas,monospace';
@@ -2025,6 +2049,7 @@ function renderUpdate(update){
 
 
 function addMailBeaconSettings(parent){
+  const checkParent=parent.closest('.form-section')?.querySelector(':scope > .check-grid')||parent;
   for(const [suffix,type,key] of [['','checkbox','enabled'],['-new','checkbox','onNew'],['-header','text','header']]){
     const label=node('label');
     const text=node('span');
@@ -2034,7 +2059,7 @@ function addMailBeaconSettings(parent){
     input.id='settings-mail-beacon'+suffix;
     if(type==='text'){input.value='Mail For';input.maxLength=64;}
     label.append(...(type==='checkbox'?[input,text]:[text,input]));
-    parent.append(label);
+    (type==='checkbox'?checkParent:parent).append(label);
   }
   localizeMailBeacon();
 }
@@ -2128,6 +2153,13 @@ function finalizeSettingsLayout(){
     };
     tabs.append(button);panel.hidden=!first;if(first)button.classList.add('active');first=false;
   });
+  const reset=application.querySelector('#view-appearance-reset');
+  const transferPanel=content.querySelector('[data-application-panel="transfer"]');
+  if(reset&&transferPanel){
+    const resetBox=node('div','configuration-reset');
+    resetBox.append(node('h4','',state.language==='en'?'Appearance defaults':'Domyślne ustawienia wyglądu'),reset);
+    transferPanel.append(resetBox);
+  }
   application.dataset.subtabsReady='true';
   return true;
 }

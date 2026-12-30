@@ -412,8 +412,8 @@ main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
 
 .settings-footer {
   position:fixed;
-  bottom:0;
-  left:264px;
+  bottom:12px;
+  left:calc(226px + 38px);
   right:38px;
   z-index:4;
   display:flex;
@@ -464,6 +464,26 @@ main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
 }
 .settings-form input[type=checkbox]{accent-color:#769954}
 
+.view-appearance-settings .appearance-group{
+  margin:18px 0;
+  padding:16px 18px;
+  border:1px solid #e3eadc;
+  border-radius:8px;
+  background:#fbfcf8;
+}
+.view-appearance-settings .appearance-group h4,
+.configuration-reset h4{margin:0 0 12px;color:#536747;font-size:13px}
+.view-appearance-settings .appearance-group label{margin:0 0 12px}
+.view-appearance-settings .appearance-group label:last-child{margin-bottom:0}
+.view-appearance-settings .appearance-monitor-toggle{
+  margin:18px 0;
+  padding:12px 16px;
+  border:1px solid #e3eadc;
+  border-radius:8px;
+  background:#fbfcf8;
+}
+.configuration-reset{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+
 /* Fixed application frame. Only the active view may scroll its own content. */
 html,body{height:100%;overflow:hidden}
 main{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
@@ -473,6 +493,30 @@ main>.view{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
 #view-settings .settings-form{min-height:0}
 #view-settings .panel-content{min-height:0}
 #view-settings{padding-bottom:92px}
+
+/* Keep every settings page aligned to the same fixed white work area.  The
+   save bar floats below it, with a small breathing space instead of covering
+   the last controls. */
+#view-settings .settings-grid{
+  min-height:calc(100% - 14px);
+  align-items:stretch;
+}
+#view-settings .settings-grid > .panel,
+#view-settings .settings-grid > div{
+  min-height:100%;
+}
+#view-settings .settings-grid > .panel{
+  display:flex;
+  flex-direction:column;
+}
+#view-settings .settings-grid > .panel > .panel-content{flex:1 1 auto}
+#view-settings .settings-grid > div{display:flex;flex-direction:column}
+#view-settings .settings-grid > div > .panel{flex:1 1 auto}
+
+@media(max-width:700px){
+  .settings-footer{left:16px;right:16px;bottom:10px}
+  #view-settings .settings-grid{min-height:calc(100% - 10px)}
+}
 
 /* Application settings use a second navigation level instead of one long card. */
 .application-subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:0 0 10px;border-bottom:1px solid #e6ecdf}
