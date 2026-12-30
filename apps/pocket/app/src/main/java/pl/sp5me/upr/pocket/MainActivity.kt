@@ -155,7 +155,10 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
             }
         }) {
         Surface(color=Background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+            // Apply system safe-area padding once. IME padding here used to lift the
+            // whole layout (including NavigationBar), leaving a large empty strip
+            // above the keyboard. The chat input follows the resized content area.
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     TextButton(onClick={ scope.launch { drawer.open() } }) {
                         Text(if(s.sessions.values.any { it.unread }) "☰ Sesje ●" else "☰ Sesje")
