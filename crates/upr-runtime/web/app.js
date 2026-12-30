@@ -1063,7 +1063,14 @@ async function refreshConfigurationUi(){
   }
   render(refreshed);
   await syncStatsView();
-}async function saveAllConfiguration(force=false){
+}function validateCriticalSettings(){
+  const field=$('settings-callsign');
+  const value=field?.value.trim()||'';
+  if(!value)throw settingsError('Znak stacji jest wymagany do działania AX.25. Wprowadź znak stacji.',field);
+  if(!/^[A-Za-z0-9]{1,6}(?:-[0-9]{1,2})?$/.test(value))throw settingsError('Znak stacji ma nieprawidłowy format.',field);
+}
+async function saveAllConfiguration(force=false){
+  validateCriticalSettings();
   if(state.configSaveInProgress||settingsForm.inert)return false;
   clearSettingsFieldError();
   state.configSaveInProgress=true;
@@ -1869,22 +1876,22 @@ function ensureViewAppearanceSettings(){
   load();
   section._refreshLabels=()=>{
     const pl=state.language!=='en';
-    $('view-appearance-title').textContent=pl?'Wygląd terminala i monitora':'Terminal and monitor appearance';
-    $('view-appearance-help').textContent=pl?'Ustawienia są niezależne i zapisywane lokalnie w tej przeglądarce.':'Settings are independent and saved locally in this browser.';
-    $('terminal-appearance-label').textContent=pl?'Czcionka terminala':'Terminal font';
-    $('terminal-appearance-size-label').textContent=pl?'Rozmiar terminala':'Terminal size';
-    $('terminal-appearance-line-label').textContent=pl?'Interlinia terminala':'Terminal line spacing';
-    $('monitor-appearance-label').textContent=pl?'Czcionka monitora':'Monitor font';
-    $('monitor-appearance-size-label').textContent=pl?'Rozmiar monitora':'Monitor size';
-    $('monitor-appearance-line-label').textContent=pl?'Interlinia monitora':'Monitor line spacing';
-    $('terminal-appearance-color-label').textContent=pl?'Kolor tekstu terminala':'Terminal text color';
-    $('monitor-appearance-color-label').textContent=pl?'Kolor tekstu monitora':'Monitor text color';
-    $('session-layout-title').textContent=pl?'Układ sesji':'Session layout';
+    setText('#view-appearance-title',pl?'Wygląd terminala i monitora':'Terminal and monitor appearance');
+    setText('#view-appearance-help',pl?'Ustawienia są niezależne i zapisywane lokalnie w tej przeglądarce.':'Settings are independent and saved locally in this browser.');
+    setText('#terminal-appearance-label',pl?'Czcionka terminala':'Terminal font');
+    setText('#terminal-appearance-size-label',pl?'Rozmiar terminala':'Terminal size');
+    setText('#terminal-appearance-line-label',pl?'Interlinia terminala':'Terminal line spacing');
+    setText('#monitor-appearance-label',pl?'Czcionka monitora':'Monitor font');
+    setText('#monitor-appearance-size-label',pl?'Rozmiar monitora':'Monitor size');
+    setText('#monitor-appearance-line-label',pl?'Interlinia monitora':'Monitor line spacing');
+    setText('#terminal-appearance-color-label',pl?'Kolor tekstu terminala':'Terminal text color');
+    setText('#monitor-appearance-color-label',pl?'Kolor tekstu monitora':'Monitor text color');
+    setText('#session-layout-title',pl?'Układ sesji':'Session layout');
     const labels={modern:[pl?'Nowoczesny':'Modern',pl?'Dymki wiadomości i statusy':'Message bubbles and statuses'],classic:[pl?'Klasyczny':'Classic',pl?'Tradycyjny terminal tekstowy':'Traditional text terminal']};
     const previewText=pl?['Cześć, jak mnie odbierasz?','Odbieram bardzo dobrze.','Wysyłam dłuższą wiadomość testową.']:['Hello, how do you receive me?','I receive you very well.','I am sending a longer test message.'];
-    Object.entries(labels).forEach(([value,[title,help]])=>{const option=document.querySelector(`[data-session-layout="${value}"]`);if(option){option.querySelector('strong').textContent=title;option.querySelector('small').textContent=help;option.querySelectorAll('.preview-message').forEach((message,index)=>message.textContent=previewText[index]);}});
-    $('monitor-visibility-label').textContent=pl?'Pokazuj monitor w oknie sesji':'Show monitor in the session window';
-    $('view-appearance-reset').textContent=pl?'Przywróć domyślne':'Restore defaults';
+    Object.entries(labels).forEach(([value,[title,help]])=>{const option=document.querySelector(`[data-session-layout="${value}"]`);if(option){option.querySelector('strong')?.replaceChildren(document.createTextNode(title));option.querySelector('small')?.replaceChildren(document.createTextNode(help));option.querySelectorAll('.preview-message').forEach((message,index)=>message.textContent=previewText[index]);}});
+    setText('#monitor-visibility-label',pl?'Pokazuj monitor w oknie sesji':'Show monitor in the session window');
+    setText('#view-appearance-reset',pl?'Przywróć domyślne':'Restore defaults');
   };
   section._refreshLabels();
 }
