@@ -228,7 +228,15 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                                     }
                                 }
                             }
-                            if (off) Button(onClick={ tab=3 }) { Text("Ustaw TNC") }
+                            if (off) {
+                                val canReconnect = !s.ble && valid(s.me) && s.host.isNotBlank() &&
+                                    (s.port.toIntOrNull() ?: 0) in 1..65535 &&
+                                    (s.channel.toIntOrNull() ?: -1) in 0..15
+                                if (canReconnect) {
+                                    Button(onClick={ s.connect() }) { Text("Połącz ponownie z TNC") }
+                                }
+                                Button(onClick={ tab=3 }) { Text("Ustaw TNC") }
+                            }
                             else if (ready && (current==null || current.phase==Phase.READY)) {
                                 Field("Znak stacji docelowej",s.target,true) {
                                     s.target=it.trim().uppercase()
