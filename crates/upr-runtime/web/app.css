@@ -475,6 +475,21 @@ main:has(#view-terminal:not([hidden])) > header{border-bottom:0}
 .configuration-reset h4{margin:0 0 12px;color:#536747;font-size:13px}
 .view-appearance-settings .appearance-group label{margin:0 0 12px}
 .view-appearance-settings .appearance-group label:last-child{margin-bottom:0}
+.view-appearance-settings .appearance-group input[type="color"]{
+  display:block;
+  width:100%;
+  min-width:180px;
+  height:44px;
+  min-height:44px;
+  padding:4px;
+  border:1px solid #cbd8bf;
+  border-radius:7px;
+  background:#fff;
+  cursor:pointer;
+}
+.view-appearance-settings .appearance-group input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
+.view-appearance-settings .appearance-group input[type="color"]::-webkit-color-swatch{border:0;border-radius:4px}
+.view-appearance-settings .appearance-group input[type="color"]::-moz-color-swatch{border:0;border-radius:4px}
 .view-appearance-settings .appearance-monitor-toggle{
   margin:18px 0;
   padding:12px 16px;
