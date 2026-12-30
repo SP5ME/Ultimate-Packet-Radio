@@ -93,9 +93,13 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
         if (e.peer.isEmpty()) {
             e.phase?.let { phase = it; status = e.info }
             if (phase == Phase.OFF) sessions.values.forEach { it.update(Event(Phase.READY,"TNC offline")) }
-        } else sessions[e.peer]?.let {
-            it.update(e)
-            if (e.message.isNotEmpty() && !e.own && selected != e.peer) it.unread = true
+        } else {
+            // A remote SABM can arrive without a locally-created conversation.
+            // Create it before applying the CHAT event emitted by Radio.
+            val session = sessions.getOrPut(e.peer) { Conversation().also { it.phase = e.phase ?: Phase.CHAT } }
+            session.update(e)
+            if (e.message.isNotEmpty() && !e.own && selected != e.peer) session.unread = true
+            if (selected.isEmpty() && e.phase == Phase.CHAT) selected = e.peer
         }
         if (e.monitor.isNotEmpty()) {
             monitor.add(0,java.time.LocalTime.now().withNano(0).toString()+" "+e.monitor)
