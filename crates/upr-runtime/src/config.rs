@@ -370,7 +370,7 @@ impl Config {
                     let name = key.trim_start_matches("beacon_interface_");
                     if name.is_empty()
                         || name.len() > 16
-                        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
                     {
                         return Err("Invalid beacon interface name".into());
                     }
@@ -585,7 +585,7 @@ impl Config {
                         || name.len() > 16
                         || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
                     {
-                        return Err("Interface name must be 1-16 ASCII letters, digits or _".into());
+                        return Err("Interface name must be 1-16 ASCII letters, digits or -".into());
                     }
                     let fields = value.splitn(5, ',').map(str::trim).collect::<Vec<_>>();
                     if !(2..=5).contains(&fields.len()) {
