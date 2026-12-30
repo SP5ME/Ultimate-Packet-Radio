@@ -1799,9 +1799,9 @@ function ensureViewAppearanceSettings(){
   terminalGroup.append(node('h4','',state.language==='en'?'Terminal':'Terminal'));
   monitorGroup.append(node('h4','',state.language==='en'?'Monitor':'Monitor'));
   colorsGroup.append(node('h4','',state.language==='en'?'Kolory':'Kolory'));
-  ['terminal-appearance-font','terminal-appearance-size','terminal-appearance-line'].forEach(id=>terminalGroup.append($(id)?.closest('label')));
-  ['monitor-appearance-font','monitor-appearance-size','monitor-appearance-line'].forEach(id=>monitorGroup.append($(id)?.closest('label')));
-  ['terminal-appearance-color','monitor-appearance-color'].forEach(id=>colorsGroup.append($(id)?.closest('label')));
+  ['terminal-appearance-font','terminal-appearance-size','terminal-appearance-line'].forEach(id=>terminalGroup.append(section.querySelector('#'+id)?.closest('label')));
+  ['monitor-appearance-font','monitor-appearance-size','monitor-appearance-line'].forEach(id=>monitorGroup.append(section.querySelector('#'+id)?.closest('label')));
+  ['terminal-appearance-color','monitor-appearance-color'].forEach(id=>colorsGroup.append(section.querySelector('#'+id)?.closest('label')));
   appearanceGrid.replaceWith(terminalGroup,monitorGroup,colorsGroup);
   section.querySelector('.form-grid')?.remove();
   section.querySelector('.appearance-toggle')?.classList.add('appearance-monitor-toggle');
