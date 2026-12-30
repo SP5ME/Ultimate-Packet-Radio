@@ -127,7 +127,17 @@ internal class Radio(val me: String, val channel: Int, val report: (Event) -> Un
             f.copyOfRange(pos+2, f.size).decodeToString().replace("\r\n","\n").replace('\r','\n').trimEnd('\n')
             else ""
         report(Event(monitor = "RX $from > $to · 0x" + c.toString(16) + " $text", heard = from))
-        if (to == me && pos == 15) links[from]?.handle(c, text, u(7) >= 128 && u(14) < 128, f.size - pos - 1)
+        if (to == me && pos == 15) {
+            val command = u(7) >= 128 && u(14) < 128
+            val kind = c and 239
+            if (kind == 47 && command) {
+                // Accept an incoming SABM instead of silently dropping it.
+                val link = links[from] ?: Link(from).also { links[from] = it }
+                link.acceptIncoming()
+            } else {
+                links[from]?.handle(c, text, command, f.size - pos - 1)
+            }
+        }
     }
 
     private inner class Link(val peer: String) {
@@ -161,6 +171,17 @@ internal class Radio(val me: String, val channel: Int, val report: (Event) -> Un
                 state(Phase.CALLING, "Wywołuję $peer")
                 retry()
             }
+        }
+        fun acceptIncoming() {
+            tx = 0
+            rx = 0
+            phase = Phase.CHAT
+            retries = 0
+            pending = ""
+            paused = false
+            deadline = 0
+            write(0x73, response = true)
+            emit(Event(Phase.CHAT, "Połączenie przychodzące · $peer", busy = false))
         }
         fun disconnect() {
             if (phase == Phase.CHAT || phase == Phase.CALLING) {

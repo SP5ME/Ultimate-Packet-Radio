@@ -1,6 +1,6 @@
 # UPR Pocket
 
-UPR Pocket alpha07 supports simultaneous outgoing direct AX.25 modulo-8 sessions over one KISS TCP or BLE connection. This experimental Kotlin implementation uses one outstanding I frame per peer. It does not yet support incoming calls, digipeater paths or reliable background operation.
+UPR Pocket alpha07 supports simultaneous direct AX.25 modulo-8 sessions over one KISS TCP or BLE connection, including accepting incoming SABM calls. This experimental Kotlin implementation uses one outstanding I frame per peer. It does not yet support digipeater paths or reliable background operation.
 
 For RT-950 Pro with Ferrite, enable KISS BLE and disconnect other BLE clients. Enter your call and KISS channel, choose BLE Ferrite, tap Szukaj Ferrite BLE and select your device. Check Monitor before transmitting. The experimental FFE0/FFE1 adapter sends 20-byte chunks with 25 ms spacing. Hardware verification is pending.
 
