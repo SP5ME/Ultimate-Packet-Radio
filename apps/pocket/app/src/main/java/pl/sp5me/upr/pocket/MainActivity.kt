@@ -5,6 +5,7 @@ import kotlinx.coroutines.launch
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -185,6 +186,25 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                             Text("Użyj unikalnego znaku i SSID. Dla SSID 0 wpisz sam znak.")
                         }
                         0 -> {
+                            if (s.sessions.isNotEmpty()) {
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                        .padding(bottom = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    s.sessions.forEach { (call, session) ->
+                                        FilterChip(
+                                            selected = s.selected == call,
+                                            onClick = {
+                                                s.selected = call
+                                                s.target = call
+                                                session.unread = false
+                                            },
+                                            label = { Text(if (session.unread) "● $call" else call) }
+                                        )
+                                    }
+                                }
+                            }
                             if (off) Button(onClick={ tab=3 }) { Text("Ustaw TNC") }
                             else if (ready && (current==null || current.phase==Phase.READY)) {
                                 Field("Znak stacji docelowej",s.target,true) {
