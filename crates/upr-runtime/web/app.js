@@ -1891,7 +1891,7 @@ function ensureViewAppearanceSettings(){
     const previewText=pl?['Cześć, jak mnie odbierasz?','Odbieram bardzo dobrze.','Wysyłam dłuższą wiadomość testową.']:['Hello, how do you receive me?','I receive you very well.','I am sending a longer test message.'];
     Object.entries(labels).forEach(([value,[title,help]])=>{const option=document.querySelector(`[data-session-layout="${value}"]`);if(option){option.querySelector('strong')?.replaceChildren(document.createTextNode(title));option.querySelector('small')?.replaceChildren(document.createTextNode(help));option.querySelectorAll('.preview-message').forEach((message,index)=>message.textContent=previewText[index]);}});
     setText('#monitor-visibility-label',pl?'Pokazuj monitor w oknie sesji':'Show monitor in the session window');
-    setText('#view-appearance-reset',pl?'Przywróć domyślne':'Restore defaults');
+    setText('#view-appearance-reset',pl?'Przywróć domyślny wygląd':'Restore default appearance');
   };
   section._refreshLabels();
 }
@@ -2160,13 +2160,6 @@ function finalizeSettingsLayout(){
     };
     tabs.append(button);panel.hidden=!first;if(first)button.classList.add('active');first=false;
   });
-  const reset=application.querySelector('#view-appearance-reset');
-  const transferPanel=content.querySelector('[data-application-panel="transfer"]');
-  if(reset&&transferPanel){
-    const resetBox=node('div','configuration-reset');
-    resetBox.append(node('h4','',state.language==='en'?'Appearance defaults':'Domyślne ustawienia wyglądu'),reset);
-    transferPanel.append(resetBox);
-  }
   application.dataset.subtabsReady='true';
   return true;
 }
