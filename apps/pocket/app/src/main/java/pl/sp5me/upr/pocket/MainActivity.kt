@@ -75,10 +75,11 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
     val monitor = mutableStateListOf<String>()
     val heard = mutableStateListOf<String>()
     var ble by mutableStateOf(prefs.getBoolean("ble", false))
+    var bleAddress by mutableStateOf(prefs.getString("bleAddress", "")!!)
     private var reconnectEnabled = false
     private var reconnectScheduled = false
     fun saveSettings() {
-        prefs.edit().putBoolean("ble", ble).putString("me", me).putString("host", host)
+        prefs.edit().putBoolean("ble", ble).putString("bleAddress", bleAddress).putString("me", me).putString("host", host)
             .putString("port", port).putString("channel", channel).apply()
     }
     fun connect(transport: BlePort? = null) {
@@ -156,6 +157,7 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
         val drawer = rememberDrawerState(DrawerValue.Closed)
         val scope = rememberCoroutineScope()
         val current = s.sessions[s.selected]
+        var confirmDisconnect by remember { mutableStateOf(false) }
         androidx.activity.compose.BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
         ModalNavigationDrawer(drawerState=drawer, drawerContent={
             ModalDrawerSheet {
@@ -207,7 +209,11 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                             if (off && s.ble) {
                                 val ok = valid(s.me) && (s.channel.toIntOrNull() ?: -1) in 0..15
                                 if (!ok) Text("Podaj znak i kanał KISS")
-                                FerritePicker(ok) { s.connect(it) }
+                                FerritePicker(ok, s.bleAddress) { transport, address ->
+                                    s.bleAddress = address
+                                    s.saveSettings()
+                                    s.connect(transport)
+                                }
                             } else if (off) Button(enabled=valid(s.me) && s.host.isNotBlank() &&
                                 (s.port.toIntOrNull() ?: 0) in 1..65535 &&
                                 (s.channel.toIntOrNull() ?: -1) in 0..15,
@@ -258,7 +264,7 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                                     }
                                 }) { Text("Połącz AX.25") }
                             } else if (current?.phase==Phase.CHAT || current?.phase==Phase.CALLING)
-                                TextButton(onClick={ s.radio?.disconnect(s.selected) }) { Text("Zakończ sesję") }
+                                TextButton(onClick={ confirmDisconnect = true }) { Text("Zakończ sesję") }
                             if (current!=null) {
                             LazyColumn(Modifier.weight(1f),reverseLayout=true) {
                                 items(current.chat) { Bubble(it.first,it.second) }
@@ -289,6 +295,22 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                                 }
                             }
                         }
+                    }
+                    if (confirmDisconnect) {
+                        AlertDialog(
+                            onDismissRequest = { confirmDisconnect = false },
+                            title = { Text("Zakończyć sesję?") },
+                            text = { Text("Aktywna sesja AX.25 zostanie rozłączona.") },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    confirmDisconnect = false
+                                    s.radio?.disconnect(s.selected)
+                                }) { Text("Rozłącz") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirmDisconnect = false }) { Text("Anuluj") }
+                            }
+                        )
                     }
                 }
                 NavigationBar(containerColor=Surface, windowInsets=WindowInsets(0,0,0,0)) {

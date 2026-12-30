@@ -99,7 +99,7 @@ internal class Ferrite(private val context: Context, private val device: Bluetoo
 }
 
 @SuppressLint("MissingPermission")
-@Composable internal fun FerritePicker(enabled: Boolean, connect: (BlePort)->Unit) {
+@Composable internal fun FerritePicker(enabled: Boolean, lastAddress: String = "", connect: (BlePort, String)->Unit) {
     val context = LocalContext.current.applicationContext
     val devices = remember { mutableStateMapOf<String,BluetoothDevice>() }
     var scanning by remember { mutableStateOf(false) }
@@ -111,6 +111,7 @@ internal class Ferrite(private val context: Context, private val device: Bluetoo
         launcher.launch(if(Build.VERSION.SDK_INT>=31) arrayOf("android.permission.BLUETOOTH_SCAN","android.permission.BLUETOOTH_CONNECT")
             else arrayOf("android.permission.ACCESS_FINE_LOCATION"))
     }) { Text(if(scanning) "Szukam…" else "Szukaj Ferrite BLE") }
+    if (lastAddress.isNotBlank()) Text("Ostatnie urządzenie BLE: $lastAddress")
     Text(hint)
     if (scanning) {
         DisposableEffect(Unit) {
@@ -136,7 +137,7 @@ internal class Ferrite(private val context: Context, private val device: Bluetoo
         }
     }
     devices.forEach { (mac,device) ->
-        TextButton(enabled=enabled,onClick={ scanning=false; connect(Ferrite(context,device)) }) {
+        TextButton(enabled=enabled,onClick={ scanning=false; connect(Ferrite(context,device), mac) }) {
             Text((runCatching { device.name }.getOrNull() ?: "BLE")+" · "+mac)
         }
     }

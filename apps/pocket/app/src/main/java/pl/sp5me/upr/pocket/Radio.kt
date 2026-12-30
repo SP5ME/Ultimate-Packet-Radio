@@ -97,7 +97,10 @@ internal class Radio(val me: String, val channel: Int, val report: (Event) -> Un
                 for (i in 0 until count) decoder.accept(buf[i].toInt() and 255, ::receive)
             }
         } catch (e: Exception) {
-            if (!socket.isClosed) reason = "Błąd TNC · " + e.message
+            if (!socket.isClosed) {
+                val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                reason = "Błąd TNC · $detail"
+            }
         } finally {
             close()
             report(Event(Phase.OFF, reason))
