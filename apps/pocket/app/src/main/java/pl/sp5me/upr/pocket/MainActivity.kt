@@ -74,10 +74,12 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
     val monitor = mutableStateListOf<String>()
     val heard = mutableStateListOf<String>()
     var ble by mutableStateOf(prefs.getBoolean("ble", false))
+    fun saveSettings() {
+        prefs.edit().putBoolean("ble", ble).putString("me", me).putString("host", host)
+            .putString("port", port).putString("channel", channel).apply()
+    }
     fun connect(transport: BlePort? = null) {
-        prefs.edit().putBoolean("ble",ble).apply()
-        prefs.edit().putString("me",me).putString("host",host).putString("port",port)
-            .putString("channel",channel).apply()
+        saveSettings()
         phase = Phase.TCP
         status = "Łączenie z TNC…"
         lateinit var client: Radio
@@ -159,14 +161,14 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                 Column(Modifier.weight(1f).padding(horizontal=14.dp)) {
                     when(tab) {
                         3 -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                            Field("Twój znak z SSID",s.me,off) { s.me=it.trim().uppercase() }
+                            Field("Twój znak z SSID",s.me,off) { s.me=it.trim().uppercase(); s.saveSettings() }
                             Row {
-                                TextButton(enabled=off,onClick={s.ble=false}) { Text(if(!s.ble) "● TCP/IP" else "TCP/IP") }
-                                TextButton(enabled=off,onClick={s.ble=true}) { Text(if(s.ble) "● BLE Ferrite" else "BLE Ferrite") }
+                                TextButton(enabled=off,onClick={s.ble=false; s.saveSettings()}) { Text(if(!s.ble) "● TCP/IP" else "TCP/IP") }
+                                TextButton(enabled=off,onClick={s.ble=true; s.saveSettings()}) { Text(if(s.ble) "● BLE Ferrite" else "BLE Ferrite") }
                             }
-                            if (!s.ble) Field("Adres TNC · KISS TCP",s.host,off) { s.host=it.trim() }
-                            if (!s.ble) Field("Port TCP",s.port,off) { s.port=it }
-                            Field("Kanał KISS (0–15)",s.channel,off) { s.channel=it }
+                            if (!s.ble) Field("Adres TNC · KISS TCP",s.host,off) { s.host=it.trim(); s.saveSettings() }
+                            if (!s.ble) Field("Port TCP",s.port,off) { s.port=it; s.saveSettings() }
+                            Field("Kanał KISS (0–15)",s.channel,off) { s.channel=it; s.saveSettings() }
                             if (off && s.ble) {
                                 val ok = valid(s.me) && (s.channel.toIntOrNull() ?: -1) in 0..15
                                 if (!ok) Text("Podaj znak i kanał KISS")
