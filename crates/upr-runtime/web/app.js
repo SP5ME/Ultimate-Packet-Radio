@@ -40,7 +40,7 @@ async function loadLanguage(code){const selected=/^[a-z]{2}(?:-[a-z]{2})?$/.test
  refreshMonitorControls();
  if(state.fileResult)renderFiles(state.fileResult);
  document.querySelectorAll('[data-upr-text]').forEach(item=>{item.textContent=catalog[item.dataset.uprText]||item.textContent;});
- document.querySelectorAll('#interface-forms .interface-form').forEach(syncInterfaceTransport);if(typeof fixSettingsHeadings==='function')fixSettingsHeadings();if(state.snapshot)render(state.snapshot);}
+ document.querySelectorAll('#interface-forms .interface-form').forEach(syncInterfaceTransport);if(typeof fixSettingsHeadings==='function')fixSettingsHeadings();if(typeof refreshApplicationSubtabs==='function')refreshApplicationSubtabs();if(state.snapshot)render(state.snapshot);}
 function setText(selector,text){const el=document.querySelector(selector);if(el)el.textContent=text;}
 setText('.station-identity > span','PACKET RADIO STATION');
 function setLabel(id,text){const el=$(id);if(el?.closest('label')?.firstChild)el.closest('label').firstChild.textContent=`${text}`;}
@@ -2098,7 +2098,12 @@ function finalizeSettingsLayout(){
   if(application.dataset.subtabsReady==='true')return true;
   const direct=[...application.children].filter(element=>!['H3','P'].includes(element.tagName));
   if(!direct.length)return true;
-  const labels={general:state.language==='en'?'General':'Ogólne',appearance:state.language==='en'?'Appearance':'Wygląd',transfer:state.language==='en'?'Configuration':'Konfiguracja',diagnostics:state.language==='en'?'Diagnostics':'Diagnostyka'};
+  const labels={
+    general:state.catalog['settings.general'] || (state.language==='en'?'General':'Ogólne'),
+    appearance:state.catalog['settings.appearance'] || (state.language==='en'?'Appearance':'Wygląd'),
+    transfer:state.catalog['settings.configuration'] || (state.language==='en'?'Configuration':'Konfiguracja'),
+    diagnostics:state.catalog['settings.diagnostics'] || (state.language==='en'?'Diagnostics':'Diagnostyka')
+  };
   const groups={general:[],appearance:[],transfer:[],diagnostics:[]};
   direct.forEach(element=>{
     if(element.matches('.settings-transfer,.settings-diagnostics,.advanced-config,#config-text'))groups.transfer.push(element);
@@ -2124,6 +2129,18 @@ function finalizeSettingsLayout(){
   });
   application.dataset.subtabsReady='true';
   return true;
+}
+function refreshApplicationSubtabs(){
+  const labels={
+    general:state.catalog['settings.general'] || (state.language==='en'?'General':'Ogólne'),
+    appearance:state.catalog['settings.appearance'] || (state.language==='en'?'Appearance':'Wygląd'),
+    transfer:state.catalog['settings.configuration'] || (state.language==='en'?'Configuration':'Konfiguracja'),
+    diagnostics:state.catalog['settings.diagnostics'] || (state.language==='en'?'Diagnostics':'Diagnostyka')
+  };
+  document.querySelectorAll('.application-subtab[data-application-tab]').forEach(button=>{
+    const key=button.dataset.applicationTab;
+    if(labels[key])button.textContent=labels[key];
+  });
 }
 function ensureTemplateAlwaysOpen(){
   document.querySelectorAll('#template-select').forEach(select=>{
