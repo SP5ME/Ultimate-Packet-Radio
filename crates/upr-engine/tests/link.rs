@@ -199,6 +199,28 @@ fn lost_ack_duplicate_and_local_busy() {
 }
 
 #[test]
+fn soundmodem_replay_recovers_out_of_order_frames_without_duplicate_delivery() {
+    let (mut e, id) = open(Config::default());
+
+    // The trace shows S1 arriving before S0, followed by repeated copies of
+    // both frames. The receiver must request the missing prefix, deliver each
+    // information octet once, and acknowledge the recovered sequence.
+    let first = rx(&mut e, true, &[2, 240, b'B']);
+    assert!(data(&first).is_empty());
+    assert_eq!(tails(&first)[0][0] >> 5, 0); // REJ R0
+
+    let second = rx(&mut e, true, &[0, 240, b'A']);
+    assert_eq!(data(&second), [b'A']);
+
+    let duplicate = rx(&mut e, true, &[0, 240, b'A']);
+    assert!(data(&duplicate).is_empty());
+
+    let recovered = rx(&mut e, true, &[2, 240, b'B']);
+    assert_eq!(data(&recovered), [b'B']);
+    assert_eq!(e.snapshot(id).unwrap().vr, 2);
+}
+
+#[test]
 fn in_order_information_uses_one_delayed_cumulative_rr() {
     let (mut e, id) = open(Config::default());
     let mut first = vec![0, 240];
