@@ -100,6 +100,13 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
         radio?.close()
         radio = null
     }
+    fun removeSession(peer: String) {
+        sessions.remove(peer)
+        if (selected == peer) {
+            selected = sessions.keys.firstOrNull().orEmpty()
+            target = selected
+        }
+    }
     private fun update(e: Event) {
         if (e.peer.isEmpty()) {
             e.phase?.let { phase = it; status = e.info }
@@ -238,6 +245,9 @@ private class Pocket(val prefs: android.content.SharedPreferences) : androidx.li
                                 Button(onClick={ tab=3 }) { Text("Ustaw TNC") }
                             }
                             else if (ready && (current==null || current.phase==Phase.READY)) {
+                                if (current != null) {
+                                    TextButton(onClick={ s.removeSession(s.selected) }) { Text("Usuń zakończoną sesję") }
+                                }
                                 Field("Znak stacji docelowej",s.target,true) {
                                     s.target=it.trim().uppercase()
                                 }
