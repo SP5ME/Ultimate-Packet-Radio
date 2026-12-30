@@ -4,6 +4,17 @@ Użyj kopii całego profilu, w tym konfiguracji WWW, sekretów, wiadomości i pl
 
 ## Najważniejsze próby właściciela
 
+### Konfigurator i dezinstalacja — do odbioru na Windows
+
+Na kopii profilu, bez podłączonego nadajnika:
+
+1. Nowy profil: przejdź konfigurator i poradnik, sprawdź EN/PL oraz powrót Wstecz. TNC pozostaje wyłączony po zapisie. Włącz go osobno po sprawdzeniu parametrów.
+2. Pomiń każdy etap i uruchom aplikację ponownie. Nie powinien sam wracać; szkic nie może zmieniać konfiguracji. Otwórz ponownie w Aplikacja → Konfiguracja.
+3. Aktualizacja istniejącej instalacji: zachowane konfiguracja, wiadomości, pliki, autostart i stan poradnika; brak narzuconego konfiguratora.
+4. Dezinstalacja bez zaznaczenia usuwania danych: po ponownej instalacji ustawienia i dane pozostają.
+5. Dezinstalacja z zaznaczeniem: znika profil bieżący, starszy profil i preferencje WebView. Po instalacji pojawia się pusty konfigurator. Pozostały plik `station.conf.setup-required` jest celową blokadą migracji, nie starą konfiguracją.
+6. Powtórz z kopią starego profilu w LocalAppData, z autostartem i z zewnętrznym katalogiem YAPP. Kopie i pliki poza katalogami aplikacji mają pozostać. Zablokowany plik podczas czyszczenia ma wywołać komunikat błędu.
+
 - [ ] **Station** — uruchom usługę bez GUI. Sprawdź odmowę dostępu bez logowania, zmianę hasła, dostęp przez tunel SSH i wylogowanie.
 - [ ] **Terminal** — uruchom bez Station. Sprawdź autostart, zasobnik, dźwięk, powiadomienie i pełne zakończenie procesu.
 - [ ] **Oba produkty** — przełącz EN/PL, zmień ustawienie i uruchom ponownie. Sprawdź zachowanie profilu, danych i czytelność interfejsu.

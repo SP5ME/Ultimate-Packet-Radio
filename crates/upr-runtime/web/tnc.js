@@ -301,7 +301,7 @@ function setupTnc(card,transport,endpoint,devices){
     if(mode==='serial' && (changed||!devices.options.length))refresh();
   }
   endpoint.oninput=()=>{generation++;action.disabled=false;say('');};
-  card.tnc={sync};
+  card.tnc={sync,stop:stopScan};
   sync();
 }
 

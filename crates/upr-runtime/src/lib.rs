@@ -13,6 +13,7 @@ pub mod mailbox;
 pub mod mheard;
 #[cfg(feature = "station")]
 pub mod mqtt;
+mod onboarding;
 mod proxy;
 pub mod statistics;
 pub mod storage;

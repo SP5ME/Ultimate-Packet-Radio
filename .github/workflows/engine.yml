@@ -43,6 +43,12 @@ jobs:
       - run: cargo build --locked -p upr-runtime --no-default-features --example radio_host
       - if: runner.os == 'Linux'
         run: python3 scripts/test-reconnect.py
+      - if: runner.os == 'Linux'
+        run: python3 scripts/test-onboarding.py
+      - if: runner.os == 'Linux'
+        run: cargo build --locked -p upr-runtime --example radio_host
+      - if: runner.os == 'Linux'
+        run: python3 scripts/test-onboarding.py
       - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/smoke.py target/debug
       - run: cargo run --locked -p upr-engine --example virtual_link
       - run: cargo run --locked -p upr-engine --example virtual_session

@@ -819,8 +819,9 @@ mod product_tests {
         assert!(js.contains("ensureMonitorPanelControls"));
         assert!(js.contains("ensureViewAppearanceSettings"));
         assert!(js.contains(
-            "group('Powiadomienia',item=>item.matches('.notification-settings'),true,true)"
+            "group('Powiadomienia',item=>item.matches('.notification-settings'),true,false)"
         ));
+        assert!(js.contains("window.uprOnboarding = {ready, setup, tutorial}"));
         assert_eq!(js.contains("request('desktop/"), !cfg!(feature = "station"));
         assert_eq!(js.contains("request('telegram/"), cfg!(feature = "station"));
         assert_eq!(js.contains("request('mqtt/"), cfg!(feature = "station"));

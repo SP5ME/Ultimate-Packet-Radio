@@ -2160,6 +2160,24 @@ impl Station {
                     ("available", self.operator_available().to_string()),
                 ])));
             }
+            "onboarding/status" => {
+                crate::onboarding::initialize(&self.path, self.config.call.is_some())?;
+                let (setup, tutorial) =
+                    crate::onboarding::load(&self.path, self.config.call.is_some())?;
+                return Ok(Reply::json(json::object([
+                    ("setup", js(&setup)),
+                    ("tutorial", js(&tutorial)),
+                ])));
+            }
+            "onboarding/save" => {
+                crate::onboarding::save(
+                    &self.path,
+                    self.config.call.is_some(),
+                    get("stage"),
+                    get("status"),
+                )?;
+                return Ok(Reply::ok());
+            }
             "config/details" => {
                 let interfaces = self.config.interfaces.iter().map(|interface| {
                     let path = interface
@@ -2279,6 +2297,10 @@ impl Station {
                 ])));
             }
             "config/check" | "config/save" => {
+                // A setup draft may remain open while another operator edits settings.
+                if r.fields.contains_key("expected") && get("expected") != self.raw {
+                    return Err("Configuration changed. Reopen setup before saving.".into());
+                }
                 let text = get("text");
                 if text.len() > 65536 {
                     return Err("Configuration exceeds 64 KiB".into());
@@ -2924,6 +2946,37 @@ mod configuration_tests {
             fields: HashMap::from([("text".into(), text.into())]),
             body: vec![],
         }
+    }
+
+    #[test]
+    fn setup_checks_stale_drafts_and_keeps_completion_after_config_save() {
+        let root = crate::test_temp_dir("setup-command");
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("station.conf");
+        let original = "check_updates=false\n";
+        fs::write(&path, original).unwrap();
+        let mut station = Station::from_text(path.clone(), original.into(), None).unwrap();
+        let status = station.command(request("onboarding/status", "")).unwrap();
+        assert!(String::from_utf8(status.body).unwrap().contains("pending"));
+        let updated = "callsign=TEST-1\ncheck_updates=false\ninterface_SETUP=127.0.0.1:8001,0,0,false,\nbeacon_enabled=false\ndigipeat_enabled=false\n";
+        let mut save = request("config/save", updated);
+        save.fields.insert("expected".into(), "stale".into());
+        assert!(station.command(save).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        let mut save = request("config/save", updated);
+        save.fields.insert("expected".into(), original.into());
+        station.command(save).unwrap();
+        assert!(station.config.interfaces.iter().all(|i| !i.enabled));
+        assert!(!station.config.beacon);
+        assert!(!station.config.digipeat);
+        assert_eq!(crate::onboarding::load(&path, true).unwrap().1, "pending");
+        let mut complete = request("onboarding/save", "");
+        complete.fields.insert("stage".into(), "setup".into());
+        complete.fields.insert("status".into(), "completed".into());
+        station.command(complete).unwrap();
+        assert_eq!(crate::onboarding::load(&path, true).unwrap().0, "completed");
+        drop(station);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(not(feature = "station"))]

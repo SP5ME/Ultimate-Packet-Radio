@@ -1,5 +1,7 @@
 # Stabilizacja Station i Terminala
 
+Na `dev` dodano wspólny konfigurator pierwszego uruchomienia i opcjonalny poradnik EN/PL, z pomijaniem i ponownym otwieraniem w Aplikacja → Konfiguracja. Stan jest zapisywany w profilu, nowe transporty pozostają wyłączone. Poprawiono hook dezinstalacji Windows oraz blokadę migracji po usunięciu danych. [Zakres, decyzje i ograniczenia](ONBOARDING.md). Testy obu wariantów runtime i przeglądarki wykonano na Linux; natywna próba dezinstalatora Windows pozostaje do odbioru. Bez wydania i bez scalenia do `main`.
+
 Lokalny [prototyp UPRtnc dla Windows x64](../apps/uprtnc/README.md) korzysta z własnego silnika Rust i wspólnego kodeka KISS. Tor WinMM sprawdzono na wirtualnym kablu dla Bell 202 i obu ról Bell 103. Wersja z Dire Wolf pozostaje w historii jako odniesienie. Otwarte są testy PTT RTS/DTR na sprzęcie, CAT i pomiary odporności odbioru na zakłócenia.
 
 Wersja v0.1.7 obejmuje Mail Beacon, poprawki ustawień i dostęp do panelu Station przez LAN po świeżej instalacji. Zobacz [historię zmian](CHANGELOG.md#v017).

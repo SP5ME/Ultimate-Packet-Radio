@@ -696,6 +696,7 @@ function sessionHistoryRows(history, layout, txAcked=0){
   });
 }
 function render(s){
+  queueMicrotask(() => window.uprOnboarding?.ready());
   if(state.language)setTimeout(translateDom,0);
   const hasActive=s.sessions.some(session=>session.state!=='Idle')||Number(s.mailboxSessions||0)>0;
   if($('config-save')){$('config-save').title=hasActive?'Zmiana ustawień wymagających przebudowy konfiguracji wyświetli prośbę o rozłączenie':'';}
@@ -1309,7 +1310,6 @@ bindAllCardHelp();
 @@station
 async function saveWebConfiguration(){const result=await request('web/save',{body:{bind:$('settings-web-bind')?.value.trim()||'127.0.0.1:8080',token_file:$('settings-web-token-file')?.value.trim()||'',auth_enabled:String(Boolean($('settings-web-auth')?.checked)),presence_mode:$('settings-web-presence')?.value||'auto',presence_bar_enabled:String(Boolean($('settings-presence-bar')?.checked)),absence_profile:$('settings-web-profile')?.value||'2',heartbeat_timeout:$('settings-web-timeout')?.value||'90',statistics_enabled:String(Boolean($('settings-statistics')?.checked)),mqtt_enabled:String(Boolean($('settings-mqtt-enabled')?.checked)),mqtt_broker:$('settings-mqtt-broker')?.value.trim()||'',mqtt_username:$('settings-mqtt-username')?.value.trim()||'',mqtt_tls:String(Boolean($('settings-mqtt-tls')?.checked)),mqtt_client_id:$('settings-mqtt-client-id')?.value.trim()||'ultimatepr-station',mqtt_topic_prefix:$('settings-mqtt-topic-prefix')?.value.trim()||'ultimatepr',mqtt_discovery_topic:$('settings-mqtt-discovery-topic')?.value.trim()||'homeassistant'}});state.webDetails={...(state.webDetails||{}),presenceBarEnabled:Boolean($('settings-presence-bar')?.checked),presenceMode:$('settings-web-presence')?.value||state.webDetails?.presenceMode||'auto'};delete $('settings-presence-bar')?.dataset.changed;renderPresenceBar(state.webDetails);return result;}
 function syncMqttSettings(){const d=state.webDetails,card=$('settings-mqtt-card');if(!$('settings-mqtt-enabled')||!d||card?.dataset.mqttLoaded==='true')return;checked('settings-mqtt-enabled',d.mqttEnabled);field('settings-mqtt-broker',d.mqttBroker||'');field('settings-mqtt-username',d.mqttUsername||'');checked('settings-mqtt-tls',d.mqttTls);field('settings-mqtt-client-id',d.mqttClientId||'ultimatepr-station');field('settings-mqtt-topic-prefix',d.mqttTopicPrefix||'ultimatepr');field('settings-mqtt-discovery-topic',d.mqttDiscoveryTopic||'homeassistant');const status=$('settings-mqtt-password-status');if(status)status.textContent=`Hasło: ${d.mqttPasswordPresent?'zapisane w osobnym pliku':'nieustawione'}`;if(card)card.dataset.mqttLoaded='true';}
-setInterval(syncMqttSettings,500);
 @@terminal
 @@end
 // Only one outstanding state request. Older servers and saturated workers
@@ -1482,7 +1482,22 @@ function movePresenceSetting(){
 }
 function ensureStatisticsRetentionControl(){if($('settings-statistics-retention'))return;const statistics=$('settings-statistics'),grid=statistics?.closest('.check-grid');if(!grid)return;const label=document.createElement('label');label.innerHTML='<span>Przechowywanie historii statystyk<select id="settings-statistics-retention"><option value="continuous">Ciągły</option><option value="7">7 dni</option><option value="30">30 dni</option><option value="90">90 dni</option><option value="365">365 dni</option></select></span>';grid.append(label);translateDom();}
 const loadSettingsBase=loadSettings;
-loadSettings=async function(){await loadSettingsBase();ensureAx25ModeControl();movePresenceSetting();ensureStatisticsRetentionControl();const [details,webDetails]=await Promise.all([request('config/details'),request('web/details')]);checked('settings-modulo-128',details.ax25Modulo128??true);field('settings-statistics-retention',webDetails.statisticsRetentionDays||'continuous');$('config-text').value=settingsConfigText();state.configText=$('config-text').value;};
+loadSettings=async function(){
+  await loadSettingsBase();
+  ensureAx25ModeControl();movePresenceSetting();ensureStatisticsRetentionControl();
+  const [details,webDetails]=await Promise.all([request('config/details'),request('web/details')]);
+  checked('settings-modulo-128',details.ax25Modulo128??true);
+  field('settings-statistics-retention',webDetails.statisticsRetentionDays||'continuous');
+@@station
+  // Hydrate before capturing the clean draft; a delayed timer used to mark
+  // an untouched Station form dirty and block reopening setup.
+  ensureMqttSettingsPanel();
+  delete $('settings-mqtt-card').dataset.mqttLoaded;
+  syncMqttSettings();
+@@terminal
+@@end
+  $('config-text').value=settingsConfigText();state.configText=$('config-text').value;
+};
 const settingsConfigTextBase=settingsConfigText;
 settingsConfigText=function(){const text=settingsConfigTextBase();return text.replace(/ax25_autonegotiation=(true|false)\n/,match=>match+`ax25_modulo_128=${Boolean($('settings-modulo-128')?.checked)}\n`);};
 const importConfigFormBase=importConfigForm;

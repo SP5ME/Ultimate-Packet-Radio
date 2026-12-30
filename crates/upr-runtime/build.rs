@@ -34,6 +34,8 @@ fn main() {
         if name == "app.js" {
             println!("cargo:rerun-if-changed=web/tnc.js");
             result = fs::read_to_string("web/tnc.js").unwrap() + "\n" + &result;
+            println!("cargo:rerun-if-changed=web/onboarding.js");
+            result.push_str(&fs::read_to_string("web/onboarding.js").unwrap());
         }
         fs::write(out.join(name), result).unwrap();
     }

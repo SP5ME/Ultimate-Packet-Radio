@@ -154,7 +154,7 @@ pub fn migrate_profile(canonical: &Path, legacy: &Path) -> Result<bool, String> 
     if !legacy.is_dir() {
         return Ok(false);
     }
-    if marker.is_file() {
+    if marker.is_file() || canonical.join("station.conf.setup-required").is_file() {
         return Ok(false);
     }
 
@@ -324,6 +324,20 @@ mod tests {
         assert!(Preferences::parse("unknown=true").is_err());
         assert!(!Preferences::default().autostart);
         assert!(!Preferences::parse("mail=false").unwrap().mail);
+    }
+
+    #[test]
+    fn reset_marker_prevents_restoring_legacy_profile() {
+        let canonical = temp_profile("reset-canonical");
+        let legacy = temp_profile("reset-legacy");
+        fs::create_dir_all(&legacy).unwrap();
+        fs::write(legacy.join("station.conf"), "callsign=OLD-1\n").unwrap();
+        ultimatepr::config::Config::mark_setup_required(&canonical.join("station.conf")).unwrap();
+        assert!(!migrate_profile(&canonical, &legacy).unwrap());
+        assert!(!canonical.join("station.conf").exists());
+        assert_eq!(fs::read_to_string(legacy.join("station.conf")).unwrap(), "callsign=OLD-1\n");
+        fs::remove_dir_all(canonical).unwrap();
+        fs::remove_dir_all(legacy).unwrap();
     }
 
     #[test]
