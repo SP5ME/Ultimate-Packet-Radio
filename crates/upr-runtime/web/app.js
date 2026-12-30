@@ -1812,8 +1812,9 @@ function ensureViewAppearanceSettings(){
   appearanceGrid.replaceWith(terminalGroup,monitorGroup,colorsGroup);
   section.querySelector('.form-grid')?.remove();
   section.querySelector('.appearance-toggle')?.classList.add('appearance-monitor-toggle');
-  section.querySelector('.appearance-toggle')?.before(monitorGroup);
-  section.querySelector('.appearance-toggle')?.after(colorsGroup);
+  // Keep the visibility switch at the top of the appearance settings so its
+  // effect is clear before the typography and color controls.
+  terminalGroup.before(section.querySelector('.appearance-toggle'));
   section.querySelector('[data-view-appearance]')?.classList.add('appearance-reset-source');
   section.querySelector('.appearance-reset-source')?.classList.add('appearance-reset-source');
   section.querySelector('.appearance-reset-source')?.querySelector('#view-appearance-reset')?.classList.add('appearance-reset-control');
