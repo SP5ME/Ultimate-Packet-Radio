@@ -928,11 +928,12 @@ async function saveExport(route,name,successMessage,type='text/plain;charset=utf
       if(exception?.name==='AbortError')return;
       throw exception;
     }
-    const blob=new Blob([await request(route)],{type});
+    const exported=await request(route);
+    const blob=new Blob(["\uFEFF",exported],{type});
     const writable=await handle.createWritable();
     try{await writable.write(blob);}finally{await writable.close();}
   }else{
-    download(await request(route),name,type);
+    download("\uFEFF"+await request(route),name,type);
   }
   toast(successMessage);
 }
