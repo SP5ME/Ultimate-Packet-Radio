@@ -2131,6 +2131,14 @@ function finalizeSettingsLayout(){
     const startupCard=autostart.closest('.settings-collapsible');
     if(startupCard&&!startupCard.querySelector('input,select,textarea'))startupCard.remove();
   }
+  // Keep the general application preferences in the requested visual order:
+  // autostart, update checks, then language selection.
+  const updates=$('settings-updates')?.closest('label');
+  const language=$('settings-language')?.closest('label');
+  if(autostart||updates||language){
+    if(!preferences){preferences=node('div','form-grid application-preferences');application.append(preferences);}
+    [autostart,updates,language].filter(Boolean).forEach(label=>preferences.append(label));
+  }
 
   // Notifications are short enough to remain visible. Remove the accordion
   // wrapper around them while retaining their existing controls and IDs.
