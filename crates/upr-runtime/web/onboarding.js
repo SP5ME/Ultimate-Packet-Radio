@@ -224,7 +224,9 @@
     if (target && !$('onboarding-launchers')) {
       const section = node('section'); section.id = 'onboarding-launchers';
       section.append(button('setup', () => guard(setup)), button('tutorial', () => guard(tutorial)));
-      target.prepend(section);
+      const intro = target.querySelector(':scope > .application-intro');
+      if (intro) intro.after(section);
+      else target.prepend(section);
     }
     if (checked || checking || !state.language) return;
     checking = true;

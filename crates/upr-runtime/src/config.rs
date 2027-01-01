@@ -367,11 +367,8 @@ impl Config {
                     });
                 }
                 key if key.starts_with("beacon_interface_") => {
-                    let name = key.trim_start_matches("beacon_interface_");
-                    if name.is_empty()
-                        || name.len() > 16
-                        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-                    {
+                    let name = &key["beacon_interface_".len()..];
+                    if !valid_interface_name(name) {
                         return Err("Invalid beacon interface name".into());
                     }
                     let (enabled, route) = value.split_once(',').unwrap_or((value, ""));
@@ -580,12 +577,9 @@ impl Config {
                     }
                 }
                 key if key.starts_with("interface_") => {
-                    let name = key.trim_start_matches("interface_");
-                    if name.is_empty()
-                        || name.len() > 16
-                        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                    {
-                        return Err("Interface name must be 1-16 ASCII letters, digits, - or _ (legacy compatibility)".into());
+                    let name = &key["interface_".len()..];
+                    if !valid_interface_name(name) {
+                        return Err("Interface name must be 1-16 ASCII letters, digits, - or _".into());
                     }
                     let fields = value.splitn(5, ',').map(str::trim).collect::<Vec<_>>();
                     if !(2..=5).contains(&fields.len()) {
@@ -926,6 +920,11 @@ fn valid_locator(value: &str) -> bool {
             && bytes[5].to_ascii_lowercase() <= b'x')
 }
 
+fn valid_interface_name(name: &str) -> bool {
+    (1..=16).contains(&name.len())
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
 fn valid_secret_filename(value: &str) -> bool {
     value.is_empty()
         || (value.len() <= 80
@@ -955,6 +954,24 @@ mod tests {
     fn legacy_font_size_config_is_accepted_but_has_no_application_effect() {
         assert!(Config::parse("callsign=TEST-1\nfont_size=10").is_ok());
         assert!(Config::parse("callsign=TEST-1\nfont_size=37").is_err());
+    }
+
+    #[test]
+    fn interface_names_round_trip_and_ignore_case_for_lookup() {
+        for name in ["A", "Vhf-1_USB", "interface_Test", "1234567890123456"] {
+            let source = format!(
+                "callsign=TEST-1\ninterface_{name}=127.0.0.1:8001,0\nbeacon_interface_{}=false,\n",
+                name.to_ascii_lowercase()
+            );
+            let config = Config::parse(&source).unwrap();
+            assert_eq!(config.interfaces[0].name, name);
+            assert!(!config.interfaces[0].beacon_enabled);
+            assert_eq!(Config::parse(&encode(&config)).unwrap().interfaces, config.interfaces);
+        }
+        for name in ["", "A B", "Ł", "a.b", "12345678901234567"] {
+            assert!(Config::parse(&format!("callsign=TEST-1\ninterface_{name}=127.0.0.1:8001,0")).is_err());
+        }
+        assert!(Config::parse("callsign=TEST-1\ninterface_VHF=127.0.0.1:8001,0\ninterface_vhf=127.0.0.1:8002,0").is_err());
     }
 
     #[test]
