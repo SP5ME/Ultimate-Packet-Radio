@@ -2121,6 +2121,16 @@ function finalizeSettingsLayout(){
     if(!preferences){preferences=node('div','form-grid application-preferences');application.append(preferences);}
     preferences.append(startup);
   }
+  // Autostart is a single preference, so keep it outside the empty-looking
+  // "Uruchamianie" card instead of wrapping one checkbox in an accordion.
+  const autostart=$('settings-desktop-autostart')?.closest('label');
+  let preferences=application.querySelector(':scope > .application-preferences');
+  if(autostart&&(!preferences||!preferences.contains(autostart))){
+    if(!preferences){preferences=node('div','form-grid application-preferences');application.append(preferences);}
+    preferences.append(autostart);
+    const startupCard=autostart.closest('.settings-collapsible');
+    if(startupCard&&!startupCard.querySelector('input,select,textarea'))startupCard.remove();
+  }
 
   // Notifications are short enough to remain visible. Remove the accordion
   // wrapper around them while retaining their existing controls and IDs.
@@ -2138,11 +2148,13 @@ function finalizeSettingsLayout(){
     general:state.catalog['settings.general'] || (state.language==='en'?'General':'Ogólne'),
     appearance:state.catalog['settings.appearance'] || (state.language==='en'?'Appearance':'Wygląd'),
     transfer:state.catalog['settings.configuration'] || (state.language==='en'?'Configuration':'Konfiguracja'),
+    statistics:state.language==='en'?'Statistics':'Statystyki',
     diagnostics:state.catalog['settings.diagnostics'] || (state.language==='en'?'Diagnostics':'Diagnostyka')
   };
-  const groups={general:[],appearance:[],transfer:[],diagnostics:[]};
+  const groups={general:[],appearance:[],transfer:[],statistics:[],diagnostics:[]};
   direct.forEach(element=>{
     if(element.matches('.settings-transfer,.settings-diagnostics,.advanced-config,#config-text'))groups.transfer.push(element);
+    else if(element.querySelector('#settings-statistics'))groups.statistics.push(element);
     else if(element.matches('.view-appearance-settings,[data-view-appearance]'))groups.appearance.push(element);
     else if(element.matches('.settings-diagnostics,[data-settings-diagnostics]')||element.querySelector('.settings-diagnostics'))groups.diagnostics.push(element);
     else groups.general.push(element);
